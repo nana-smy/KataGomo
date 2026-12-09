@@ -478,7 +478,7 @@ if(EMSCRIPTEN)
     "-sFORCE_FILESYSTEM=1"
     "-sINVOKE_RUN=0"
     "-sEXIT_RUNTIME=0"
-    "-sEXPORTED_RUNTIME_METHODS=FS"
+    "-sEXPORTED_RUNTIME_METHODS=FS,ccall,cwrap,HEAPU8"
     "-sMODULARIZE=1"
     "-sEXPORT_NAME=createKataGo"
     "-sENVIRONMENT=web,worker"
