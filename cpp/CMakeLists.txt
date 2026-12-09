@@ -257,7 +257,7 @@ add_executable(katago
 if(EMSCRIPTEN)
   target_sources(katago PRIVATE wasm_bridge.cpp)
   target_link_options(katago PRIVATE "-sEXPORTED_FUNCTIONS=['_kg_init','_kg_genmove','_kg_free','_kg_last_error','_malloc','_free']")
-  target_link_options(katago PRIVATE "-sEXPORTED_RUNTIME_METHODS=callMain,FS,ccall,cwrap,HEAPU8")
+  target_link_options(katago PRIVATE "-sEXPORTED_RUNTIME_METHODS=FS,ccall,cwrap,HEAPU8")
 endif()
 
 if(USE_BACKEND STREQUAL "CUDA")
@@ -478,7 +478,7 @@ if(EMSCRIPTEN)
     "-sFORCE_FILESYSTEM=1"
     "-sINVOKE_RUN=0"
     "-sEXIT_RUNTIME=0"
-    "-sEXPORTED_RUNTIME_METHODS=callMain,FS"
+    "-sEXPORTED_RUNTIME_METHODS=FS"
     "-sMODULARIZE=1"
     "-sEXPORT_NAME=createKataGo"
     "-sENVIRONMENT=web,worker"
