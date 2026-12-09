@@ -41,12 +41,8 @@ jobs:
         run: |
           find build-wasm -maxdepth 3 -type f \( -name 'katago*' -o -name '*.wasm' -o -name '*.js' \) -printf '%p %s\n' | sort
 
-      - name: Fetch Gomoku b18 weights
-        run: |
-          mkdir -p wasm-dist
-          gh release download wasm-b18 --repo nana-smy/KataGomo --pattern 'tworule_20x_b18.bin.gz' --dir wasm-dist || \
-          curl -L --retry 3 -o wasm-dist/tworule_20x_b18.bin.gz \
-            https://github.com/nana-smy/KataGomo/releases/download/wasm-b18/tworule_20x_b18.bin.gz
+      - name: Prepare dist
+        run: mkdir -p wasm-dist
 
       - name: Collect artifacts
         run: |
