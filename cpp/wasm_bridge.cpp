@@ -1,0 +1,153 @@
+#include "core/global.h"
+#include "core/config_parser.h"
+#include "core/logger.h"
+#include "core/rand.h"
+#include "game/board.h"
+#include "game/boardhistory.h"
+#include "game/rules.h"
+#include "search/asyncbot.h"
+#include "search/search.h"
+#include "search/reportedsearchvalues.h"
+#include "search/timecontrols.h"
+#include "program/setup.h"
+
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace std;
+
+static unique_ptr<ConfigParser> g_cfg;
+static unique_ptr<Logger> g_logger;
+static unique_ptr<Rand> g_rand;
+static NNEvaluator* g_nn = nullptr;
+static AsyncBot* g_bot = nullptr;
+static int g_boardSize = 15;
+static string g_lastError;
+static char g_result[512];
+
+static vector<string> split(const string& s, char delim) {
+  vector<string> out;
+  string cur;
+  for(char c: s) {
+    if(c == delim) { out.push_back(cur); cur.clear(); }
+    else cur.push_back(c);
+  }
+  out.push_back(cur);
+  return out;
+}
+
+static Loc parseCoord(const string& raw, int boardSize) {
+  string s = raw;
+  while(!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.erase(s.begin());
+  while(!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.pop_back();
+  if(s == "pass" || s == "PASS") return Board::PASS_LOC;
+  if(s.size() < 2) return Board::NULL_LOC;
+  const char* letters = "ABCDEFGHJKLMNOPQRSTUVWXYZ";
+  int x = -1;
+  for(int i=0;i<25;i++) if(s[0] == letters[i] || s[0] == (char)(letters[i] + 32)) { x = i; break; }
+  if(x < 0 || x >= boardSize) return Board::NULL_LOC;
+  int num = atoi(s.c_str()+1);
+  int y = boardSize - num;
+  if(y < 0 || y >= boardSize) return Board::NULL_LOC;
+  return Board::getLoc(x, y, boardSize);
+}
+
+extern "C" {
+
+int kg_init(const char* modelPath, const char* configPath, int boardSize, int threads) {
+  try {
+    g_lastError.clear();
+    g_boardSize = boardSize;
+    Board::initHash();
+    g_cfg.reset(new ConfigParser(configPath));
+    g_logger.reset(new Logger(g_cfg.get()));
+    g_rand.reset(new Rand());
+    Rules rules = Setup::loadSingleRules(*g_cfg);
+    SearchParams params = Setup::loadSingleParams(*g_cfg, Setup::SETUP_FOR_GTP);
+    if(threads > 0) params.numThreads = threads;
+    Setup::initializeSession(*g_cfg);
+    const int maxConcurrentEvals = params.numThreads * 2 + 16;
+    const int defaultMaxBatchSize = 8;
+    g_nn = Setup::initializeNNEvaluator(
+      string(modelPath), string(modelPath), "", *g_cfg, *g_logger, *g_rand,
+      maxConcurrentEvals, params.numThreads, boardSize, boardSize,
+      defaultMaxBatchSize, true, false, Setup::SETUP_FOR_GTP);
+    string seed = Global::uint64ToString(g_rand->nextUInt64());
+    g_bot = new AsyncBot(params, g_nn, g_logger.get(), seed);
+    Board board(boardSize, boardSize);
+    BoardHistory hist(board, P_BLACK, rules);
+    g_bot->setPosition(P_BLACK, board, hist);
+    return 0;
+  }
+  catch(const std::exception& e) {
+    g_lastError = e.what();
+    return 1;
+  }
+  catch(...) {
+    g_lastError = "unknown initialization error";
+    return 1;
+  }
+}
+
+const char* kg_last_error() { return g_lastError.c_str(); }
+
+const char* kg_genmove(const char* movesCsv, int pla, double seconds) {
+  try {
+    if(g_bot == nullptr) { snprintf(g_result, sizeof(g_result), "{\"error\":\"not initialized\"}"); return g_result; }
+    Board board(g_boardSize, g_boardSize);
+    BoardHistory hist(board, P_BLACK, g_bot->getRootHist().rules);
+    g_bot->setPosition(P_BLACK, board, hist);
+    Player toPlay = P_BLACK;
+    string moves = movesCsv ? movesCsv : "";
+    for(const string& raw: split(moves, ',')) {
+      if(raw.empty()) continue;
+      Loc loc = parseCoord(raw, g_boardSize);
+      if(loc == Board::NULL_LOC) continue;
+      if(!g_bot->makeMove(loc, toPlay)) {
+        snprintf(g_result, sizeof(g_result), "{\"error\":\"illegal move %s\"}", raw.c_str());
+        return g_result;
+      }
+      toPlay = toPlay == P_BLACK ? P_WHITE : P_BLACK;
+    }
+    Player p = pla == 2 ? P_WHITE : P_BLACK;
+    if(p != toPlay) { /* history already includes moves, player is toPlay */ p = toPlay; }
+    TimeControls tc = TimeControls::absoluteTime(seconds > 0 ? seconds : 3.0);
+    Loc move = g_bot->genMoveSynchronous(p, tc, 1.0);
+    const Search* search = g_bot->getSearch();
+    int64_t visits = search ? search->getRootVisits() : 0;
+    ReportedSearchValues values;
+    bool haveValues = search && search->getRootValues(values);
+    string coord = Location::toString(move, board);
+    snprintf(g_result, sizeof(g_result),
+      "{\"move\":\"%s\",\"visits\":%lld,\"win\":%.6f,\"loss\":%.6f,\"noResult\":%.6f}",
+      coord.c_str(), (long long)visits,
+      haveValues ? values.winValue : 0.0,
+      haveValues ? values.lossValue : 0.0,
+      haveValues ? values.noResultValue : 0.0);
+    return g_result;
+  }
+  catch(const std::exception& e) {
+    snprintf(g_result, sizeof(g_result), "{\"error\":\"%s\"}", e.what());
+    return g_result;
+  }
+  catch(...) {
+    snprintf(g_result, sizeof(g_result), "{\"error\":\"search failed\"}");
+    return g_result;
+  }
+}
+
+void kg_free() {
+  delete g_bot; g_bot = nullptr;
+  delete g_nn; g_nn = nullptr;
+  g_logger.reset();
+  g_cfg.reset();
+  g_rand.reset();
+}
+
+}

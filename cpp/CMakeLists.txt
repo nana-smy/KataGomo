@@ -254,6 +254,12 @@ add_executable(katago
   main.cpp
   )
 
+if(EMSCRIPTEN)
+  target_sources(katago PRIVATE wasm_bridge.cpp)
+  target_link_options(katago PRIVATE "-sEXPORTED_FUNCTIONS=['_kg_init','_kg_genmove','_kg_free','_kg_last_error','_malloc','_free']")
+  target_link_options(katago PRIVATE "-sEXPORTED_RUNTIME_METHODS=FS,ccall,cwrap,HEAPU8")
+endif()
+
 if(USE_BACKEND STREQUAL "CUDA")
   target_compile_definitions(katago PRIVATE USE_CUDA_BACKEND)
   target_compile_definitions(katago PRIVATE CUDA_TARGET_VERSION=${CMAKE_CUDA_COMPILER_VERSION})
