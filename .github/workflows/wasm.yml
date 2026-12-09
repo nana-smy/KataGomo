@@ -52,6 +52,7 @@ jobs:
         run: |
           cp -v build-wasm/katago.js wasm-dist/ 2>/dev/null || true
           cp -v build-wasm/katago.wasm wasm-dist/ 2>/dev/null || true
+          cp -v build-wasm/katago.worker.js wasm-dist/ 2>/dev/null || true
           cp -v cpp/configs/gtp_example.cfg wasm-dist/ 2>/dev/null || true
           ls -lh wasm-dist
 
