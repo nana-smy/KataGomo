@@ -55,7 +55,7 @@ static Loc parseCoord(const string& raw, int boardSize) {
   int num = atoi(s.c_str()+1);
   int y = boardSize - num;
   if(y < 0 || y >= boardSize) return Board::NULL_LOC;
-  return Board::getLoc(x, y, boardSize);
+  return Location::getLoc(x, y, boardSize);
 }
 
 extern "C" {
