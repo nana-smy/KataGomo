@@ -1,0 +1,63 @@
+name: Build KataGomo WASM
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Gom2024
+        uses: actions/checkout@v4
+        with:
+          ref: Gom2024
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.64
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libeigen3-dev
+
+      - name: Configure
+        run: |
+          emcmake cmake -S cpp -B build-wasm \
+            -DUSE_BACKEND=EIGEN \
+            -DNO_GIT_REVISION=1 \
+            -DBUILD_DISTRIBUTED=0 \
+            -DUSE_AVX2=0 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DEIGEN3_INCLUDE_DIRS=/usr/include/eigen3
+
+      - name: Build
+        run: |
+          cmake --build build-wasm --target katago -j2
+
+      - name: Inspect output
+        run: |
+          find build-wasm -maxdepth 3 -type f \( -name 'katago*' -o -name '*.wasm' -o -name '*.js' \) -printf '%p %s\n' | sort
+
+      - name: Fetch Gomoku b18 weights
+        run: |
+          mkdir -p wasm-dist
+          gh release download wasm-b18 --repo nana-smy/KataGomo --pattern 'tworule_20x_b18.bin.gz' --dir wasm-dist || \
+          curl -L --retry 3 -o wasm-dist/tworule_20x_b18.bin.gz \
+            https://github.com/nana-smy/KataGomo/releases/download/wasm-b18/tworule_20x_b18.bin.gz
+
+      - name: Collect artifacts
+        run: |
+          cp -v build-wasm/katago.js wasm-dist/ 2>/dev/null || true
+          cp -v build-wasm/katago.wasm wasm-dist/ 2>/dev/null || true
+          cp -v cpp/configs/gtp_example.cfg wasm-dist/ 2>/dev/null || true
+          ls -lh wasm-dist
+
+      - name: Upload WASM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: katagomo-wasm
+          path: wasm-dist
+          if-no-files-found: error

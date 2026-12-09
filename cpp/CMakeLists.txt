@@ -375,6 +375,10 @@ if(NO_GIT_REVISION AND (NOT BUILD_DISTRIBUTED))
   target_compile_definitions(katago PRIVATE NO_GIT_REVISION)
 endif()
 
+if(EMSCRIPTEN)
+  target_compile_options(katago PRIVATE "-sUSE_ZLIB=1")
+  target_link_options(katago PRIVATE "-sUSE_ZLIB=1")
+else()
 find_package(ZLIB)
 if(ZLIB_FOUND)
   include_directories(${ZLIB_INCLUDE_DIRS})
@@ -385,6 +389,7 @@ else()
   mark_as_advanced(CLEAR ZLIB_INCLUDE_DIR ZLIB_LIBRARY)
   message(SEND_ERROR "${ColorBoldRed}zlib was not found, if zlib is actually installed but not being found you can set ZLIB_INCLUDE_DIR to the directory with zlib.h and other headers, and ZLIB_LIBRARY to the compiled library 'libz.so' on Linux or 'libz.lib' on Windows. On the command line, this is -DZLIB_INCLUDE_DIR=... and -DZLIB_LIBRARY=... ${ColorReset}")
 endif(ZLIB_FOUND)
+endif()
 
 find_library(LIBZIP_LIBRARY NAMES zip)
 find_path(LIBZIP_INCLUDE_DIR_ZIP NAMES zip.h)
@@ -445,7 +450,28 @@ if(MSVC)
   set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /STACK:8388608")
 endif()
 
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+if(EMSCRIPTEN)
+  message(STATUS "Setting up build for Emscripten/WASM.")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -msimd128 -pthread -O3")
+  target_compile_options(katago PRIVATE "-pthread" "-msimd128")
+  target_link_options(katago PRIVATE
+    "-sWASM=1"
+    "-sUSE_PTHREADS=1"
+    "-sPTHREAD_POOL_SIZE=8"
+    "-pthread"
+    "-sALLOW_MEMORY_GROWTH=1"
+    "-sINITIAL_MEMORY=1073741824"
+    "-sMAXIMUM_MEMORY=4294967296"
+    "-sSTACK_SIZE=1048576"
+    "-sFORCE_FILESYSTEM=1"
+    "-sINVOKE_RUN=0"
+    "-sEXIT_RUNTIME=0"
+    "-sEXPORTED_RUNTIME_METHODS=callMain,FS"
+    "-sMODULARIZE=1"
+    "-sEXPORT_NAME=createKataGo"
+    "-sENVIRONMENT=web,worker"
+  )
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   message(STATUS "Setting up build for GNU or Clang.")
   if(NOT (${CMAKE_SYSTEM_PROCESSOR} MATCHES "(arm|aarch32|aarch64)"))
     set(CMAKE_CXX_FLAGS  "${CMAKE_CXX_FLAGS} -mfpmath=sse")
@@ -455,8 +481,10 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang
     target_compile_definitions(katago PRIVATE USE_AVX2)
   endif()
 
-  find_package (Threads REQUIRED)
-  target_link_libraries(katago Threads::Threads)
+  if(NOT EMSCRIPTEN)
+    find_package (Threads REQUIRED)
+    target_link_libraries(katago Threads::Threads)
+  endif()
 
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -O2 -pedantic -Wall -Wextra -Wno-sign-compare -Wcast-align -Wcast-qual -Wctor-dtor-privacy -Wdisabled-optimization -Wformat=2 -Wmissing-declarations -Wmissing-include-dirs -Woverloaded-virtual -Wredundant-decls -Wshadow -Wstrict-overflow=1 -Wswitch-default -Wfloat-conversion -Wunused")
 
