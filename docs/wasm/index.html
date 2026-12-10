@@ -1129,7 +1129,7 @@ body.debug .debug-bar{display:flex}
     if (d.error) { setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
     const m = parse(d.move);
     if (!m) { setStatus('引擎返回无效着法：' + d.move); updateEngineCard(); return; }
-    if (d.type === 'hint') {
+    if (d.kind === 'hint') {
       S.hint = m; setStatus('建议 <b>' + coord(m.x, m.y) + '</b> · ' + (d.visits || 0) + ' visits');
       updateAll(); return;
     }
@@ -1154,7 +1154,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=4');
+    worker = new Worker('engine-worker.js?v=12');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
@@ -1197,7 +1197,7 @@ body.debug .debug-bar{display:flex}
       if (gen !== S.workerGen) return;
       const d = e.data;
       if (d.type === 'ready') {
-        S.ready = true; S.backend = d.backend || 'EIGEN';
+        S.ready = true; S.backend = String(d.backend || 'eigen').toUpperCase();
         $('nnBadge').textContent = S.backend === 'WEBGPU' ? 'WEBGPU' : 'EIGEN';
         $('nnBadge').classList.toggle('live', S.backend === 'WEBGPU');
         $('engineBadgeText').textContent = '引擎就绪';

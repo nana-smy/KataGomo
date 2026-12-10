@@ -323,6 +323,20 @@ async function loadModel() {
   GPU.ready = true;
 }
 
+async function readTensor(name, c, p) {
+  const src = typeof name === 'string' ? getTensor(name, c, p) : name;
+  const bytes = Math.max(4, c * p * 4);
+  const staging = GPU.device.createBuffer({size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, label: 'read:' + name});
+  const enc = GPU.device.createCommandEncoder();
+  enc.copyBufferToBuffer(src, 0, staging, 0, bytes);
+  GPU.device.queue.submit([enc.finish()]);
+  await staging.mapAsync(GPUMapMode.READ);
+  const out = new Float32Array(staging.getMappedRange().slice(0, bytes));
+  staging.unmap();
+  staging.destroy();
+  return out;
+}
+
 async function runEval(spatial, global, outPolicy, outValue) {
   const inp = getTensor('spatial', 22, P);
   GPU.device.queue.writeBuffer(inp, 0, spatial);
@@ -361,11 +375,11 @@ self.onmessage = async (e) => {
       const outPolicy = F32.subarray(OUTPUT_OFF, OUTPUT_OFF + 225);
       const outValue = F32.subarray(OUTPUT_OFF + 225, OUTPUT_OFF + 228);
       await runEval(spatial, global, outPolicy, outValue);
-      Atomics.store(CTRL, 0, 1);
-      Atomics.notify(CTRL, 0);
+      Atomics.store(CTRL, 2, 1);
+      Atomics.notify(CTRL, 2);
     }
   } catch (err) {
     self.postMessage({type:'error', error:String(err && err.stack || err)});
-    if (msg.type === 'eval') { Atomics.store(CTRL, 0, -1); Atomics.notify(CTRL, 0); }
+    if (msg.type === 'eval') { Atomics.store(CTRL, 2, -1); Atomics.notify(CTRL, 2); }
   }
 };

@@ -35,7 +35,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动 WebGPU 后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker('gpu-worker.js');
+          gpuWorker=new Worker('gpu-worker.js?v=12');
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),90000);
             gpuWorker.onmessage=(ev)=>{
@@ -79,9 +79,9 @@ self.onmessage=async(e)=>{
       const t0=performance.now();
       const raw=M.ccall('kg_genmove','string',['string','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3]);
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
-      result.req=d.req;result.type=d.type==='hint'?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
+      result.req=d.req;result.kind=d.type==='hint'?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
       if(result.error)result.error=String(result.error).slice(0,200);
-      postMessage({type:'result',...result});
+      postMessage({...result,type:'result'});
       return;
     }
   }catch(err){postMessage({type:'error',error:String(err&&err.stack||err)});}
