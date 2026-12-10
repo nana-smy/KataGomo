@@ -79,7 +79,7 @@ self.onmessage=async(e)=>{
       const t0=performance.now();
       const raw=M.ccall('kg_genmove','string',['string','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3]);
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
-      result.req=d.req;result.kind=d.type==='hint'?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
+      result.req=d.req;result.kind=(d.type==='hint'||d.hint)?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
       if(result.error)result.error=String(result.error).slice(0,200);
       postMessage({...result,type:'result'});
       return;

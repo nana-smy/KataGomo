@@ -1107,7 +1107,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.add('show');
     $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…';
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y)).join(',');
-    worker.postMessage({type: 'genmove', req, moves, color: kind === 'hint' ? S.turn : S.ai, seconds: S.seconds});
+    worker.postMessage({type: 'genmove', req, moves, color: kind === 'hint' ? S.turn : S.ai, seconds: S.seconds, hint: kind === 'hint'});
     updateEngineCard();
   }
 
