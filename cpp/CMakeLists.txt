@@ -467,7 +467,7 @@ if(EMSCRIPTEN)
   target_compile_options(katago PRIVATE "-pthread" "-msimd128")
   target_compile_definitions(katago PRIVATE BYTE_ORDER=LITTLE_ENDIAN LITTLE_ENDIAN=1234 KG_WASM_GPU)
   target_compile_options(katago PRIVATE "-fexceptions")
-  target_link_options(katago PRIVATE "-sDISABLE_EXCEPTION_CATCHING=0")
+  target_link_options(katago PRIVATE "-sDISABLE_EXCEPTION_CATCHING=0" "-Wl,--no-gc-sections")
   target_link_options(katago PRIVATE
     "-sWASM=1"
     "-sUSE_PTHREADS=1"
