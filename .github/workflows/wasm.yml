@@ -2,6 +2,13 @@ name: Build KataGomo WASM
 
 on:
   workflow_dispatch:
+  push:
+    branches: [Gom2024]
+    paths-ignore:
+      - 'docs/wasm/dist/**'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -51,6 +58,18 @@ jobs:
           cp -v build-wasm/katago.worker.js wasm-dist/ 2>/dev/null || true
           cp -v cpp/configs/gtp_example.cfg wasm-dist/ 2>/dev/null || true
           ls -lh wasm-dist
+
+      - name: Publish WASM to docs
+        run: |
+          if [ ! -f wasm-dist/katago.wasm ]; then echo 'missing wasm'; exit 1; fi
+          cp wasm-dist/katago.js docs/wasm/dist/katago.js
+          cp wasm-dist/katago.wasm docs/wasm/dist/katago.wasm
+          if [ -f wasm-dist/katago.worker.js ]; then cp wasm-dist/katago.worker.js docs/wasm/dist/katago.worker.js; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/wasm/dist/katago.js docs/wasm/dist/katago.wasm docs/wasm/dist/katago.worker.js 2>/dev/null || true
+          git diff --cached --quiet || git commit -m 'build: refresh WASM binary with WebGPU bridge'
+          git push
 
       - name: Upload WASM artifact
         uses: actions/upload-artifact@v4
