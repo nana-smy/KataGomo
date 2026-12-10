@@ -21,6 +21,16 @@
 
 #include "../core/simpleallocator.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+// Synchronous bridge into the browser's WebGPU worker. Implemented in engine-worker.js.
+EM_JS(int, kg_webgpu_eval, (const float* spatial, const float* global, int n, float* policy, float* value), {
+  if (typeof self.kgGpuEval !== 'function') return 0;
+  return self.kgGpuEval(spatial, global, n, policy, value);
+});
+#endif
+
+
 using namespace std;
 using Eigen::Tensor;
 using Eigen::TensorMap;
@@ -1698,6 +1708,33 @@ void NeuralNet::getOutput(
   }
 
   Buffers& buffers = *(computeHandle->buffers);
+#ifdef __EMSCRIPTEN__
+  // WebGPU fast path: the browser worker evaluates the same b18 network on GPU.
+  // If the worker is unavailable or any row fails, fall through to the Eigen CPU path.
+  {
+    bool gpuOk = true;
+    std::vector<float> gpuPolicy(225);
+    std::vector<float> gpuValue(3);
+    for(int nIdx = 0; nIdx < batchSize && gpuOk; nIdx++) {
+      const float* sp = inputBuffers->spatialInput.data() + inputBuffers->singleInputElts * nIdx;
+      const float* gl = inputBuffers->globalInput.data() + inputBuffers->singleInputGlobalElts * nIdx;
+      int rc = kg_webgpu_eval(sp, gl, 1, gpuPolicy.data(), gpuValue.data());
+      if(rc != 1) { gpuOk = false; break; }
+      float* policyProbs = outputPolicys + nIdx * NNPos::MAX_NN_POLICY_SIZE;
+      SymmetryHelpers::copyOutputsWithSymmetry(
+        gpuPolicy.data(), policyProbs, 1, nnYLen, nnXLen, inputBufs[nIdx]->symmetry);
+      policyProbs[225] = -20.0f;
+      NNOutput* out = outputs[nIdx];
+      out->whiteWinProb = gpuValue[0];
+      out->whiteLossProb = gpuValue[1];
+      out->whiteNoResultProb = gpuValue[2];
+      out->varTimeLeft = 0.0f;
+      out->shorttermWinlossError = 0.0f;
+    }
+    if(gpuOk) return;
+  }
+#endif
+
 
   CONSTTENSORMAP4 input(inputBuffers->spatialInput.data(), numSpatialFeatures, nnXLen, nnYLen, batchSize);
   CONSTTENSORMAP2 inputGlobal(inputBuffers->globalInput.data(), numGlobalFeatures, batchSize);
