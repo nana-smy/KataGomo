@@ -32,7 +32,7 @@ self.onmessage=async(e)=>{
   try{
     if(d.type==='init'){
       board=d.board||15;
-      postMessage({type:'progress',pct:2,text:'启动 WebGPU 后端…'});
+      postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动 WebGPU 后端…'});
       if(navigator.gpu){
         try{
           gpuWorker=new Worker('gpu-worker.js');
@@ -49,17 +49,23 @@ self.onmessage=async(e)=>{
           CTRL=new Int32Array(sab,0,4);F32=new Float32Array(sab,0);
           gpuWorker.postMessage({type:'sab',sab});
           GPUReady=true;
-          postMessage({type:'progress',pct:6,text:'WebGPU 网络已就绪'});
-        }catch(err){postMessage({type:'progress',pct:6,text:'WebGPU 不可用，使用 CPU 后端'});gpuWorker=null;GPUReady=false;}
+          postMessage({type:'progress',pct:d.modelBuffer?90:6,text:'WebGPU 网络已就绪'});
+        }catch(err){postMessage({type:'progress',pct:d.modelBuffer?90:6,text:'WebGPU 不可用，使用 CPU 后端'});gpuWorker=null;GPUReady=false;}
       }
-      postMessage({type:'progress',pct:7,text:'下载模型权重（约 93MB）…'});
-      const r=await fetch(d.model);
-      const total=+(r.headers.get('content-length')||0);
-      const chunks=[];let got=0;
-      if(r.body){const reader=r.body.getReader();while(true){const {done,value}=await reader.read();if(done)break;chunks.push(value);got+=value.length;if(total)postMessage({type:'progress',pct:5+Math.round(got/total*80),text:`下载权重 ${Math.round(got/1048576)} / ${Math.round(total/1048576)} MB`});}}
-      else chunks.push(new Uint8Array(await r.arrayBuffer()));
-      const mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
-      postMessage({type:'progress',pct:88,text:'配置运行时…'});
+      let mb;
+      if(d.modelBuffer){
+        // The page downloads the ~93MB model itself (worker fetch can stall on some proxies)
+        mb=new Uint8Array(d.modelBuffer);
+      }else{
+        postMessage({type:'progress',pct:7,text:'下载模型权重（约 93MB）…'});
+        const r=await fetch(d.model);
+        const total=+(r.headers.get('content-length')||0);
+        const chunks=[];let got=0;
+        if(r.body){const reader=r.body.getReader();while(true){const {done,value}=await reader.read();if(done)break;chunks.push(value);got+=value.length;if(total)postMessage({type:'progress',pct:5+Math.round(got/total*80),text:`下载权重 ${Math.round(got/1048576)} / ${Math.round(total/1048576)} MB`});}}
+        else chunks.push(new Uint8Array(await r.arrayBuffer()));
+        mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
+      }
+      postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
       const cfg=await (await fetch(d.cfg)).text();
       M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js',self.location.href).href,locateFile:f=>new URL('dist/'+f,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.FS.writeFile('/model.bin.gz',mb);M.FS.writeFile('/gtp.cfg',cfg);

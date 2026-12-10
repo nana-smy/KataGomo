@@ -490,6 +490,7 @@ body.debug .debug-bar{display:flex}
   #recordCard{order:5}
 }
 
+@media (max-width:639px){.modal-card{animation:none!important;transform:none!important}}
 </style>
 </head>
 <body>
@@ -501,7 +502,7 @@ body.debug .debug-bar{display:flex}
     </div>
     <div class="appbar-right">
       <div class="pill-live" id="engineBadge"><i></i><span id="engineBadgeText">引擎装载中</span></div>
-      <div class="pill-live" id="nnBadge"><span>EIGEN</span></div>
+      <div class="pill-live" id="nnBadge"><span>检测中</span></div>
     </div>
   </header>
 
@@ -679,7 +680,7 @@ body.debug .debug-bar{display:flex}
     showNumbers: true, showCoords: true, showForbidden: false,
     showClock: true, showLog: false, showAnalysis: true,
     clock: {1: 0, 2: 0}, turnStart: Date.now(), backend: 'EIGEN',
-    threads: 4, style: 'normal', level: 3, editMode: false,
+    threads: 4, style: 'normal', level: 3, editMode: false, workerGen: 0,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null
   };
@@ -891,7 +892,7 @@ body.debug .debug-bar{display:flex}
     $('moveCount').textContent = S.cursor;
     $('moveCountFoot').textContent = S.cursor;
     $('boardHint').textContent = (!atEnd ? '回放' : side === 1 ? '黑行' : '白行') + ' · ' + ruleName();
-    $('turnSub').textContent = !atEnd ? '点击棋盘从此刻继续' : aiTurn ? (S.thinking ? '正在搜索最优着法' : '准备落子') : (S.cursor ? '轮到你落子' : '点击棋盘开始');
+    $('turnSub').textContent = S.gameOver ? '对局已结束' : (!atEnd ? '点击棋盘从此刻继续' : aiTurn ? (S.thinking ? '正在搜索最优着法' : '准备落子') : (S.cursor ? '轮到你落子' : '点击棋盘开始'));
     $('analysisTurn').textContent = side === 1 ? '黑先' : '白先';
     $('ruleLabel').textContent = ruleName();
     $('threads').textContent = S.threads;
@@ -1006,7 +1007,7 @@ body.debug .debug-bar{display:flex}
         const b = document.createElement('button');
         b.className = 'move-item' + (i + 1 === S.cursor ? ' current' : '');
         b.dataset.seek = String(i + 1);
-        b.innerHTML = '<span class="move-no">' + (i + 1) + '</span><span class="move-dot ' + (m.c === 1 ? 'b' : 'w') + '"></span><span class="move-coord">' + coord(m.x, m.y) + '</span><span class="move-eval">' + (m.win != null && Number.isFinite(Number(m.win)) ? fmtPct(Number(m.win)) : '—') + '</span>';
+        b.innerHTML = '<span class="move-no">' + (i + 1) + '</span><span class="move-dot ' + (m.c === 1 ? 'b' : 'w') + '"></span><span class="move-coord">' + coord(m.x, m.y) + '</span><span class="move-eval">' + (S.chart[i + 1] ? fmtPct(S.chart[i + 1].win) : '—') + '</span>';
         box.appendChild(b);
       });
     }
@@ -1145,16 +1146,55 @@ body.debug .debug-bar{display:flex}
   }
 
   // ---------- engine init ----------
-  function initWorker() {
+  async function initWorker() {
+    const gen = ++S.workerGen;
     if (worker) { try { worker.terminate(); } catch (_) {} }
     S.req++;
     S.thinking = false;
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    setLoad('正在装载 KataGomo', '首次需要下载约 93MB 权重，之后会由浏览器缓存。', 4);
     worker = new Worker('engine-worker.js?v=4');
+    let buf = S.modelBuffer || null;
+    if (!buf) {
+      setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
+      try {
+        const res = await fetch('dist/tworule_20x_b18.bin.gz');
+        if (!res.ok) throw new Error('权重 HTTP ' + res.status);
+        const total = +(res.headers.get('content-length') || 0);
+        const chunks = []; let got = 0;
+        if (res.body) {
+          const rd = res.body.getReader();
+          while (true) {
+            const {done, value} = await rd.read();
+            if (done) break;
+            chunks.push(value); got += value.length;
+            if (total) setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(total/1048576)} MB`, 5 + got / total * 80);
+            if (gen !== S.workerGen) return;
+          }
+        } else {
+          const ab = await res.arrayBuffer(); chunks.push(new Uint8Array(ab)); got = ab.byteLength;
+        }
+        buf = new Uint8Array(got); let off = 0;
+        for (const c of chunks) { buf.set(c, off); off += c.length; }
+        S.modelBuffer = buf.buffer;
+        setLoad('正在装载 KataGomo', '权重已下载，正在启动后端…', 88);
+      } catch (err) {
+        if (gen !== S.workerGen) return;
+        S.ready = false;
+        $('engineBadgeText').textContent = '引擎错误';
+        $('engineBadge').classList.remove('live');
+        setLoad('引擎装载失败', '权重下载失败：' + err.message, 0);
+        setStatus('权重下载失败：' + err.message);
+        appendLog('ERROR ' + err.message);
+        return;
+      }
+    } else {
+      setLoad('正在装载 KataGomo', '复用已下载权重，正在启动后端…', 88);
+    }
+    if (gen !== S.workerGen) return;
     worker.onmessage = e => {
+      if (gen !== S.workerGen) return;
       const d = e.data;
       if (d.type === 'ready') {
         S.ready = true; S.backend = d.backend || 'EIGEN';
@@ -1181,7 +1221,7 @@ body.debug .debug-bar{display:flex}
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', model: 'dist/tworule_20x_b18.bin.gz', cfg: 'dist/gtp-wasm.cfg', board: N, threads: S.threads});
+    worker.postMessage({type: 'init', model: 'dist/tworule_20x_b18.bin.gz', cfg: 'dist/gtp-wasm.cfg', board: N, threads: S.threads, modelBuffer: buf});
   }
 
   // ---------- new/seek/undo ----------
@@ -1267,7 +1307,8 @@ body.debug .debug-bar{display:flex}
     const w = parsed.length && winAt(parsed[parsed.length - 1].x, parsed[parsed.length - 1].y, parsed[parsed.length - 1].c);
     S.gameOver = !!(w && w.five);
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
-    setStatus(parsed.length ? '棋谱已载入 · ' + parsed.length + ' 手' : '空棋谱已载入');
+    const winner = S.gameOver ? (parsed[parsed.length - 1].c === 1 ? '黑棋' : '白棋') + '五连' : '';
+    setStatus(parsed.length ? '棋谱已载入 · ' + parsed.length + ' 手' + (winner ? ' · ' + winner : '') : '空棋谱已载入');
     updateAll(); maybeAI();
     return true;
   }
