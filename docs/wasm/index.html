@@ -1147,6 +1147,9 @@ body.debug .debug-bar{display:flex}
   // ---------- engine init ----------
   function initWorker() {
     if (worker) { try { worker.terminate(); } catch (_) {} }
+    S.req++;
+    S.thinking = false;
+    $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
     setLoad('正在装载 KataGomo', '首次需要下载约 93MB 权重，之后会由浏览器缓存。', 4);
@@ -1184,6 +1187,7 @@ body.debug .debug-bar{display:flex}
   // ---------- new/seek/undo ----------
   function resetBoard() {
     S.moves = []; S.cursor = 0; S.redo = []; S.gameOver = false;
+    S.thinking = false; $('thinking').classList.remove('show');
     S.last = null; S.hint = null; S.bestline = ''; S.evalLast = null;
     S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); S.turn = 1;
     S.req++;
@@ -1213,6 +1217,7 @@ body.debug .debug-bar{display:flex}
     const removed = S.moves.slice(cut);
     S.moves = S.moves.slice(0, cut);
     S.redo = removed.reverse().concat(S.redo);
+    S.thinking = false; $('thinking').classList.remove('show');
     S.cursor = cut;
     S.gameOver = false; S.last = S.cursor ? {x: S.moves[S.cursor - 1].x, y: S.moves[S.cursor - 1].y} : null;
     S.hint = null; S.turn = currentSide(); S.turnStart = Date.now();
@@ -1255,6 +1260,7 @@ body.debug .debug-bar{display:flex}
     }
     if (!parsed.length && !/;B\[\]/i.test(text)) { toast('没有解析到着法'); return false; }
     S.moves = parsed; S.cursor = parsed.length; S.redo = []; S.gameOver = false;
+    S.thinking = false; $('thinking').classList.remove('show');
     S.last = parsed.length ? {x: parsed[parsed.length - 1].x, y: parsed[parsed.length - 1].y} : null;
     S.hint = null; S.turn = currentSide(); S.turnStart = Date.now();
     S.clock = {1: 0, 2: 0};
