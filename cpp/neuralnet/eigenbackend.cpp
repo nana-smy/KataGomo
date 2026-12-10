@@ -21,7 +21,7 @@
 
 #include "../core/simpleallocator.h"
 
-#if 1
+#if defined(__EMSCRIPTEN__) || defined(KG_WASM_GPU)
 #include <emscripten.h>
 // Synchronous bridge into the browser's WebGPU worker. Implemented in engine-worker.js.
 EM_JS(int, kg_webgpu_eval, (const float* spatial, const float* global, int n, float* policy, float* value), {
@@ -1715,7 +1715,7 @@ void NeuralNet::getOutput(
   }
 
   Buffers& buffers = *(computeHandle->buffers);
-#if 1
+#if defined(__EMSCRIPTEN__) || defined(KG_WASM_GPU)
   // WebGPU fast path: the browser worker evaluates the same b18 network on GPU.
   // If the worker is unavailable or any row fails, fall through to the Eigen CPU path.
   {
