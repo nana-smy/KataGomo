@@ -25,8 +25,15 @@
 #include <emscripten.h>
 // Synchronous bridge into the browser's WebGPU worker. Implemented in engine-worker.js.
 EM_JS(int, kg_webgpu_eval, (const float* spatial, const float* global, int n, float* policy, float* value), {
-  if (typeof self.kgGpuEval !== 'function') return 0;
-  return self.kgGpuEval(spatial, global, n, policy, value);
+  if (typeof Module !== 'undefined' && typeof Module.kgGpuEval === 'function') {
+    Module.kgGpuEvalCalls = (Module.kgGpuEvalCalls || 0) + 1;
+    return Module.kgGpuEval(spatial, global, n, policy, value);
+  }
+  if (typeof self !== 'undefined' && typeof self.kgGpuEval === 'function') {
+    self.kgGpuEvalCalls = (self.kgGpuEvalCalls || 0) + 1;
+    return self.kgGpuEval(spatial, global, n, policy, value);
+  }
+  return 0;
 });
 #endif
 
