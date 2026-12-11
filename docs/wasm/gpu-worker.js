@@ -546,7 +546,10 @@ async function loadModel() {
   GPU.adapter = adapter; GPU.device = device;
   const meta = await (await fetch('./dist/model.json', {cache:'force-cache'})).json();
   GPU.meta = meta;
-  const res = await fetch('./dist/model.f16.bin.gz', {cache:'force-cache'});
+  const GH = 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/';
+  let res = null;
+  try { res = await fetch(GH + 'model.f16.bin.gz'); } catch (_) { res = null; }
+  if (!res || !res.ok) res = await fetch('./dist/model.f16.bin.gz', {cache:'force-cache'});
   if (!res.ok) throw new Error('weights HTTP ' + res.status);
   const blob = await res.blob();
   const stream = blob.stream().pipeThrough(new DecompressionStream('gzip'));

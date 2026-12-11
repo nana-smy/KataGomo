@@ -1154,13 +1154,15 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=19');
+    worker = new Worker('engine-worker.js?v=20');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
       try {
         const url = 'dist/tworule_20x_b18.bin.gz';
-        const CDN = 'dist/model-chunks/';
+        const RAW = 'https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/model-chunks/';
+        const CDN = 'https://ghfast.top/' + RAW;
+        const CDN_DIRECT = 'dist/model-chunks/';
         const TOTAL = 97489810, N = 8;
         const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
         const idbOpen = () => new Promise(res => {
@@ -1186,20 +1188,28 @@ body.debug .debug-bar{display:flex}
           if (cached && cached.byteLength === TOTAL) buf = new Uint8Array(cached);
         }
         if (!buf && !isLocal) {
-          const parts = new Array(N); let got = 0;
+          let got = 0;
           const tick = () => setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(TOTAL/1048576)} MB`, 5 + got / TOTAL * 80);
-          try {
+          const pull = async (base) => {
+            const parts = new Array(N);
+            got = 0;
             await Promise.all(Array.from({length: N}, (_, i) => (async () => {
-              const r = await fetch(CDN + 'part' + String(i).padStart(2, '0'));
+              const r = await fetch(base + 'part' + String(i).padStart(2, '0'));
               if (!r.ok) throw new Error('CDN HTTP ' + r.status);
               parts[i] = new Uint8Array(await r.arrayBuffer());
               got += parts[i].length; tick();
             })()));
-            buf = new Uint8Array(TOTAL); let off = 0;
-            for (const p of parts) { buf.set(p, off); off += p.length; }
+            const out = new Uint8Array(TOTAL); let off = 0;
+            for (const p of parts) { out.set(p, off); off += p.length; }
             if (off !== TOTAL) throw new Error('模型分块长度不符 ' + off);
-            idbPut(buf.buffer);
-          } catch (_) { buf = null; }
+            return out;
+          };
+          try { buf = await pull(CDN); }
+          catch (_) {
+            try { buf = await pull(CDN_DIRECT); }
+            catch (_) { buf = null; }
+          }
+          if (buf) idbPut(buf.buffer);
         }
         if (!buf) {
           const res = await fetch(url);
