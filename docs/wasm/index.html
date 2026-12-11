@@ -1113,7 +1113,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.add('show');
     $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…';
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y)).join(',');
-    worker.postMessage({type: kind === 'hint' ? 'hint' : 'genmove', req, moves, color: kind === 'hint' ? S.turn : S.ai, seconds: S.seconds});
+    worker.postMessage({type: kind === 'hint' ? 'hint' : 'genmove', req, moves, rule: S.rule, color: kind === 'hint' ? S.turn : S.ai, seconds: S.seconds});
     updateEngineCard();
   }
 
@@ -1315,11 +1315,9 @@ body.debug .debug-bar{display:flex}
     return '<div class="set-row"><span class="label">' + label + '</span><label class="switch"><input type="checkbox" data-sw="' + key + '" ' + (S[key] ? 'checked' : '') + '><span class="track"></span></label></div>';
   }
   function settingsHTML() {
-    return '<div class="set-note">引擎设置会影响下一次搜索；线程数修改后需要重新装载引擎。</div>' +
+    return '<div class="set-note">每步限时由 Rapfi 引擎执行；WASM 构建为单线程 SIMD128，线程数固定为 1。</div>' +
       '<div class="set-row"><span class="label">每步限时</span>' + modalSeg('seconds', [[1, '1s'], [3, '3s'], [6, '6s'], [10, '10s']]) + '</div>' +
-      '<div class="set-row"><span class="label">线程数</span>' + modalSeg('threads', [[1, '1'], [2, '2'], [4, '4']]) + '</div>' +
-      '<div class="set-row"><span class="label">棋力预设</span>' + modalSeg('level', [[1, '快'], [3, '标准'], [5, '慢']]) + '</div>' +
-      '<div class="set-row"><span class="label">棋风</span>' + modalSeg('style', [['rash', '冒进'], ['normal', '均衡'], ['cautious', '谨慎']]) + '</div>' +
+      '<div class="set-row"><span class="label">线程数</span><span class="value">1 · 单线程 WASM</span></div>' +
       '<div class="set-row"><span class="label">最大深度</span><span class="value">由引擎限时控制 · 当前不可设</span></div>' +
       '<div class="set-row"><span class="label">哈希表大小</span><span class="value">browser cache · 固定</span></div>' +
       switchRow('showNumbers', '显示手数') + switchRow('showCoords', '显示坐标') +
@@ -1356,7 +1354,7 @@ body.debug .debug-bar{display:flex}
     ];
     return '<div class="rule-grid">' + list.map(r =>
       '<label class="rule-opt ' + (S.rule === r[0] ? 'on' : '') + '"><span><span class="rname">' + r[1] + '</span><br><span class="rdesc">' + r[2] + '</span></span><input type="radio" name="rule" value="' + r[0] + '" ' + (S.rule === r[0] ? 'checked' : '') + '></label>').join('') +
-      '</div><div class="set-note">标准/有禁手规则由前端判定；WASM 引擎内部仍按 FREESTYLE 搜索，棋力评估可能受影响。</div>' +
+      '</div><div class="set-note">无禁手 / 标准 / 有禁手会同步到 Rapfi 的 INFO rule（0 / 1 / 2）；Swap2 与 Soosorv-8 的开局流程尚未接入。</div>' +
       '<div class="modal-actions"><button class="btn wide" data-act="close">取消</button><button class="btn primary wide" data-act="apply-rule">应用规则</button></div>';
   }
   function applyRule() {
@@ -1390,7 +1388,7 @@ body.debug .debug-bar{display:flex}
       case 'save': openModal('保存棋谱', saveHTML()); break;
       case 'copy': navigator.clipboard && navigator.clipboard.writeText(toSGF()).then(() => toast('SGF 已复制')).catch(() => toast('复制失败')); break;
       case 'rule': openModal('规则设置', rulesHTML()); break;
-      case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 b18c384n 网络支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">需要 19 路模型，暂不可用</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
+      case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 Rapfi 15 路构建支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">Rapfi 当前仅编译 15 路</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'edit': S.editMode = !S.editMode; $('menuNote').textContent = S.editMode ? '摆棋模式 · 点击落子' : ruleName() + ' · ' + N + '×' + N; toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式'); break;
       case 'about': openModal('关于', aboutHTML()); break;
       case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Swap2 / Soosorv-8 的开局流程尚未接入引擎，当前仅作为规则标记。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;

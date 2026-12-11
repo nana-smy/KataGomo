@@ -6,6 +6,7 @@ let engine = null;
 let outLines = [];
 let engErr = '';
 const N = 15;
+const RULE_ID = {freestyle: 0, standard: 1, renju: 2};
 const COL = 'ABCDEFGHJKLMNOPQRST';
 
 function coord(x, y) { return COL[x] + (N - y); }
@@ -57,7 +58,7 @@ onmessage = async e => {
 
   try {
     send('START ' + N);
-    send('INFO rule 0');
+    send('INFO rule ' + (RULE_ID[d.rule] ?? 0));
     send('INFO thread_num 1');
     send('INFO timeout_turn ' + ms);
     send('INFO timeout_match 0');
