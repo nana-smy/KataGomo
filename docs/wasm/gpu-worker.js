@@ -44,6 +44,207 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (pr.acc != 0u) { out[oc * pr.p + p] = out[oc * pr.p + p] + acc; }
   else { out[oc * pr.p + p] = acc; }
 }`,
+  convT: `
+struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
+@group(0) @binding(0) var<storage, read> inp: array<f32>;
+@group(0) @binding(1) var<storage, read> w: array<f32>;
+@group(0) @binding(2) var<storage, read_write> out: array<f32>;
+@group(0) @binding(3) var<uniform> pr: Params;
+var<workgroup> As: array<f32, 1024>;
+var<workgroup> Bs: array<f32, 1024>;
+@compute @workgroup_size(16,16)
+fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+  let tx = lid.x; let ty = lid.y;
+  let lin = ty * 16u + tx;
+  let oc0 = wid.x * 64u; let p0 = wid.y * 64u;
+  let K = pr.cin * pr.k * pr.k;
+  var acc: array<f32, 16>;
+  for (var z:u32=0u; z<16u; z++) { acc[z] = 0.0; }
+  var k0: u32 = 0u;
+  loop {
+    if (k0 >= K) { break; }
+    for (var t:u32=0u; t<4u; t++) {
+      let ai = lin + t * 256u;
+      let ar = ai / 16u; let ac = ai % 16u;
+      var av: f32 = 0.0;
+      if (oc0 + ar < pr.cout && k0 + ac < K) { av = w[(oc0 + ar) * K + k0 + ac]; }
+      As[ai] = av;
+      let bi = lin + t * 256u;
+      let br = bi / 64u; let bc = bi % 64u;
+      var bv: f32 = 0.0;
+      let kk = k0 + br;
+      if (kk < K && p0 + bc < pr.p) {
+        let ic = kk / (pr.k * pr.k);
+        let rem = kk % (pr.k * pr.k);
+        let ky = rem / pr.k; let kx = rem % pr.k;
+        let pos = p0 + bc;
+        let px = pos % 15u; let py = pos / 15u;
+        let ix = i32(px) + i32(kx) - i32(pr.pad);
+        let iy = i32(py) + i32(ky) - i32(pr.pad);
+        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
+          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
+        }
+      }
+      Bs[bi] = bv;
+    }
+    workgroupBarrier();
+    for (var i:u32=0u; i<4u; i++) {
+      for (var j:u32=0u; j<4u; j++) {
+        let arow = (tx * 4u + i) * 16u;
+        let bcol = ty * 4u + j;
+        var s: f32 = 0.0;
+        for (var q:u32=0u; q<16u; q++) { s = s + As[arow + q] * Bs[q * 64u + bcol]; }
+        acc[i * 4u + j] = acc[i * 4u + j] + s;
+      }
+    }
+    workgroupBarrier();
+    k0 = k0 + 16u;
+  }
+  for (var i:u32=0u; i<4u; i++) {
+    for (var j:u32=0u; j<4u; j++) {
+      let oc = oc0 + tx * 4u + i; let pos = p0 + ty * 4u + j;
+      if (oc < pr.cout && pos < pr.p) {
+        let id = oc * pr.p + pos;
+        if (pr.acc != 0u) { out[id] = out[id] + acc[i * 4u + j]; }
+        else { out[id] = acc[i * 4u + j]; }
+      }
+    }
+  }
+}`,
+  convT32: `
+struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
+@group(0) @binding(0) var<storage, read> inp: array<f32>;
+@group(0) @binding(1) var<storage, read> w: array<f32>;
+@group(0) @binding(2) var<storage, read_write> out: array<f32>;
+@group(0) @binding(3) var<uniform> pr: Params;
+var<workgroup> As: array<f32, 512>;
+var<workgroup> Bs: array<f32, 512>;
+@compute @workgroup_size(8,8)
+fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+  let tx = lid.x; let ty = lid.y;
+  let lin = ty * 8u + tx;
+  let oc0 = wid.x * 32u; let p0 = wid.y * 32u;
+  let K = pr.cin * pr.k * pr.k;
+  var acc: array<f32, 16>;
+  for (var z:u32=0u; z<16u; z++) { acc[z] = 0.0; }
+  var k0: u32 = 0u;
+  loop {
+    if (k0 >= K) { break; }
+    for (var t:u32=0u; t<8u; t++) {
+      let ai = lin + t * 64u;
+      let ar = ai / 16u; let ac = ai % 16u;
+      var av: f32 = 0.0;
+      if (oc0 + ar < pr.cout && k0 + ac < K) { av = w[(oc0 + ar) * K + k0 + ac]; }
+      As[ai] = av;
+      let bi = lin + t * 64u;
+      let br = bi / 32u; let bc = bi % 32u;
+      var bv: f32 = 0.0;
+      let kk = k0 + br;
+      if (kk < K && p0 + bc < pr.p) {
+        let ic = kk / (pr.k * pr.k);
+        let rem = kk % (pr.k * pr.k);
+        let ky = rem / pr.k; let kx = rem % pr.k;
+        let pos = p0 + bc;
+        let px = pos % 15u; let py = pos / 15u;
+        let ix = i32(px) + i32(kx) - i32(pr.pad);
+        let iy = i32(py) + i32(ky) - i32(pr.pad);
+        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
+          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
+        }
+      }
+      Bs[bi] = bv;
+    }
+    workgroupBarrier();
+    for (var i:u32=0u; i<4u; i++) {
+      for (var j:u32=0u; j<4u; j++) {
+        let arow = (tx * 4u + i) * 16u;
+        let bcol = ty * 4u + j;
+        var s: f32 = 0.0;
+        for (var q:u32=0u; q<16u; q++) { s = s + As[arow + q] * Bs[q * 32u + bcol]; }
+        acc[i * 4u + j] = acc[i * 4u + j] + s;
+      }
+    }
+    workgroupBarrier();
+    k0 = k0 + 16u;
+  }
+  for (var i:u32=0u; i<4u; i++) {
+    for (var j:u32=0u; j<4u; j++) {
+      let oc = oc0 + tx * 4u + i; let pos = p0 + ty * 4u + j;
+      if (oc < pr.cout && pos < pr.p) {
+        let id = oc * pr.p + pos;
+        if (pr.acc != 0u) { out[id] = out[id] + acc[i * 4u + j]; }
+        else { out[id] = acc[i * 4u + j]; }
+      }
+    }
+  }
+}`,
+  convT16: `
+struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
+@group(0) @binding(0) var<storage, read> inp: array<f32>;
+@group(0) @binding(1) var<storage, read> w: array<f32>;
+@group(0) @binding(2) var<storage, read_write> out: array<f32>;
+@group(0) @binding(3) var<uniform> pr: Params;
+var<workgroup> As: array<f32, 512>;
+var<workgroup> Bs: array<f32, 512>;
+@compute @workgroup_size(16,16)
+fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+  let tx = lid.x; let ty = lid.y;
+  let lin = ty * 16u + tx;
+  let oc0 = wid.x * 32u; let p0 = wid.y * 32u;
+  let K = pr.cin * pr.k * pr.k;
+  var acc: array<f32, 4>;
+  for (var z:u32=0u; z<4u; z++) { acc[z] = 0.0; }
+  var k0: u32 = 0u;
+  loop {
+    if (k0 >= K) { break; }
+    for (var t:u32=0u; t<2u; t++) {
+      let ai = lin + t * 256u;
+      let ar = ai / 16u; let ac = ai % 16u;
+      var av: f32 = 0.0;
+      if (oc0 + ar < pr.cout && k0 + ac < K) { av = w[(oc0 + ar) * K + k0 + ac]; }
+      As[ai] = av;
+      let bi = lin + t * 256u;
+      let br = bi / 32u; let bc = bi % 32u;
+      var bv: f32 = 0.0;
+      let kk = k0 + br;
+      if (kk < K && p0 + bc < pr.p) {
+        let ic = kk / (pr.k * pr.k);
+        let rem = kk % (pr.k * pr.k);
+        let ky = rem / pr.k; let kx = rem % pr.k;
+        let pos = p0 + bc;
+        let px = pos % 15u; let py = pos / 15u;
+        let ix = i32(px) + i32(kx) - i32(pr.pad);
+        let iy = i32(py) + i32(ky) - i32(pr.pad);
+        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
+          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
+        }
+      }
+      Bs[bi] = bv;
+    }
+    workgroupBarrier();
+    for (var i:u32=0u; i<2u; i++) {
+      for (var j:u32=0u; j<2u; j++) {
+        let arow = (tx * 2u + i) * 16u;
+        let bcol = ty * 2u + j;
+        var s: f32 = 0.0;
+        for (var q:u32=0u; q<16u; q++) { s = s + As[arow + q] * Bs[q * 32u + bcol]; }
+        acc[i * 2u + j] = acc[i * 2u + j] + s;
+      }
+    }
+    workgroupBarrier();
+    k0 = k0 + 16u;
+  }
+  for (var i:u32=0u; i<2u; i++) {
+    for (var j:u32=0u; j<2u; j++) {
+      let oc = oc0 + tx * 2u + i; let pos = p0 + ty * 2u + j;
+      if (oc < pr.cout && pos < pr.p) {
+        let id = oc * pr.p + pos;
+        if (pr.acc != 0u) { out[id] = out[id] + acc[i * 2u + j]; }
+        else { out[id] = acc[i * 2u + j]; }
+      }
+    }
+  }
+}`,
   norm: `
 struct Params { c:u32, p:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
@@ -224,14 +425,12 @@ function prepareOps() {
       const inp = getTensor(op.in, op.cin, op.p || P);
       const out = getTensor(op.out, op.cout, op.p || P);
       const w = getWeight(op.w);
-      const one = op.k === 1 && (op.pad || 0) === 0;
-      const ub = one ? uniform([op.cin, op.cout, op.p || P, op.acc ? 1 : 0])
-                     : uniform([op.cin, op.cout, op.k, op.pad, op.acc ? 1 : 0, op.p || P]);
-      const bg = bindGroup(one ? 'conv1' : 'conv', [
+      const ub = uniform([op.cin, op.cout, op.k, op.pad || 0, op.acc ? 1 : 0, op.p || P]);
+      const bg = bindGroup('convT16', [
         {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:w}},
         {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
       ]);
-      GPU.prepared.push({kind:one ? 'conv1' : 'conv', bg, x:Math.ceil(op.cout/16), y:Math.ceil((op.p||P)/16)});
+      GPU.prepared.push({kind:'convT16', bg, x:Math.ceil(op.cout/32), y:Math.ceil((op.p||P)/32)});
     } else if (op.op === 'norm') {
       const c = op.c, p = op.p || P;
       const inp = getTensor(op.in, c, p);
@@ -377,9 +576,12 @@ async function runShared(msg) {
     const outPolicy = WASM_F32.subarray(polOff, polOff + 225);
     const outValue = WASM_F32.subarray(valOff, valOff + 3);
     await runEval(spatial, global, outPolicy, outValue);
+    let pmn=1e30,pmx=-1e30,psum=0,am=0;
+    for (let i=0;i<225;i++){ const v=outPolicy[i]; if(v<pmn)pmn=v; if(v>pmx){pmx=v;am=i;} psum+=v; }
+    self.postMessage({type:'gpu-debug',text:'policy '+pmn.toFixed(3)+'..'+pmx.toFixed(3)+' avg '+(psum/225).toFixed(3)+' arg '+(am%15)+','+Math.floor(am/15)+' val '+outValue[0].toFixed(3)});
     Atomics.store(ctrl, 0, 1);
     Atomics.notify(ctrl, 0);
-    self.postMessage({type:'gpu-debug',text:'eval done ' + Math.round(performance.now()-t0) + 'ms'});
+    self.postMessage({type:'gpu-debug',text:'eval done ' + Math.round(performance.now()-t0) + 'ms p ' +pmn.toFixed(2)+'..'+pmx.toFixed(2)+' avg '+(psum/225).toFixed(2)+' arg '+am+' v '+outValue[0].toFixed(2)});
   } catch (err) {
     self.postMessage({type:'gpu-debug',text:'eval error '+(err&&err.message||err)});
     Atomics.store(ctrl, 0, -1);

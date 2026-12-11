@@ -38,7 +38,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动 WebGPU 后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker('gpu-worker.js?v=23');
+          gpuWorker=new Worker('gpu-worker.js?v=31');
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),90000);
             gpuWorker.onmessage=(ev)=>{
@@ -69,7 +69,7 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const cfg=await (await fetch(d.cfg)).text();
+      const cfg=await (await fetch(d.cfg+(d.cfg.includes('?')?'&':'?')+'v=20261211q')).text();
       M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js',self.location.href).href,locateFile:f=>new URL('dist/'+f+(f.endsWith('.wasm')?'?v=20261211f':''),self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.kgGpuEval=self.kgGpuEval;
       M.FS.writeFile('/model.bin.gz',mb);M.FS.writeFile('/gtp.cfg',cfg);
@@ -94,7 +94,9 @@ self.onmessage=async(e)=>{
     if(d.type==='genmove'){
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
       const t0=performance.now();
-      const raw=M.ccall('kg_genmove','string',['string','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3]);
+      const sec=Math.max(30,Number(d.seconds)||30);
+      postMessage({type:'progress',pct:95,text:'search '+sec+'s threads '+Math.max(4,Number(d.threads)||0)});
+      const raw=M.ccall('kg_genmove','string',['string','number','number'],[d.moves||'',d.color||2,sec]);
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
       result.req=d.req;result.kind=(d.type==='hint'||d.hint)?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
       result.wrapper=gpuEvals;
