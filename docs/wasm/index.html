@@ -1160,39 +1160,51 @@ body.debug .debug-bar{display:flex}
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
       try {
         const url = 'dist/tworule_20x_b18.bin.gz';
-        let total = 0, acceptRanges = '';
-        try {
-          const head = await fetch(url, {method: 'HEAD'});
-          total = +(head.headers.get('content-length') || 0);
-          acceptRanges = String(head.headers.get('accept-ranges') || '');
-        } catch (_) {}
-        // GitHub Pages throttles one long transfer in some regions; pull 8 ranges in parallel.
-        let rangeParts = null;
-        if (total > 8388608 && /bytes/i.test(acceptRanges)) {
-          const N = 8, chunk = Math.ceil(total / N);
-          const jobs = [];
-          for (let i = 0; i < N; i++) {
-            const s = i * chunk, e = Math.min(total - 1, (i + 1) * chunk - 1);
-            jobs.push((async () => {
-              const r = await fetch(url, {headers: {Range: `bytes=${s}-${e}`}});
-              if (r.status !== 206) throw new Error('range unsupported');
-              return new Uint8Array(await r.arrayBuffer());
-            })());
-          }
-          try { rangeParts = await Promise.all(jobs); } catch (_) { rangeParts = null; }
+        const CDN = 'https://cdn.jsdelivr.net/gh/nana-smy/KataGomo@df0dc69033cb03706b6e6f9ef8d9cac56d971576/docs/wasm/dist/model-chunks/';
+        const TOTAL = 97489810, N = 8;
+        const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+        const idbOpen = () => new Promise(res => {
+          const r = indexedDB.open('kg-model', 1);
+          r.onupgradeneeded = () => r.result.createObjectStore('blobs');
+          r.onsuccess = () => res(r.result);
+          r.onerror = () => res(null);
+        });
+        const idbGet = async () => {
+          const db = await idbOpen(); if (!db) return null;
+          return await new Promise(res => {
+            const q = db.transaction('blobs', 'readonly').objectStore('blobs').get('b18');
+            q.onsuccess = () => res(q.result || null); q.onerror = () => res(null);
+          });
+        };
+        const idbPut = async v => {
+          const db = await idbOpen(); if (!db) return;
+          try { db.transaction('blobs', 'readwrite').objectStore('blobs').put(v, 'b18'); } catch (_) {}
+        };
+        let buf = null;
+        if (!isLocal) {
+          const cached = await idbGet();
+          if (cached && cached.byteLength === TOTAL) buf = new Uint8Array(cached);
         }
-        if (rangeParts) {
-          let got = 0;
-          buf = new Uint8Array(total); let off = 0;
-          for (const part of rangeParts) {
-            buf.set(part, off); off += part.length; got += part.length;
-            if (gen !== S.workerGen) return;
-            setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(total/1048576)} MB`, 5 + got / total * 80);
-          }
-        } else {
+        if (!buf && !isLocal) {
+          const parts = new Array(N); let got = 0;
+          const tick = () => setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(TOTAL/1048576)} MB`, 5 + got / TOTAL * 80);
+          try {
+            await Promise.all(Array.from({length: N}, (_, i) => (async () => {
+              const r = await fetch(CDN + 'part' + String(i).padStart(2, '0'));
+              if (!r.ok) throw new Error('CDN HTTP ' + r.status);
+              parts[i] = new Uint8Array(await r.arrayBuffer());
+              got += parts[i].length; tick();
+            })()));
+            buf = new Uint8Array(TOTAL); let off = 0;
+            for (const p of parts) { buf.set(p, off); off += p.length; }
+            if (off !== TOTAL) throw new Error('模型分块长度不符 ' + off);
+            idbPut(buf.buffer);
+          } catch (_) { buf = null; }
+        }
+        if (!buf) {
           const res = await fetch(url);
           if (!res.ok) throw new Error('权重 HTTP ' + res.status);
-          total = +(res.headers.get('content-length') || 0);
+          const total = +(res.headers.get('content-length') || 0);
           const chunks = []; let got = 0;
           if (res.body) {
             const rd = res.body.getReader();
@@ -1208,6 +1220,7 @@ body.debug .debug-bar{display:flex}
           }
           buf = new Uint8Array(got); let off = 0;
           for (const c of chunks) { buf.set(c, off); off += c.length; }
+          if (!isLocal && got === TOTAL) idbPut(buf.buffer);
         }
         S.modelBuffer = buf.buffer;
         setLoad('正在装载 KataGomo', '权重已下载，正在启动后端…', 88);
