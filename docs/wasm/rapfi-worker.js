@@ -61,8 +61,19 @@ onmessage = async e => {
     send('INFO thread_num 1');
     send('INFO timeout_turn ' + ms);
     send('INFO timeout_match 0');
-    for (const m of moves) send('TURN ' + m.x + ',' + m.y);
-    send('BEGIN');
+    if (!moves.length) {
+      send('BEGIN');
+    } else {
+      // BOARD sets the whole position and searches once. Colors are relative
+      // to the side the engine plays: 1 = self, 2 = opponent.
+      const selfBlack = moves.length % 2 === 0;
+      const rows = moves.map((m, i) => {
+        const isBlack = i % 2 === 0;
+        const c = (isBlack === selfBlack) ? 1 : 2;
+        return m.x + ',' + m.y + ',' + c;
+      });
+      send('BOARD\n' + rows.join('\n') + '\nDONE');
+    }
     const elapsed = performance.now() - t0;
 
     let move = '';
