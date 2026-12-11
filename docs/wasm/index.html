@@ -1129,7 +1129,7 @@ body.debug .debug-bar{display:flex}
     if (Number.isFinite(win)) {
       $('analysisScore').textContent = advText(win);
       $('winrate').textContent = (win * 100).toFixed(1) + '%';
-      $('visits').textContent = (d.visits || 0).toLocaleString();
+      $('visits').textContent = d.visits ? d.visits.toLocaleString() : '开局库';
       $('nps').textContent = Math.round((d.visits || 0) / Math.max(0.001, ms / 1000)) + '/s';
     }
     S.bestline = d.pv && d.pv.length ? d.pv.join(' → ') : d.move || '';
