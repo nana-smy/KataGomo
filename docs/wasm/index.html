@@ -1160,7 +1160,7 @@ body.debug .debug-bar{display:flex}
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
       try {
         const url = 'dist/tworule_20x_b18.bin.gz';
-        const CDN = 'https://raw.githubusercontent.com/nana-smy/KataGomo/df0dc69033cb03706b6e6f9ef8d9cac56d971576/docs/wasm/dist/model-chunks/';
+        const CDN = 'dist/model-chunks/';
         const TOTAL = 97489810, N = 8;
         const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
         const idbOpen = () => new Promise(res => {
