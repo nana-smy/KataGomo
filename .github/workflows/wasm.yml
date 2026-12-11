@@ -30,16 +30,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libeigen3-dev
 
-      - name: Patch WebGPU bridge
-        run: |
-          python3 tools/patch_wasm_gpu.py
-
       - name: Configure
         run: |
           emcmake cmake -S cpp -B build-wasm \
             -DUSE_BACKEND=EIGEN \
             -DNO_GIT_REVISION=1 \
-            -DBUILD_DISTRIBUTED=0 \
+            -DISTRIBUTED=0 \
             -DUSE_AVX2=0 \
             -DCMAKE_BUILD_TYPE=Release \
             -DEIGEN3_INCLUDE_DIRS=/usr/include/eigen3
