@@ -74,7 +74,7 @@ self.onmessage=async(e)=>{
       M.kgGpuEval=self.kgGpuEval;
       M.FS.writeFile('/model.bin.gz',mb);M.FS.writeFile('/gtp.cfg',cfg);
       postMessage({type:'progress',pct:94,text:'加载 b18c384n 神经网络…'});
-      const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Number(d.threads)||4]);
+      const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Math.max(4,Number(d.threads)||0)]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
       if(GPUReady && gpuWorker){
         await new Promise((res,rej)=>{
