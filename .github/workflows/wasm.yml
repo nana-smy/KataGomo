@@ -42,14 +42,6 @@ jobs:
         run: |
           python3 tools/patch_search_limits.py
 
-      - name: Patch tree reuse
-        run: |
-          python3 tools/patch_tree_reuse.py
-
-      - name: Patch ponder and apply move
-        run: |
-          python3 tools/patch_ponder.py
-
       - name: Configure
         run: |
           emcmake cmake -S cpp -B build-wasm \

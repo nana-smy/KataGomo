@@ -28,6 +28,8 @@ static unique_ptr<Rand> g_rand;
 static NNEvaluator* g_nn = nullptr;
 static AsyncBot* g_bot = nullptr;
 static int g_boardSize = 15;
+static vector<Loc> g_curMoves;
+static Player g_curToPlay = P_BLACK;
 static string g_lastError;
 static char g_result[512];
 
@@ -97,39 +99,61 @@ int kg_init(const char* modelPath, const char* configPath, int boardSize, int th
 
 const char* kg_last_error() { return g_lastError.c_str(); }
 
-const char* kg_genmove(const char* movesCsv, int pla, double seconds) {
+void kg_ponder() {
+  if(g_bot != nullptr) g_bot->ponder();
+}
+
+const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyMove) {
   try {
     if(g_bot == nullptr) { snprintf(g_result, sizeof(g_result), "{\"error\":\"not initialized\"}"); return g_result; }
-    Board board(g_boardSize, g_boardSize);
-    BoardHistory hist(board, P_BLACK, g_bot->getRootHist().rules);
-    g_bot->setPosition(P_BLACK, board, hist);
-    Player toPlay = P_BLACK;
+    g_bot->stopAndWait();
     string moves = movesCsv ? movesCsv : "";
+    vector<Loc> target;
     for(const string& raw: split(moves, ',')) {
       if(raw.empty()) continue;
       Loc loc = parseCoord(raw, g_boardSize);
       if(loc == Board::NULL_LOC) continue;
-      if(!g_bot->makeMove(loc, toPlay)) {
-        snprintf(g_result, sizeof(g_result), "{\"error\":\"illegal move %s\"}", raw.c_str());
+      target.push_back(loc);
+    }
+    (void)pla;
+    size_t common = 0;
+    while(common < g_curMoves.size() && common < target.size() && g_curMoves[common] == target[common]) common++;
+    if(common < g_curMoves.size()) {
+      Board board(g_boardSize, g_boardSize);
+      BoardHistory hist(board, P_BLACK, g_bot->getRootHist().rules);
+      g_bot->setPosition(P_BLACK, board, hist);
+      g_curMoves.clear();
+      g_curToPlay = P_BLACK;
+    }
+    for(size_t i=g_curMoves.size(); i<target.size(); i++) {
+      if(!g_bot->makeMove(target[i], g_curToPlay)) {
+        snprintf(g_result, sizeof(g_result), "{\"error\":\"illegal move\"}");
         return g_result;
       }
-      toPlay = toPlay == P_BLACK ? P_WHITE : P_BLACK;
+      g_curMoves.push_back(target[i]);
+      g_curToPlay = g_curToPlay == P_BLACK ? P_WHITE : P_BLACK;
     }
-    Player p = pla == 2 ? P_WHITE : P_BLACK;
-    if(p != toPlay) { /* history already includes moves, player is toPlay */ p = toPlay; }
+    Player p = g_curToPlay;
     TimeControls tc = TimeControls::absoluteTime(seconds > 0 ? seconds : 3.0);
     Loc move = g_bot->genMoveSynchronous(p, tc, 1.0);
     const Search* search = g_bot->getSearch();
     int64_t visits = search ? search->getRootVisits() : 0;
     ReportedSearchValues values;
     bool haveValues = search && search->getRootValues(values);
-    string coord = Location::toString(move, board);
+    string coord = Location::toString(move, g_bot->getRootBoard());
     snprintf(g_result, sizeof(g_result),
       "{\"move\":\"%s\",\"visits\":%lld,\"win\":%.6f,\"loss\":%.6f,\"noResult\":%.6f}",
       coord.c_str(), (long long)visits,
       haveValues ? values.winValue : 0.0,
       haveValues ? values.lossValue : 0.0,
       haveValues ? values.noResultValue : 0.0);
+    if(applyMove && move != Board::NULL_LOC) {
+      if(g_bot->makeMove(move, p)) {
+        g_curMoves.push_back(move);
+        g_curToPlay = getOpp(p);
+        g_bot->ponder();
+      }
+    }
     return g_result;
   }
   catch(const std::exception& e) {
