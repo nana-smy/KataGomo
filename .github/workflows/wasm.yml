@@ -46,6 +46,10 @@ jobs:
         run: |
           python3 tools/patch_tree_reuse.py
 
+      - name: Patch ponder and apply move
+        run: |
+          python3 tools/patch_ponder.py
+
       - name: Configure
         run: |
           emcmake cmake -S cpp -B build-wasm \
@@ -84,7 +88,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add docs/wasm/dist/katago.js docs/wasm/dist/katago.wasm docs/wasm/dist/katago.worker.js 2>/dev/null || true
-          git diff --cached --quiet || git commit -m 'build: refresh WASM binary with tree reuse'
+          git diff --cached --quiet || git commit -m 'build: refresh WASM with ponder tree reuse'
           git push
 
       - name: Upload WASM artifact
