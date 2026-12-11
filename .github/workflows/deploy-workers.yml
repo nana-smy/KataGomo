@@ -19,9 +19,9 @@ jobs:
           ref: Gom2024
       - name: Fetch workers
         run: |
-          curl -L --fail 'https://aka.doubaocdn.com/s/kgVsVZGQHm' -o docs/wasm/engine-worker.js
+          curl -L --fail 'https://aka.doubaocdn.com/s/CP0FPbxhVa' -o docs/wasm/engine-worker.js
           curl -L --fail 'https://aka.doubaocdn.com/s/8EZOiqIfK3' -o docs/wasm/gpu-worker.js
-          curl -L --fail 'https://aka.doubaocdn.com/s/VMe0ILmmo2' -o docs/wasm/dist/gtp-wasm.cfg
+          curl -L --fail 'https://aka.doubaocdn.com/s/4GwzWx3cfO' -o docs/wasm/dist/gtp-wasm.cfg
           python3 tools/bump_worker_version.py
           grep -o "engine-worker.js?v=[0-9a-z]*" docs/wasm/index.html | head -1
       - name: Commit
@@ -29,5 +29,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add docs/wasm/engine-worker.js docs/wasm/gpu-worker.js docs/wasm/dist/gtp-wasm.cfg docs/wasm/index.html
-          git diff --cached --quiet || git commit -m 'deploy: tiled conv WebGPU workers'
+          git diff --cached --quiet || git commit -m 'deploy: explicit search-limit workers'
           git push
