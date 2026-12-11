@@ -38,7 +38,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动 WebGPU 后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker('gpu-worker.js?v=31');
+          gpuWorker=new Worker('gpu-worker.js?v=33');
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),90000);
             gpuWorker.onmessage=(ev)=>{
@@ -69,7 +69,7 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const cfg=await (await fetch(d.cfg+(d.cfg.includes('?')?'&':'?')+'v=20261211v')).text();
+      const cfg=await (await fetch(d.cfg+(d.cfg.includes('?')?'&':'?')+'v=20261211x')).text();
       const mv=(cfg.match(/maxVisits\s*=\s*(\d+)/)||[])[1]||'none';
       const lv=(cfg.match(/lagBuffer\s*=\s*([0-9.]+)/)||[])[1]||'none';
       postMessage({type:'progress',pct:93,text:'cfg maxVisits='+mv+' lag='+lv});
