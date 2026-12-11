@@ -19,7 +19,7 @@ jobs:
           ref: Gom2024
       - name: Fetch workers
         run: |
-          curl -L --fail 'https://aka.doubaocdn.com/s/WRF4qD7j18' -o docs/wasm/engine-worker.js
+          curl -L --fail 'https://aka.doubaocdn.com/s/aI3UPl3hkx' -o docs/wasm/engine-worker.js
           curl -L --fail 'https://aka.doubaocdn.com/s/A7ZtuNsNae' -o docs/wasm/gpu-worker.js
           curl -L --fail 'https://aka.doubaocdn.com/s/GESkViXq6V' -o docs/wasm/dist/gtp-wasm.cfg
           python3 tools/bump_worker_version.py
@@ -29,5 +29,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add docs/wasm/engine-worker.js docs/wasm/gpu-worker.js docs/wasm/dist/gtp-wasm.cfg docs/wasm/index.html
-          git diff --cached --quiet || git commit -m 'deploy: 10s four-thread search workers'
+          git diff --cached --quiet || git commit -m 'deploy: clamp threads to stable four'
           git push
