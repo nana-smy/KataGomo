@@ -1163,7 +1163,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('rapfi-worker.js?v=20261211r3');
+    worker = new Worker('rapfi-worker.js?v=20261211r4');
     setLoad('正在装载 Rapfi', '正在启动 Rapfi 引擎…', 88);
     if (gen !== S.workerGen) return;
     worker.onmessage = e => {
