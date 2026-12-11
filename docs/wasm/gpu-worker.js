@@ -178,31 +178,38 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     }
   }
 }`,
-  convT16: `
+  convT64x32: `
 struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> w: array<f32>;
 @group(0) @binding(2) var<storage, read_write> out: array<f32>;
 @group(0) @binding(3) var<uniform> pr: Params;
-var<workgroup> As: array<f32, 512>;
+var<workgroup> As: array<f32, 1024>;
 var<workgroup> Bs: array<f32, 512>;
 @compute @workgroup_size(16,16)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
-  let tx = lid.x; let ty = lid.y;
-  let lin = ty * 16u + tx;
-  let oc0 = wid.x * 32u; let p0 = wid.y * 32u;
+  let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
+  let oc0 = wid.x * 64u; let p0 = wid.y * 32u;
   let K = pr.cin * pr.k * pr.k;
-  var acc: array<f32, 4>;
-  for (var z:u32=0u; z<4u; z++) { acc[z] = 0.0; }
+  var a00 = 0.0;
+  var a01 = 0.0;
+  var a10 = 0.0;
+  var a11 = 0.0;
+  var a20 = 0.0;
+  var a21 = 0.0;
+  var a30 = 0.0;
+  var a31 = 0.0;
   var k0: u32 = 0u;
   loop {
     if (k0 >= K) { break; }
-    for (var t:u32=0u; t<2u; t++) {
+    for (var t:u32=0u; t<4u; t++) {
       let ai = lin + t * 256u;
       let ar = ai / 16u; let ac = ai % 16u;
       var av: f32 = 0.0;
       if (oc0 + ar < pr.cout && k0 + ac < K) { av = w[(oc0 + ar) * K + k0 + ac]; }
       As[ai] = av;
+    }
+    for (var t:u32=0u; t<2u; t++) {
       let bi = lin + t * 256u;
       let br = bi / 32u; let bc = bi % 32u;
       var bv: f32 = 0.0;
@@ -222,165 +229,52 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
       Bs[bi] = bv;
     }
     workgroupBarrier();
-    for (var i:u32=0u; i<2u; i++) {
-      for (var j:u32=0u; j<2u; j++) {
-        let arow = (tx * 2u + i) * 16u;
-        let bcol = ty * 2u + j;
-        var s: f32 = 0.0;
-        for (var q:u32=0u; q<16u; q++) { s = s + As[arow + q] * Bs[q * 32u + bcol]; }
-        acc[i * 2u + j] = acc[i * 2u + j] + s;
-      }
-    }
-    workgroupBarrier();
-    k0 = k0 + 16u;
-  }
-  for (var i:u32=0u; i<2u; i++) {
-    for (var j:u32=0u; j<2u; j++) {
-      let oc = oc0 + tx * 2u + i; let pos = p0 + ty * 2u + j;
-      if (oc < pr.cout && pos < pr.p) {
-        let id = oc * pr.p + pos;
-        if (pr.acc != 0u) { out[id] = out[id] + acc[i * 2u + j]; }
-        else { out[id] = acc[i * 2u + j]; }
-      }
-    }
-  }
-}`,
-  convExact: `
-struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
-@group(0) @binding(0) var<storage, read> inp: array<f32>;
-@group(0) @binding(1) var<storage, read> w: array<f32>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@group(0) @binding(3) var<uniform> pr: Params;
-var<workgroup> As: array<f32, 64>;
-var<workgroup> Bs: array<f32, 3600>;
-@compute @workgroup_size(15,15)
-fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
-  let pos = lid.y * 15u + lid.x;
-  let lin = pos;
-  let oc0 = wid.x * 4u;
-  let K = pr.cin * pr.k * pr.k;
-  var acc: array<f32, 4>;
-  for (var z:u32=0u; z<4u; z++) { acc[z] = 0.0; }
-  var k0: u32 = 0u;
-  loop {
-    if (k0 >= K) { break; }
-    for (var i:u32=lin; i<64u; i=i+225u) {
-      let ar = i / 16u;
-      let ac = i % 16u;
-      var av: f32 = 0.0;
-      if (oc0 + ar < pr.cout && k0 + ac < K) {
-        av = w[(oc0 + ar) * K + k0 + ac];
-      }
-      As[i] = av;
-    }
-    for (var i:u32=lin; i<3600u; i=i+225u) {
-      let q = i / 225u;
-      let pp = i % 225u;
-      var bv: f32 = 0.0;
-      let kk = k0 + q;
-      if (kk < K) {
-        let ic = kk / (pr.k * pr.k);
-        let rem = kk % (pr.k * pr.k);
-        let ky = rem / pr.k;
-        let kx = rem % pr.k;
-        let px = pp % 15u;
-        let py = pp / 15u;
-        let ix = i32(px) + i32(kx) - i32(pr.pad);
-        let iy = i32(py) + i32(ky) - i32(pr.pad);
-        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
-          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
-        }
-      }
-      Bs[i] = bv;
-    }
-    workgroupBarrier();
+    let ar0 = (tx * 4u + 0u) * 16u;
+    let ar1 = (tx * 4u + 1u) * 16u;
+    let ar2 = (tx * 4u + 2u) * 16u;
+    let ar3 = (tx * 4u + 3u) * 16u;
+    let bc0 = ty * 2u + 0u;
+    let bc1 = ty * 2u + 1u;
     for (var q:u32=0u; q<16u; q++) {
-      let b = Bs[q * 225u + pos];
-      for (var oc:u32=0u; oc<4u; oc++) {
-        acc[oc] = acc[oc] + As[oc * 16u + q] * b;
-      }
+      let s0 = As[ar0 + q];
+      let s1 = As[ar1 + q];
+      let s2 = As[ar2 + q];
+      let s3 = As[ar3 + q];
+      a00 = a00 + s0 * Bs[q * 32u + bc0];
+      a01 = a01 + s0 * Bs[q * 32u + bc1];
+      a10 = a10 + s1 * Bs[q * 32u + bc0];
+      a11 = a11 + s1 * Bs[q * 32u + bc1];
+      a20 = a20 + s2 * Bs[q * 32u + bc0];
+      a21 = a21 + s2 * Bs[q * 32u + bc1];
+      a30 = a30 + s3 * Bs[q * 32u + bc0];
+      a31 = a31 + s3 * Bs[q * 32u + bc1];
     }
     workgroupBarrier();
     k0 = k0 + 16u;
   }
-  for (var oc:u32=0u; oc<4u; oc++) {
-    let o = oc0 + oc;
-    if (o < pr.cout) {
-      let id = o * pr.p + pos;
-      if (pr.acc != 0u) { out[id] = out[id] + acc[oc]; }
-      else { out[id] = acc[oc]; }
-    }
+  let oco0 = oc0 + tx * 4u + 0u;
+  let oco1 = oc0 + tx * 4u + 1u;
+  let oco2 = oc0 + tx * 4u + 2u;
+  let oco3 = oc0 + tx * 4u + 3u;
+  let ps0 = p0 + ty * 2u + 0u;
+  let ps1 = p0 + ty * 2u + 1u;
+  if (oco0 < pr.cout) {
+    if (ps0 < pr.p) { let id = oco0 * pr.p + ps0; out[id] = select(a00, a00 + out[id], pr.acc != 0u); }
+    if (ps1 < pr.p) { let id = oco0 * pr.p + ps1; out[id] = select(a01, a01 + out[id], pr.acc != 0u); }
   }
-}`,
-  convExactTile: `
-struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
-@group(0) @binding(0) var<storage, read> inp: array<f32>;
-@group(0) @binding(1) var<storage, read> w: array<f32>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@group(0) @binding(3) var<uniform> pr: Params;
-var<workgroup> As: array<f32, 64>;
-var<workgroup> Bs: array<f32, 1200>;
-@compute @workgroup_size(15,5)
-fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
-  let lp = lid.y * 15u + lid.x;
-  let pos = wid.y * 75u + lp;
-  let oc0 = wid.x * 4u;
-  let K = pr.cin * pr.k * pr.k;
-  var acc: array<f32, 4>;
-  for (var z:u32=0u; z<4u; z++) { acc[z] = 0.0; }
-  var k0: u32 = 0u;
-  loop {
-    if (k0 >= K) { break; }
-    workgroupBarrier();
-    for (var i:u32=lp; i<64u; i=i+75u) {
-      let ar = i / 16u;
-      let ac = i % 16u;
-      var av: f32 = 0.0;
-      if (oc0 + ar < pr.cout && k0 + ac < K) {
-        av = w[(oc0 + ar) * K + k0 + ac];
-      }
-      As[i] = av;
-    }
-    for (var i:u32=lp; i<1200u; i=i+75u) {
-      let q = i / 75u;
-      let p2 = i % 75u;
-      let gp = wid.y * 75u + p2;
-      var bv: f32 = 0.0;
-      let kk = k0 + q;
-      if (kk < K) {
-        let ic = kk / (pr.k * pr.k);
-        let rem = kk % (pr.k * pr.k);
-        let ky = rem / pr.k;
-        let kx = rem % pr.k;
-        let px = gp % 15u;
-        let py = gp / 15u;
-        let ix = i32(px) + i32(kx) - i32(pr.pad);
-        let iy = i32(py) + i32(ky) - i32(pr.pad);
-        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
-          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
-        }
-      }
-      Bs[i] = bv;
-    }
-    workgroupBarrier();
-    for (var q:u32=0u; q<16u; q++) {
-      let b = Bs[q * 75u + lp];
-      for (var oc:u32=0u; oc<4u; oc++) {
-        acc[oc] = acc[oc] + As[oc * 16u + q] * b;
-      }
-    }
-    k0 = k0 + 16u;
+  if (oco1 < pr.cout) {
+    if (ps0 < pr.p) { let id = oco1 * pr.p + ps0; out[id] = select(a10, a10 + out[id], pr.acc != 0u); }
+    if (ps1 < pr.p) { let id = oco1 * pr.p + ps1; out[id] = select(a11, a11 + out[id], pr.acc != 0u); }
   }
-  for (var oc:u32=0u; oc<4u; oc++) {
-    let o = oc0 + oc;
-    if (o < pr.cout) {
-      let id = o * pr.p + pos;
-      if (pr.acc != 0u) { out[id] = out[id] + acc[oc]; }
-      else { out[id] = acc[oc]; }
-    }
+  if (oco2 < pr.cout) {
+    if (ps0 < pr.p) { let id = oco2 * pr.p + ps0; out[id] = select(a20, a20 + out[id], pr.acc != 0u); }
+    if (ps1 < pr.p) { let id = oco2 * pr.p + ps1; out[id] = select(a21, a21 + out[id], pr.acc != 0u); }
   }
-}`,
-  norm: `
+  if (oco3 < pr.cout) {
+    if (ps0 < pr.p) { let id = oco3 * pr.p + ps0; out[id] = select(a30, a30 + out[id], pr.acc != 0u); }
+    if (ps1 < pr.p) { let id = oco3 * pr.p + ps1; out[id] = select(a31, a31 + out[id], pr.acc != 0u); }
+  }
+}`,  norm: `
 struct Params { c:u32, p:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> scale: array<f32>;
@@ -486,141 +380,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   for (var i:u32=0u; i<pr.ic; i++) { s = s + inp[i] * w[o * pr.ic + i]; }
   out[o] = s;
 }`,
-  conv64: `
-struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32, fuse:u32 };
-@group(0) @binding(0) var<storage, read> inp: array<f32>;
-@group(0) @binding(1) var<storage, read> w: array<f32>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@group(0) @binding(3) var<storage, read> scale: array<f32>;
-@group(0) @binding(4) var<storage, read> bias: array<f32>;
-@group(0) @binding(5) var<storage, read> res: array<f32>;
-@group(0) @binding(6) var<uniform> pr: Params;
-var<workgroup> As: array<f32, 1024>;
-var<workgroup> Bs: array<f32, 1024>;
-fn tanhF(x:f32) -> f32 { let xc = clamp(x, -20.0, 20.0); let e = exp(2.0 * xc); return (e - 1.0) / (e + 1.0); }
-fn mishF(x:f32) -> f32 { var sp = log(1.0 + exp(min(x, 20.0))); if (x > 20.0) { sp = x; } return x * tanhF(sp); }
-@compute @workgroup_size(16,16)
-fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
-  let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
-  let oc0 = wid.x * 64u; let p0 = wid.y * 64u;
-  let K = pr.cin * pr.k * pr.k;
-  var acc: array<f32, 16>;
-  for (var z:u32=0u; z<16u; z++) { acc[z] = 0.0; }
-  var k0: u32 = 0u;
-  loop {
-    if (k0 >= K) { break; }
-    for (var t:u32=0u; t<4u; t++) {
-      let ai = lin + t * 256u;
-      let ar = ai / 16u; let ac = ai % 16u;
-      var av: f32 = 0.0;
-      if (oc0 + ar < pr.cout && k0 + ac < K) { av = w[(oc0 + ar) * K + k0 + ac]; }
-      As[ai] = av;
-      let bi = lin + t * 256u;
-      let br = bi / 64u; let bc = bi % 64u;
-      var bv: f32 = 0.0;
-      let kk = k0 + br;
-      if (kk < K && p0 + bc < pr.p) {
-        let ic = kk / (pr.k * pr.k);
-        let rem = kk % (pr.k * pr.k);
-        let ky = rem / pr.k; let kx = rem % pr.k;
-        let pos = p0 + bc;
-        let px = pos % 15u; let py = pos / 15u;
-        let ix = i32(px) + i32(kx) - i32(pr.pad);
-        let iy = i32(py) + i32(ky) - i32(pr.pad);
-        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
-          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
-        }
-      }
-      Bs[bi] = bv;
-    }
-    workgroupBarrier();
-    for (var i:u32=0u; i<4u; i++) {
-      for (var j:u32=0u; j<4u; j++) {
-        let arow = (tx * 4u + i) * 16u;
-        let bcol = ty * 4u + j;
-        var s: f32 = 0.0;
-        for (var q:u32=0u; q<16u; q++) { s = s + As[arow + q] * Bs[q * 64u + bcol]; }
-        acc[i * 4u + j] = acc[i * 4u + j] + s;
-      }
-    }
-    workgroupBarrier();
-    k0 = k0 + 16u;
-  }
-  for (var i:u32=0u; i<4u; i++) {
-    for (var j:u32=0u; j<4u; j++) {
-      let oc = oc0 + tx * 4u + i; let pos = p0 + ty * 4u + j;
-      if (oc < pr.cout && pos < pr.p) {
-        let id = oc * pr.p + pos;
-        var v = acc[i * 4u + j];
-        if (pr.acc != 0u) { v = v + res[id]; }
-        if (pr.fuse != 0u) { v = mishF(v * scale[oc] + bias[oc]); }
-        out[id] = v;
-      }
-    }
-  }
-}`,
-  conv1x1: `
-struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32, fuse:u32 };
-@group(0) @binding(0) var<storage, read> inp: array<f32>;
-@group(0) @binding(1) var<storage, read> w: array<f32>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@group(0) @binding(3) var<storage, read> scale: array<f32>;
-@group(0) @binding(4) var<storage, read> bias: array<f32>;
-@group(0) @binding(5) var<storage, read> res: array<f32>;
-@group(0) @binding(6) var<uniform> pr: Params;
-var<workgroup> As: array<f32, 1024>;
-var<workgroup> Bs: array<f32, 1024>;
-fn tanhF(x:f32) -> f32 { let xc = clamp(x, -20.0, 20.0); let e = exp(2.0 * xc); return (e - 1.0) / (e + 1.0); }
-fn mishF(x:f32) -> f32 { var sp = log(1.0 + exp(min(x, 20.0))); if (x > 20.0) { sp = x; } return x * tanhF(sp); }
-@compute @workgroup_size(16,16)
-fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
-  let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
-  let oc0 = wid.x * 64u; let p0 = wid.y * 64u;
-  let K = pr.cin;
-  var acc: array<f32, 16>;
-  for (var z:u32=0u; z<16u; z++) { acc[z] = 0.0; }
-  var k0: u32 = 0u;
-  loop {
-    if (k0 >= K) { break; }
-    for (var t:u32=0u; t<4u; t++) {
-      let ai = lin + t * 256u;
-      let ar = ai / 16u; let ac = ai % 16u;
-      var av: f32 = 0.0;
-      if (oc0 + ar < pr.cout && k0 + ac < K) { av = w[(oc0 + ar) * K + k0 + ac]; }
-      As[ai] = av;
-      let bi = lin + t * 256u;
-      let br = bi / 64u; let bc = bi % 64u;
-      var bv: f32 = 0.0;
-      let kk = k0 + br;
-      if (kk < K && p0 + bc < pr.p) { bv = inp[kk * pr.p + p0 + bc]; }
-      Bs[bi] = bv;
-    }
-    workgroupBarrier();
-    for (var i:u32=0u; i<4u; i++) {
-      for (var j:u32=0u; j<4u; j++) {
-        let arow = (tx * 4u + i) * 16u;
-        let bcol = ty * 4u + j;
-        var s: f32 = 0.0;
-        for (var q:u32=0u; q<16u; q++) { s = s + As[arow + q] * Bs[q * 64u + bcol]; }
-        acc[i * 4u + j] = acc[i * 4u + j] + s;
-      }
-    }
-    workgroupBarrier();
-    k0 = k0 + 16u;
-  }
-  for (var i:u32=0u; i<4u; i++) {
-    for (var j:u32=0u; j<4u; j++) {
-      let oc = oc0 + tx * 4u + i; let pos = p0 + ty * 4u + j;
-      if (oc < pr.cout && pos < pr.p) {
-        let id = oc * pr.p + pos;
-        var v = acc[i * 4u + j];
-        if (pr.acc != 0u) { v = v + res[id]; }
-        if (pr.fuse != 0u) { v = mishF(v * scale[oc] + bias[oc]); }
-        out[id] = v;
-      }
-    }
-  }
-}`,
   addvec: `
 struct Params { c:u32, p:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
@@ -696,29 +455,15 @@ function prepareOps(slot) {
   for (let oi = 0; oi < m.ops.length; oi++) {
     const op = m.ops[oi];
     if (op.op === 'conv') {
-      let fuse = false, scale = DUMMY_SCALE, bias = DUMMY_BIAS, resName = op.out, outName = op.out;
-      const nx = m.ops[oi + 1];
-      if (nx && nx.op === 'norm' && nx.in === op.out && nx.act === 'mish') {
-        fuse = true;
-        scale = getWeight(nx.scale);
-        bias = getWeight(nx.bias);
-        outName = nx.out;
-        oi++;
-      }
-      const pp = op.p || P;
-      const inp = getTensor(op.in, op.cin, pp);
-      const out = getTensor(outName, op.cout, pp);
-      const res = op.acc ? getTensor(resName, op.cout, pp) : DUMMY_BIAS;
+      const inp = getTensor(op.in, op.cin, op.p || P);
+      const out = getTensor(op.out, op.cout, op.p || P);
       const w = getWeight(op.w);
-      const ub = uniform([op.cin, op.cout, op.k, op.pad || 0, op.acc ? 1 : 0, pp, fuse ? 1 : 0]);
-      const kind = op.k === 1 ? 'conv1x1' : 'conv64';
-      const bg = bindGroup(kind, [
+      const ub = uniform([op.cin, op.cout, op.k, op.pad || 0, op.acc ? 1 : 0, op.p || P]);
+      const bg = bindGroup('convT64x32', [
         {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:w}},
-        {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:scale}},
-        {binding:4, resource:{buffer:bias}}, {binding:5, resource:{buffer:res}},
-        {binding:6, resource:{buffer:ub}}
+        {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
       ]);
-      GPU.prepared[slot].push({kind, bg, x:Math.ceil(op.cout/64), y:Math.ceil(pp/64)});
+      GPU.prepared[slot].push({kind:'convT64x32', bg, x:Math.ceil(op.cout/64), y:Math.ceil((op.p||P)/32)});
     } else if (op.op === 'norm') {
       const c = op.c, p = op.p || P;
       const inp = getTensor(op.in, c, p);
@@ -812,9 +557,12 @@ async function loadModel() {
   DUMMY_BIAS = device.createBuffer({size:ones.byteLength, usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
   device.queue.writeBuffer(DUMMY_SCALE, 0, ones);
   device.queue.writeBuffer(DUMMY_BIAS, 0, new Float32Array(384));
-  for (const kind of ['conv64','conv1x1','norm','act','gpool','vpool','matmul','addvec']) {
+  for (const kind of ['convT64x32','norm','act','gpool','vpool','matmul','addvec']) {
     try {
-      GPU.pipelines[kind] = await device.createComputePipelineAsync({layout:'auto', compute:{module:device.createShaderModule({code:SHADERS[kind]}), entryPoint:'main'}});
+      const mod = device.createShaderModule({code:SHADERS[kind]});
+      const info = await mod.getCompilationInfo();
+      if (info.messages.length) { throw new Error(kind + ' compile: ' + info.messages.map(m => m.lineNum + ':' + m.message).join(' | ')); }
+      GPU.pipelines[kind] = await device.createComputePipelineAsync({layout:'auto', compute:{module:mod, entryPoint:'main'}});
     } catch (err) {
       throw new Error('shader ' + kind + ': ' + String(err && err.message || err));
     }
@@ -945,3 +693,17 @@ self.onmessage = async (e) => {
     if (msg.type === 'eval') { Atomics.store(CTRL, 2, -1); Atomics.notify(CTRL, 2); }
   }
 };
+
+
+
+
+
+
+
+
+
+
+
+
+
+

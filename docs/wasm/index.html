@@ -1154,7 +1154,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=17');
+    worker = new Worker('engine-worker.js?v=19');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
@@ -1565,6 +1565,8 @@ body.debug .debug-bar{display:flex}
 </script>
 </body>
 </html>
+
+
 
 
 
