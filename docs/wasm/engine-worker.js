@@ -35,7 +35,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动 WebGPU 后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker('gpu-worker.js?v=20261211i');
+          gpuWorker=new Worker('gpu-worker.js?v=20261211l');
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),90000);
             gpuWorker.onmessage=(ev)=>{
@@ -93,6 +93,11 @@ self.onmessage=async(e)=>{
     }
   }catch(err){postMessage({type:'error',error:String(err&&err.stack||err)});}
 };
+
+
+
+
+
 
 
 

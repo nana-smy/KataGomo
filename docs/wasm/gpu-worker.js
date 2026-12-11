@@ -245,6 +245,141 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     }
   }
 }`,
+  convExact: `
+struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
+@group(0) @binding(0) var<storage, read> inp: array<f32>;
+@group(0) @binding(1) var<storage, read> w: array<f32>;
+@group(0) @binding(2) var<storage, read_write> out: array<f32>;
+@group(0) @binding(3) var<uniform> pr: Params;
+var<workgroup> As: array<f32, 64>;
+var<workgroup> Bs: array<f32, 3600>;
+@compute @workgroup_size(15,15)
+fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+  let pos = lid.y * 15u + lid.x;
+  let lin = pos;
+  let oc0 = wid.x * 4u;
+  let K = pr.cin * pr.k * pr.k;
+  var acc: array<f32, 4>;
+  for (var z:u32=0u; z<4u; z++) { acc[z] = 0.0; }
+  var k0: u32 = 0u;
+  loop {
+    if (k0 >= K) { break; }
+    for (var i:u32=lin; i<64u; i=i+225u) {
+      let ar = i / 16u;
+      let ac = i % 16u;
+      var av: f32 = 0.0;
+      if (oc0 + ar < pr.cout && k0 + ac < K) {
+        av = w[(oc0 + ar) * K + k0 + ac];
+      }
+      As[i] = av;
+    }
+    for (var i:u32=lin; i<3600u; i=i+225u) {
+      let q = i / 225u;
+      let pp = i % 225u;
+      var bv: f32 = 0.0;
+      let kk = k0 + q;
+      if (kk < K) {
+        let ic = kk / (pr.k * pr.k);
+        let rem = kk % (pr.k * pr.k);
+        let ky = rem / pr.k;
+        let kx = rem % pr.k;
+        let px = pp % 15u;
+        let py = pp / 15u;
+        let ix = i32(px) + i32(kx) - i32(pr.pad);
+        let iy = i32(py) + i32(ky) - i32(pr.pad);
+        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
+          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
+        }
+      }
+      Bs[i] = bv;
+    }
+    workgroupBarrier();
+    for (var q:u32=0u; q<16u; q++) {
+      let b = Bs[q * 225u + pos];
+      for (var oc:u32=0u; oc<4u; oc++) {
+        acc[oc] = acc[oc] + As[oc * 16u + q] * b;
+      }
+    }
+    workgroupBarrier();
+    k0 = k0 + 16u;
+  }
+  for (var oc:u32=0u; oc<4u; oc++) {
+    let o = oc0 + oc;
+    if (o < pr.cout) {
+      let id = o * pr.p + pos;
+      if (pr.acc != 0u) { out[id] = out[id] + acc[oc]; }
+      else { out[id] = acc[oc]; }
+    }
+  }
+}`,
+  convExactTile: `
+struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
+@group(0) @binding(0) var<storage, read> inp: array<f32>;
+@group(0) @binding(1) var<storage, read> w: array<f32>;
+@group(0) @binding(2) var<storage, read_write> out: array<f32>;
+@group(0) @binding(3) var<uniform> pr: Params;
+var<workgroup> As: array<f32, 64>;
+var<workgroup> Bs: array<f32, 1200>;
+@compute @workgroup_size(15,5)
+fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+  let lp = lid.y * 15u + lid.x;
+  let pos = wid.y * 75u + lp;
+  let oc0 = wid.x * 4u;
+  let K = pr.cin * pr.k * pr.k;
+  var acc: array<f32, 4>;
+  for (var z:u32=0u; z<4u; z++) { acc[z] = 0.0; }
+  var k0: u32 = 0u;
+  loop {
+    if (k0 >= K) { break; }
+    workgroupBarrier();
+    for (var i:u32=lp; i<64u; i=i+75u) {
+      let ar = i / 16u;
+      let ac = i % 16u;
+      var av: f32 = 0.0;
+      if (oc0 + ar < pr.cout && k0 + ac < K) {
+        av = w[(oc0 + ar) * K + k0 + ac];
+      }
+      As[i] = av;
+    }
+    for (var i:u32=lp; i<1200u; i=i+75u) {
+      let q = i / 75u;
+      let p2 = i % 75u;
+      let gp = wid.y * 75u + p2;
+      var bv: f32 = 0.0;
+      let kk = k0 + q;
+      if (kk < K) {
+        let ic = kk / (pr.k * pr.k);
+        let rem = kk % (pr.k * pr.k);
+        let ky = rem / pr.k;
+        let kx = rem % pr.k;
+        let px = gp % 15u;
+        let py = gp / 15u;
+        let ix = i32(px) + i32(kx) - i32(pr.pad);
+        let iy = i32(py) + i32(ky) - i32(pr.pad);
+        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
+          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
+        }
+      }
+      Bs[i] = bv;
+    }
+    workgroupBarrier();
+    for (var q:u32=0u; q<16u; q++) {
+      let b = Bs[q * 75u + lp];
+      for (var oc:u32=0u; oc<4u; oc++) {
+        acc[oc] = acc[oc] + As[oc * 16u + q] * b;
+      }
+    }
+    k0 = k0 + 16u;
+  }
+  for (var oc:u32=0u; oc<4u; oc++) {
+    let o = oc0 + oc;
+    if (o < pr.cout) {
+      let id = o * pr.p + pos;
+      if (pr.acc != 0u) { out[id] = out[id] + acc[oc]; }
+      else { out[id] = acc[oc]; }
+    }
+  }
+}`,
   norm: `
 struct Params { c:u32, p:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
@@ -394,8 +529,10 @@ function getWeight(id) {
   GPU.weights.set(id, buf);
   return buf;
 }
-function getTensor(name, c, p) {
-  const key = name;
+let PREP_SLOT = 0;
+function getTensor(name, c, p, slot) {
+  const ss = slot === undefined ? PREP_SLOT : slot;
+  const key = ss + ':' + name;
   if (GPU.tensors.has(key)) return GPU.tensors.get(key);
   const buf = GPU.device.createBuffer({size: Math.max(4, c * p * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC, label: 't:' + name});
   GPU.tensors.set(key, buf);
@@ -417,8 +554,9 @@ function makePipeline(kind) {
 function bindGroup(kind, entries) {
   return GPU.device.createBindGroup({layout: makePipeline(kind).getBindGroupLayout(0), entries});
 }
-function prepareOps() {
-  GPU.prepared = [];
+function prepareOps(slot) {
+  PREP_SLOT = slot;
+  GPU.prepared[slot] = [];
   const m = GPU.meta;
   for (const op of m.ops) {
     if (op.op === 'conv') {
@@ -430,7 +568,7 @@ function prepareOps() {
         {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:w}},
         {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
       ]);
-      GPU.prepared.push({kind:'convT16', bg, x:Math.ceil(op.cout/32), y:Math.ceil((op.p||P)/32)});
+      GPU.prepared[slot].push({kind:'convT16', bg, x:Math.ceil(op.cout/32), y:Math.ceil((op.p||P)/32)});
     } else if (op.op === 'norm') {
       const c = op.c, p = op.p || P;
       const inp = getTensor(op.in, c, p);
@@ -442,7 +580,7 @@ function prepareOps() {
         {binding:2, resource:{buffer:bi}}, {binding:3, resource:{buffer:out}},
         {binding:4, resource:{buffer:ub}}
       ]);
-      GPU.prepared.push({kind:'norm', bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
+      GPU.prepared[slot].push({kind:'norm', bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
     } else if (op.op === 'act') {
       const c = op.c, p = op.p || 1;
       const inp = getTensor(op.in, c, p);
@@ -451,7 +589,7 @@ function prepareOps() {
       const bg = bindGroup('act', [
         {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:out}}, {binding:2, resource:{buffer:ub}}
       ]);
-      GPU.prepared.push({kind:'act', bg, x:Math.ceil(c*p/64), y:1});
+      GPU.prepared[slot].push({kind:'act', bg, x:Math.ceil(c*p/64), y:1});
     } else if (op.op === 'gpool') {
       const c = op.c, p = op.p || P;
       const inp = getTensor(op.in, c, p);
@@ -460,7 +598,7 @@ function prepareOps() {
       const bg = bindGroup('gpool', [
         {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:out}}, {binding:2, resource:{buffer:ub}}
       ]);
-      GPU.prepared.push({kind:'gpool', bg, x:c, y:1});
+      GPU.prepared[slot].push({kind:'gpool', bg, x:c, y:1});
     } else if (op.op === 'vpool') {
       const c = op.c, p = op.p || P;
       const inp = getTensor(op.in, c, p);
@@ -469,7 +607,7 @@ function prepareOps() {
       const bg = bindGroup('vpool', [
         {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:out}}, {binding:2, resource:{buffer:ub}}
       ]);
-      GPU.prepared.push({kind:'vpool', bg, x:c, y:1});
+      GPU.prepared[slot].push({kind:'vpool', bg, x:c, y:1});
     } else if (op.op === 'matmul') {
       const inp = getTensor(op.in, op.ic, 1);
       const out = getTensor(op.out, op.oc, 1);
@@ -479,7 +617,7 @@ function prepareOps() {
         {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:w}},
         {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
       ]);
-      GPU.prepared.push({kind:'matmul', bg, x:Math.ceil(op.oc/64), y:1});
+      GPU.prepared[slot].push({kind:'matmul', bg, x:Math.ceil(op.oc/64), y:1});
     } else if (op.op === 'addvec') {
       const c = op.c, p = op.p || 1;
       const inp = getTensor(op.in, c, p);
@@ -490,7 +628,7 @@ function prepareOps() {
         {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:vec}},
         {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
       ]);
-      GPU.prepared.push({kind:'addvec', bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
+      GPU.prepared[slot].push({kind:'addvec', bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
     } else {
       throw new Error('unknown op ' + op.op);
     }
@@ -499,6 +637,7 @@ function prepareOps() {
 
 
 const P = 225;
+const SLOTS = 4;
 const GPU = {
   device:null, adapter:null, meta:null, raw:null,
   weights:new Map(), tensors:new Map(), prepared:[], pipelines:{}, gpuBytes:0
@@ -518,12 +657,13 @@ async function loadModel() {
   const stream = blob.stream().pipeThrough(new DecompressionStream('gzip'));
   const buf = await new Response(stream).arrayBuffer();
   GPU.raw = new Uint16Array(buf);
-  prepareOps();
+  GPU.prepared = [];
+  for (let sx = 0; sx < SLOTS; sx++) prepareOps(sx);
   GPU.ready = true;
 }
 
-async function readTensor(name, c, p) {
-  const src = typeof name === 'string' ? getTensor(name, c, p) : name;
+async function readTensor(name, c, p, slot) {
+  const src = typeof name === 'string' ? getTensor(name, c, p, slot) : name;
   const bytes = Math.max(4, c * p * 4);
   const staging = GPU.device.createBuffer({size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, label: 'read:' + name});
   const enc = GPU.device.createCommandEncoder();
@@ -536,14 +676,14 @@ async function readTensor(name, c, p) {
   return out;
 }
 
-async function runEval(spatial, global, outPolicy, outValue) {
-  const inp = getTensor('spatial', 22, P);
+async function runEval(spatial, global, outPolicy, outValue, slot) {
+  const inp = getTensor('spatial', 22, P, slot);
   GPU.device.queue.writeBuffer(inp, 0, spatial);
-  const glob = getTensor('global', 39, 1);
+  const glob = getTensor('global', 39, 1, slot);
   GPU.device.queue.writeBuffer(glob, 0, global);
   const enc = GPU.device.createCommandEncoder();
   const pass = enc.beginComputePass();
-  for (const it of GPU.prepared) {
+  for (const it of GPU.prepared[slot]) {
     pass.setPipeline(makePipeline(it.kind));
     pass.setBindGroup(0, it.bg);
     pass.dispatchWorkgroups(it.x, it.y, 1);
@@ -551,8 +691,8 @@ async function runEval(spatial, global, outPolicy, outValue) {
   pass.end();
   GPU.device.queue.submit([enc.finish()]);
   await GPU.device.queue.onSubmittedWorkDone();
-  const policy = await readTensor(GPU.meta.policy, 1, P);
-  const value = await readTensor(GPU.meta.value, 3, 1);
+  const policy = await readTensor(GPU.meta.policy, 1, P, slot);
+  const value = await readTensor(GPU.meta.value, 3, 1, slot);
   outPolicy.set(policy.subarray(0, P));
   outValue.set(value.subarray(0, 3));
 }
@@ -561,7 +701,19 @@ let SAB = null, CTRL = null, F32 = null;
 let WASM_F32 = null;
 const INPUT_OFF = 4, OUTPUT_OFF = 4 + 22*225 + 39;
 
+let slotBusy = [false, false, false, false];
+let slotWaiters = [];
+function acquireSlot() {
+  for (let i = 0; i < SLOTS; i++) if (!slotBusy[i]) { slotBusy[i] = true; return Promise.resolve(i); }
+  return new Promise(res => slotWaiters.push(res));
+}
+function releaseSlot(i) {
+  const w = slotWaiters.shift();
+  if (w) w(i); else slotBusy[i] = false;
+}
+
 async function runShared(msg) {
+  const slot = await acquireSlot();
   const t0=performance.now();
   self.postMessage({type:'gpu-debug',text:'eval start'});
   const ctrl = new Int32Array(WASM_F32 ? WASM_F32.buffer : msg.buffer, msg.ctrl, 1);
@@ -575,7 +727,7 @@ async function runShared(msg) {
     const global = WASM_F32.subarray(glOff, glOff + 39);
     const outPolicy = WASM_F32.subarray(polOff, polOff + 225);
     const outValue = WASM_F32.subarray(valOff, valOff + 3);
-    await runEval(spatial, global, outPolicy, outValue);
+    await runEval(spatial, global, outPolicy, outValue, slot);
     let pmn=1e30,pmx=-1e30,psum=0,am=0;
     for (let i=0;i<225;i++){ const v=outPolicy[i]; if(v<pmn)pmn=v; if(v>pmx){pmx=v;am=i;} psum+=v; }
     self.postMessage({type:'gpu-debug',text:'policy '+pmn.toFixed(3)+'..'+pmx.toFixed(3)+' avg '+(psum/225).toFixed(3)+' arg '+(am%15)+','+Math.floor(am/15)+' val '+outValue[0].toFixed(3)});
@@ -587,7 +739,7 @@ async function runShared(msg) {
     Atomics.store(ctrl, 0, -1);
     Atomics.notify(ctrl, 0);
     throw err;
-  }
+  } finally { releaseSlot(slot); }
 }
 
 if (typeof BroadcastChannel !== 'undefined') {
