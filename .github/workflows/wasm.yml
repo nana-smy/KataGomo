@@ -34,6 +34,10 @@ jobs:
         run: |
           python3 tools/patch_wasm_gpu.py
 
+      - name: Gate GPU after init
+        run: |
+          python3 tools/patch_gpu_flag.py
+
       - name: Configure
         run: |
           emcmake cmake -S cpp -B build-wasm \
