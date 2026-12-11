@@ -498,7 +498,7 @@ body.debug .debug-bar{display:flex}
   <header class="appbar">
     <div class="brand">
       <h1>五子棋</h1>
-      <p>十五路 · 自由规则 · KataGomo WASM · Miuix</p>
+      <p>十五路 · 自由规则 · Rapfi WASM · Miuix</p>
     </div>
     <div class="appbar-right">
       <div class="pill-live" id="engineBadge"><i></i><span id="engineBadgeText">引擎装载中</span></div>
@@ -576,7 +576,7 @@ body.debug .debug-bar{display:flex}
         <div class="board-wrap" id="boardWrap">
           <canvas id="board" tabindex="0" role="img" aria-label="十五路五子棋棋盘"></canvas>
           <div class="loadMask show" id="loadMask"><div class="loadBox">
-            <div class="loadTitle"><span class="spinner"></span><span id="loadTitle">正在装载 KataGomo</span></div>
+            <div class="loadTitle"><span class="spinner"></span><span id="loadTitle">正在装载 Rapfi</span></div>
             <div class="bar"><i id="loadBar"></i></div>
             <div class="loadSub" id="loadSub">首次需要下载约 93MB 权重，之后会由浏览器缓存。</div>
           </div></div>
@@ -615,7 +615,7 @@ body.debug .debug-bar{display:flex}
         </div>
         <div class="prow" id="rowWhite">
           <span class="avatar w" aria-hidden="true"></span>
-          <div class="pinfo"><span class="pname" id="whiteName">KataGomo</span><span class="ptime idle" id="whiteClock">00:00</span></div>
+          <div class="pinfo"><span class="pname" id="whiteName">Rapfi</span><span class="ptime idle" id="whiteClock">00:00</span></div>
           <span class="turn-tag" id="whiteTag">白</span>
         </div>
         <div class="statusLine" id="statusText">引擎装载完成后开始对局。</div>
@@ -1085,7 +1085,7 @@ body.debug .debug-bar{display:flex}
     } else if (S.rule === 'renju' && c === 1 && w.over) {
       // overline is not a win, but it's already handled by forbiddenAt
     } else {
-      setStatus(fromAI ? 'KataGomo 已落子 · ' + coord(x, y) : '已落子 · ' + coord(x, y));
+      setStatus(fromAI ? 'Rapfi 已落子 · ' + coord(x, y) : '已落子 · ' + coord(x, y));
     }
     updateAll();
     return m;
@@ -1154,10 +1154,10 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=15');
-    let buf = S.modelBuffer || null;
+    worker = new Worker('rapfi-worker.js?v=20261211r1');
+    let buf = new ArrayBuffer(1); // Rapfi: no 97MB model download
     if (!buf) {
-      setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
+      setLoad('正在装载 Rapfi', '下载权重 0 / 93 MB', 5);
       try {
         const url = 'dist/tworule_20x_b18.bin.gz';
         const CDN = 'dist/model-chunks/';
@@ -1187,7 +1187,7 @@ body.debug .debug-bar{display:flex}
         }
         if (!buf && !isLocal) {
           const parts = new Array(N); let got = 0;
-          const tick = () => setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(TOTAL/1048576)} MB`, 5 + got / TOTAL * 80);
+          const tick = () => setLoad('正在装载 Rapfi', `下载权重 ${Math.round(got/1048576)} / ${Math.round(TOTAL/1048576)} MB`, 5 + got / TOTAL * 80);
           try {
             await Promise.all(Array.from({length: N}, (_, i) => (async () => {
               const r = await fetch(CDN + 'part' + String(i).padStart(2, '0'));
@@ -1212,7 +1212,7 @@ body.debug .debug-bar{display:flex}
               const {done, value} = await rd.read();
               if (done) break;
               chunks.push(value); got += value.length;
-              if (total) setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(total/1048576)} MB`, 5 + got / total * 80);
+              if (total) setLoad('正在装载 Rapfi', `下载权重 ${Math.round(got/1048576)} / ${Math.round(total/1048576)} MB`, 5 + got / total * 80);
               if (gen !== S.workerGen) return;
             }
           } else {
@@ -1223,7 +1223,7 @@ body.debug .debug-bar{display:flex}
           if (!isLocal && got === TOTAL) idbPut(buf.buffer);
         }
         S.modelBuffer = buf.buffer;
-        setLoad('正在装载 KataGomo', '权重已下载，正在启动后端…', 88);
+        setLoad('正在装载 Rapfi', 'Rapfi 已就绪，正在启动后端…', 88);
       } catch (err) {
         if (gen !== S.workerGen) return;
         S.ready = false;
@@ -1235,16 +1235,16 @@ body.debug .debug-bar{display:flex}
         return;
       }
     } else {
-      setLoad('正在装载 KataGomo', '复用已下载权重，正在启动后端…', 88);
+      setLoad('正在装载 Rapfi', '正在启动 Rapfi 引擎…', 88);
     }
     if (gen !== S.workerGen) return;
     worker.onmessage = e => {
       if (gen !== S.workerGen) return;
       const d = e.data;
       if (d.type === 'ready') {
-        S.ready = true; S.backend = d.backend || 'EIGEN';
-        $('nnBadge').textContent = S.backend === 'WEBGPU' ? 'WEBGPU' : 'EIGEN';
-        $('nnBadge').classList.toggle('live', S.backend === 'WEBGPU');
+        S.ready = true; S.backend = d.backend || 'RAPFI';
+        $('nnBadge').textContent = S.backend;
+        $('nnBadge').classList.add('live');
         $('engineBadgeText').textContent = '引擎就绪';
         $('engineBadge').classList.add('live');
         $('loadMask').classList.remove('show');
@@ -1253,7 +1253,7 @@ body.debug .debug-bar{display:flex}
         updateAll();
         return;
       }
-      if (d.type === 'progress') { setLoad('正在装载 KataGomo', d.text, d.pct); return; }
+      if (d.type === 'progress') { setLoad('正在装载 Rapfi', d.text, d.pct); return; }
       if (d.type === 'error') {
         S.ready = false;
         $('engineBadgeText').textContent = '引擎错误';
@@ -1266,7 +1266,7 @@ body.debug .debug-bar{display:flex}
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', model: 'dist/tworule_20x_b18.bin.gz', cfg: 'dist/gtp-wasm.cfg', board: N, threads: S.threads, modelBuffer: buf});
+    worker.postMessage({type: 'init', board: N});
   }
 
   // ---------- new/seek/undo ----------
