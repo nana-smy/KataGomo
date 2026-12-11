@@ -1,13 +1,10 @@
-importScripts('dist/katago.js?v=20261211t');
+importScripts('dist/katago.js');
 let M=null, ready=false, board=15;
 let gpuWorker=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
-let gpuEvals=0;
 const GPU_IN=4, GPU_OUT=4+22*225+39;
 const enc=new TextEncoder();
 function cstr(s){const p=M._malloc(s.length*3+8);M.HEAPU8.set([...enc.encode(s),0],p);return p;}
-let bridgeCalls=0;
 self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
-  bridgeCalls++;
   if(!GPUReady||!CTRL||!M) return 0;
   // serialize the synchronous bridge; C++ search threads block here
   while(Atomics.compareExchange(CTRL,0,0,1)!==0){
@@ -38,7 +35,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动 WebGPU 后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker('gpu-worker.js?v=33');
+          gpuWorker=new Worker('gpu-worker.js');
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),90000);
             gpuWorker.onmessage=(ev)=>{
@@ -69,42 +66,26 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const cfg=await (await fetch(d.cfg+(d.cfg.includes('?')?'&':'?')+'v=20261211x')).text();
-      const mv=(cfg.match(/maxVisits\s*=\s*(\d+)/)||[])[1]||'none';
-      const lv=(cfg.match(/lagBuffer\s*=\s*([0-9.]+)/)||[])[1]||'none';
-      postMessage({type:'progress',pct:93,text:'cfg maxVisits='+mv+' lag='+lv});
-      M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js',self.location.href).href,locateFile:f=>new URL('dist/'+f+(f.endsWith('.wasm')?'?v=20261211t':''),self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
-      M.kgGpuEval=self.kgGpuEval;
+      const KB='20261211p1';
+      const cfg=await (await fetch(d.cfg+'?v='+KB)).text();
+      M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL('dist/'+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.FS.writeFile('/model.bin.gz',mb);M.FS.writeFile('/gtp.cfg',cfg);
       postMessage({type:'progress',pct:94,text:'加载 b18c384n 神经网络…'});
-      const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Math.min(4,Math.max(1,Number(d.threads)||4))]);
+      const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Number(d.threads)||4]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
-      if(GPUReady && gpuWorker){
-        await new Promise((res,rej)=>{
-          const tm=setTimeout(()=>rej(new Error('GPU wasm memory timeout')),15000);
-          gpuWorker.onmessage=(ev)=>{
-            if(ev.data.type==='wasmReady'){clearTimeout(tm);res();}
-            else if(ev.data.type==='gpu-debug'){if(String(ev.data.text||'').startsWith('eval done'))gpuEvals++;postMessage({type:'progress',pct:95,text:ev.data.text});}
-            else if(ev.data.type==='error'){clearTimeout(tm);rej(new Error(ev.data.error));}
-          };
-          gpuWorker.onerror=(ev)=>{clearTimeout(tm);rej(new Error(ev.message||'gpu worker error'));};
-          gpuWorker.postMessage({type:'wasm',buffer:M.HEAPU8.buffer});
-        });
-      }
-      try{M.ccall('kg_set_gpu_enabled',null,['number'],[GPUReady?1:0]);}catch(e){console.error('[kata] gpu flag',e);}
       ready=true;postMessage({type:'ready',backend:GPUReady?'webgpu':'eigen'});return;
     }
-    if(d.type==='genmove'){
+    if(d.type==='genmove'||d.type==='hint'){
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
       const t0=performance.now();
-      const sec=Math.max(10,Number(d.seconds)||10);
-      postMessage({type:'progress',pct:95,text:'search '+sec+'s threads '+Math.min(4,Math.max(1,Number(d.threads)||4))});
-      const raw=M.ccall('kg_genmove','string',['string','number','number'],[d.moves||'',d.color||2,sec]);
+      console.log('[kg] genmove begin',d.type,d.moves,d.color,d.seconds);
+      const apply=d.type==='genmove'?1:0;
+      const raw=M.ccall('kg_genmove','string',['string','number','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3,apply]);
+      console.log('[kg] genmove raw',String(raw).slice(0,200));
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
-      result.req=d.req;result.kind=(d.type==='hint'||d.hint)?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
-      result.wrapper=gpuEvals;
+      result.req=d.req;result.kind=d.type==='hint'?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
       if(result.error)result.error=String(result.error).slice(0,200);
-      postMessage({...result,type:'result'});
+      postMessage({type:'result',...result});
       return;
     }
   }catch(err){postMessage({type:'error',error:String(err&&err.stack||err)});}

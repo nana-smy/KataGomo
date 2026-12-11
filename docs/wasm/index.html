@@ -1107,7 +1107,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.add('show');
     $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…';
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y)).join(',');
-    worker.postMessage({type: 'genmove', req, moves, color: kind === 'hint' ? S.turn : S.ai, seconds: S.seconds, hint: kind === 'hint'});
+    worker.postMessage({type: kind === 'hint' ? 'hint' : 'genmove', req, moves, color: kind === 'hint' ? S.turn : S.ai, seconds: S.seconds});
     updateEngineCard();
   }
 
@@ -1154,7 +1154,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=20261211z');
+    worker = new Worker('engine-worker.js?v=5');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
@@ -1197,7 +1197,7 @@ body.debug .debug-bar{display:flex}
       if (gen !== S.workerGen) return;
       const d = e.data;
       if (d.type === 'ready') {
-        S.ready = true; S.backend = String(d.backend || 'eigen').toUpperCase();
+        S.ready = true; S.backend = d.backend || 'EIGEN';
         $('nnBadge').textContent = S.backend === 'WEBGPU' ? 'WEBGPU' : 'EIGEN';
         $('nnBadge').classList.toggle('live', S.backend === 'WEBGPU');
         $('engineBadgeText').textContent = '引擎就绪';
