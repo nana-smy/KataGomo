@@ -2,10 +2,6 @@ name: Build KataGomo WASM
 
 on:
   workflow_dispatch:
-  push:
-    branches: [Gom2024]
-    paths-ignore:
-      - 'docs/wasm/dist/**'
 
 permissions:
   contents: write
