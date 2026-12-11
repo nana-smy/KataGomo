@@ -19,7 +19,7 @@ jobs:
           ref: Gom2024
       - name: Fetch workers
         run: |
-          curl -L --fail 'https://aka.doubaocdn.com/s/1qlaKgvllu' -o docs/wasm/engine-worker.js
+          curl -L --fail 'https://aka.doubaocdn.com/s/1VgF2lSFr1' -o docs/wasm/engine-worker.js
           curl -L --fail 'https://aka.doubaocdn.com/s/rDVXAOD0Ac' -o docs/wasm/gpu-worker.js
           python3 tools/bump_worker_version.py
           grep -o "engine-worker.js?v=[0-9a-z]*" docs/wasm/index.html | head -1
@@ -28,5 +28,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add docs/wasm/engine-worker.js docs/wasm/gpu-worker.js docs/wasm/index.html
-          git diff --cached --quiet || git commit -m 'deploy: shared-memory WebGPU workers'
+          git diff --cached --quiet || git commit -m 'deploy: 4-thread shared-memory WebGPU workers'
           git push
