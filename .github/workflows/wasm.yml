@@ -38,6 +38,10 @@ jobs:
         run: |
           python3 tools/patch_gpu_flag.py
 
+      - name: Patch explicit search limits
+        run: |
+          python3 tools/patch_search_limits.py
+
       - name: Configure
         run: |
           emcmake cmake -S cpp -B build-wasm \
