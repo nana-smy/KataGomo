@@ -108,7 +108,7 @@ onmessage = async e => {
       win: Math.max(0.001, Math.min(0.999, white)),
       visits: nodes, nps: speed, depth, pv,
       elapsed: Math.round(elapsed),
-      eval: evalVal,
+      eval: evalVal, n: moves.length, self: color,
     });
   } catch (err) {
     postMessage({type:'result', kind, req, error: (err && err.message) || String(err), elapsed: Math.round(performance.now() - t0)});
