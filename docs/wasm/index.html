@@ -1154,7 +1154,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=22');
+    worker = new Worker('engine-worker.js?v=23');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
@@ -1191,45 +1191,15 @@ body.debug .debug-bar{display:flex}
         if (!buf && !isLocal) {
           let got = 0;
           const tick = () => setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(TOTAL/1048576)} MB`, 5 + got / TOTAL * 80);
-          // Single-file proxy first: ghfast sustains ~2.5MB/s, while 8 parallel chunk requests share the tunnel.
-          for (let pass = 0; pass < 2 && !buf; pass++) {
-            try {
-              got = 0;
-              const res = await fetch(SINGLE);
-              if (!res.ok) throw new Error('proxy HTTP ' + res.status);
-              const chunks = [];
-              if (res.body) {
-                const rd = res.body.getReader();
-                while (true) {
-                  const {done, value} = await rd.read();
-                  if (done) break;
-                  chunks.push(value); got += value.length;
-                  if (got % 1048576 < value.length) tick();
-                }
-              } else {
-                const ab = await res.arrayBuffer(); chunks.push(new Uint8Array(ab)); got = ab.byteLength;
-              }
-              buf = new Uint8Array(got); let off = 0;
-              for (const c of chunks) { buf.set(c, off); off += c.length; }
-              if (got !== TOTAL) throw new Error('模型长度不符 ' + got);
-            } catch (_) { buf = null; got = 0; await new Promise(r => setTimeout(r, 1200)); }
-          }
-          if (buf) idbPut(buf.buffer);
-        }
-        if (!buf && !isLocal) {
-          let got = 0;
-          const tick = () => setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(TOTAL/1048576)} MB`, 5 + got / TOTAL * 80);
+          // Sequential 12MB parts: ghfast gives each connection ~1.3MB/s, while 8 parallel parts share the tunnel.
           const pull = async (base) => {
-            const parts = new Array(N);
-            got = 0;
-            await Promise.all(Array.from({length: N}, (_, i) => (async () => {
+            const out = new Uint8Array(TOTAL); let off = 0;
+            for (let i = 0; i < N; i++) {
               const r = await fetch(base + 'part' + String(i).padStart(2, '0'));
               if (!r.ok) throw new Error('CDN HTTP ' + r.status);
-              parts[i] = new Uint8Array(await r.arrayBuffer());
-              got += parts[i].length; tick();
-            })()));
-            const out = new Uint8Array(TOTAL); let off = 0;
-            for (const p of parts) { out.set(p, off); off += p.length; }
+              const part = new Uint8Array(await r.arrayBuffer());
+              out.set(part, off); off += part.length; got = off; tick();
+            }
             if (off !== TOTAL) throw new Error('模型分块长度不符 ' + off);
             return out;
           };
@@ -1604,6 +1574,7 @@ body.debug .debug-bar{display:flex}
 </script>
 </body>
 </html>
+
 
 
 
