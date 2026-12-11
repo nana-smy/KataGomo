@@ -35,10 +35,11 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动 WebGPU 后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker('gpu-worker.js');
+          gpuWorker=new Worker('gpu-worker.js?v=20261211i');
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),90000);
             gpuWorker.onmessage=(ev)=>{
+              console.log('[gpu]',ev.data.type,ev.data.text||'');
               if(ev.data.type==='ready'){clearTimeout(tm);res();}
               else if(ev.data.type==='error'){clearTimeout(tm);rej(new Error(ev.data.error));}
             };
@@ -50,7 +51,7 @@ self.onmessage=async(e)=>{
           gpuWorker.postMessage({type:'sab',sab});
           GPUReady=true;
           postMessage({type:'progress',pct:d.modelBuffer?90:6,text:'WebGPU 网络已就绪'});
-        }catch(err){postMessage({type:'progress',pct:d.modelBuffer?90:6,text:'WebGPU 不可用，使用 CPU 后端'});gpuWorker=null;GPUReady=false;}
+        }catch(err){postMessage({type:'progress',pct:d.modelBuffer?90:6,text:'WebGPU 不可用: '+String(err&&err.message||err).slice(0,120)});console.error('[kg] gpu init failed',err&&err.stack||err);gpuWorker=null;GPUReady=false;}
       }
       let mb;
       if(d.modelBuffer){
@@ -92,3 +93,15 @@ self.onmessage=async(e)=>{
     }
   }catch(err){postMessage({type:'error',error:String(err&&err.stack||err)});}
 };
+
+
+
+
+
+
+
+
+
+
+
+

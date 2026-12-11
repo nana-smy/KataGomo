@@ -1154,29 +1154,61 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=10');
+    worker = new Worker('engine-worker.js?v=15');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
       try {
-        const res = await fetch('dist/tworule_20x_b18.bin.gz');
-        if (!res.ok) throw new Error('权重 HTTP ' + res.status);
-        const total = +(res.headers.get('content-length') || 0);
-        const chunks = []; let got = 0;
-        if (res.body) {
-          const rd = res.body.getReader();
-          while (true) {
-            const {done, value} = await rd.read();
-            if (done) break;
-            chunks.push(value); got += value.length;
-            if (total) setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(total/1048576)} MB`, 5 + got / total * 80);
+        const url = 'dist/tworule_20x_b18.bin.gz';
+        let total = 0, acceptRanges = '';
+        try {
+          const head = await fetch(url, {method: 'HEAD'});
+          total = +(head.headers.get('content-length') || 0);
+          acceptRanges = String(head.headers.get('accept-ranges') || '');
+        } catch (_) {}
+        // GitHub Pages throttles one long transfer in some regions; pull 8 ranges in parallel.
+        let rangeParts = null;
+        if (total > 8388608 && /bytes/i.test(acceptRanges)) {
+          const N = 8, chunk = Math.ceil(total / N);
+          const jobs = [];
+          for (let i = 0; i < N; i++) {
+            const s = i * chunk, e = Math.min(total - 1, (i + 1) * chunk - 1);
+            jobs.push((async () => {
+              const r = await fetch(url, {headers: {Range: `bytes=${s}-${e}`}});
+              if (r.status !== 206) throw new Error('range unsupported');
+              return new Uint8Array(await r.arrayBuffer());
+            })());
+          }
+          try { rangeParts = await Promise.all(jobs); } catch (_) { rangeParts = null; }
+        }
+        if (rangeParts) {
+          let got = 0;
+          buf = new Uint8Array(total); let off = 0;
+          for (const part of rangeParts) {
+            buf.set(part, off); off += part.length; got += part.length;
             if (gen !== S.workerGen) return;
+            setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(total/1048576)} MB`, 5 + got / total * 80);
           }
         } else {
-          const ab = await res.arrayBuffer(); chunks.push(new Uint8Array(ab)); got = ab.byteLength;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('权重 HTTP ' + res.status);
+          total = +(res.headers.get('content-length') || 0);
+          const chunks = []; let got = 0;
+          if (res.body) {
+            const rd = res.body.getReader();
+            while (true) {
+              const {done, value} = await rd.read();
+              if (done) break;
+              chunks.push(value); got += value.length;
+              if (total) setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(total/1048576)} MB`, 5 + got / total * 80);
+              if (gen !== S.workerGen) return;
+            }
+          } else {
+            const ab = await res.arrayBuffer(); chunks.push(new Uint8Array(ab)); got = ab.byteLength;
+          }
+          buf = new Uint8Array(got); let off = 0;
+          for (const c of chunks) { buf.set(c, off); off += c.length; }
         }
-        buf = new Uint8Array(got); let off = 0;
-        for (const c of chunks) { buf.set(c, off); off += c.length; }
         S.modelBuffer = buf.buffer;
         setLoad('正在装载 KataGomo', '权重已下载，正在启动后端…', 88);
       } catch (err) {
@@ -1520,3 +1552,14 @@ body.debug .debug-bar{display:flex}
 </script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
