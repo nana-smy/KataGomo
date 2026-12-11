@@ -359,13 +359,51 @@ async function runEval(spatial, global, outPolicy, outValue) {
 }
 
 let SAB = null, CTRL = null, F32 = null;
+let WASM_F32 = null;
 const INPUT_OFF = 4, OUTPUT_OFF = 4 + 22*225 + 39;
+
+async function runShared(msg) {
+  const t0=performance.now();
+  self.postMessage({type:'gpu-debug',text:'eval start'});
+  const ctrl = new Int32Array(WASM_F32 ? WASM_F32.buffer : msg.buffer, msg.ctrl, 1);
+  try {
+    if (!GPU.ready || !WASM_F32) throw new Error('gpu wasm not ready');
+    const spOff = msg.spatial >> 2;
+    const glOff = msg.global >> 2;
+    const polOff = msg.policy >> 2;
+    const valOff = msg.value >> 2;
+    const spatial = WASM_F32.subarray(spOff, spOff + 22*225);
+    const global = WASM_F32.subarray(glOff, glOff + 39);
+    const outPolicy = WASM_F32.subarray(polOff, polOff + 225);
+    const outValue = WASM_F32.subarray(valOff, valOff + 3);
+    await runEval(spatial, global, outPolicy, outValue);
+    Atomics.store(ctrl, 0, 1);
+    Atomics.notify(ctrl, 0);
+    self.postMessage({type:'gpu-debug',text:'eval done ' + Math.round(performance.now()-t0) + 'ms'});
+  } catch (err) {
+    self.postMessage({type:'gpu-debug',text:'eval error '+(err&&err.message||err)});
+    Atomics.store(ctrl, 0, -1);
+    Atomics.notify(ctrl, 0);
+    throw err;
+  }
+}
+
+if (typeof BroadcastChannel !== 'undefined') {
+  const BUS = new BroadcastChannel('kgGpuEvalBus');
+  BUS.onmessage = (e) => {
+    if (e.data && e.data.type === 'eval') runShared(e.data).catch(()=>{});
+  };
+}
+
 self.onmessage = async (e) => {
   const msg = e.data;
   try {
     if (msg.type === 'init') {
       await loadModel();
       self.postMessage({type:'ready', bytes:GPU.raw.byteLength, gpuBytes:GPU.gpuBytes});
+    } else if (msg.type === 'wasm') {
+      WASM_F32 = new Float32Array(msg.buffer);
+      self.postMessage({type:'wasmReady', bytes:msg.buffer.byteLength});
     } else if (msg.type === 'sab') {
       SAB = msg.sab; CTRL = new Int32Array(SAB, 0, 4); F32 = new Float32Array(SAB, 0);
     } else if (msg.type === 'eval') {

@@ -1,10 +1,13 @@
-importScripts('dist/katago.js?v=20261211');
+importScripts('dist/katago.js?v=20261211f');
 let M=null, ready=false, board=15;
 let gpuWorker=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
+let gpuEvals=0;
 const GPU_IN=4, GPU_OUT=4+22*225+39;
 const enc=new TextEncoder();
 function cstr(s){const p=M._malloc(s.length*3+8);M.HEAPU8.set([...enc.encode(s),0],p);return p;}
+let bridgeCalls=0;
 self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
+  bridgeCalls++;
   if(!GPUReady||!CTRL||!M) return 0;
   // serialize the synchronous bridge; C++ search threads block here
   while(Atomics.compareExchange(CTRL,0,0,1)!==0){
@@ -35,7 +38,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动 WebGPU 后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker('gpu-worker.js?v=20261211');
+          gpuWorker=new Worker('gpu-worker.js?v=23');
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),90000);
             gpuWorker.onmessage=(ev)=>{
@@ -67,12 +70,25 @@ self.onmessage=async(e)=>{
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
       const cfg=await (await fetch(d.cfg)).text();
-      M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js',self.location.href).href,locateFile:f=>new URL('dist/'+f+(f.endsWith('.wasm')?'?v=20261211':''),self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
+      M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js',self.location.href).href,locateFile:f=>new URL('dist/'+f+(f.endsWith('.wasm')?'?v=20261211f':''),self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.kgGpuEval=self.kgGpuEval;
       M.FS.writeFile('/model.bin.gz',mb);M.FS.writeFile('/gtp.cfg',cfg);
       postMessage({type:'progress',pct:94,text:'加载 b18c384n 神经网络…'});
       const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Number(d.threads)||4]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
+      if(GPUReady && gpuWorker){
+        await new Promise((res,rej)=>{
+          const tm=setTimeout(()=>rej(new Error('GPU wasm memory timeout')),15000);
+          gpuWorker.onmessage=(ev)=>{
+            if(ev.data.type==='wasmReady'){clearTimeout(tm);res();}
+            else if(ev.data.type==='gpu-debug'){if(String(ev.data.text||'').startsWith('eval done'))gpuEvals++;postMessage({type:'progress',pct:95,text:ev.data.text});}
+            else if(ev.data.type==='error'){clearTimeout(tm);rej(new Error(ev.data.error));}
+          };
+          gpuWorker.onerror=(ev)=>{clearTimeout(tm);rej(new Error(ev.message||'gpu worker error'));};
+          gpuWorker.postMessage({type:'wasm',buffer:M.HEAPU8.buffer});
+        });
+      }
+      try{M.ccall('kg_set_gpu_enabled',null,['number'],[GPUReady?1:0]);}catch(e){console.error('[kata] gpu flag',e);}
       ready=true;postMessage({type:'ready',backend:GPUReady?'webgpu':'eigen'});return;
     }
     if(d.type==='genmove'){
@@ -81,6 +97,7 @@ self.onmessage=async(e)=>{
       const raw=M.ccall('kg_genmove','string',['string','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3]);
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
       result.req=d.req;result.kind=(d.type==='hint'||d.hint)?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
+      result.wrapper=gpuEvals;
       if(result.error)result.error=String(result.error).slice(0,200);
       postMessage({...result,type:'result'});
       return;
