@@ -77,7 +77,7 @@ self.onmessage=async(e)=>{
       M.kgGpuEval=self.kgGpuEval;
       M.FS.writeFile('/model.bin.gz',mb);M.FS.writeFile('/gtp.cfg',cfg);
       postMessage({type:'progress',pct:94,text:'加载 b18c384n 神经网络…'});
-      const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Math.max(4,Number(d.threads)||0)]);
+      const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Math.min(4,Math.max(1,Number(d.threads)||4))]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
       if(GPUReady && gpuWorker){
         await new Promise((res,rej)=>{
@@ -98,7 +98,7 @@ self.onmessage=async(e)=>{
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
       const t0=performance.now();
       const sec=Math.max(10,Number(d.seconds)||10);
-      postMessage({type:'progress',pct:95,text:'search '+sec+'s threads '+Math.max(4,Number(d.threads)||0)});
+      postMessage({type:'progress',pct:95,text:'search '+sec+'s threads '+Math.min(4,Math.max(1,Number(d.threads)||4))});
       const raw=M.ccall('kg_genmove','string',['string','number','number'],[d.moves||'',d.color||2,sec]);
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
       result.req=d.req;result.kind=(d.type==='hint'||d.hint)?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
