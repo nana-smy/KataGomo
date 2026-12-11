@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F7F6F2">
-<title>五子棋 · Rapfi WASM</title>
+<title>五子棋 · KataGomo WASM</title>
 <style>
 
 
@@ -498,7 +498,7 @@ body.debug .debug-bar{display:flex}
   <header class="appbar">
     <div class="brand">
       <h1>五子棋</h1>
-      <p>十五路 · 自由规则 · Rapfi WASM · Miuix</p>
+      <p>十五路 · 自由规则 · KataGomo WASM · Miuix</p>
     </div>
     <div class="appbar-right">
       <div class="pill-live" id="engineBadge"><i></i><span id="engineBadgeText">引擎装载中</span></div>
@@ -576,7 +576,7 @@ body.debug .debug-bar{display:flex}
         <div class="board-wrap" id="boardWrap">
           <canvas id="board" tabindex="0" role="img" aria-label="十五路五子棋棋盘"></canvas>
           <div class="loadMask show" id="loadMask"><div class="loadBox">
-            <div class="loadTitle"><span class="spinner"></span><span id="loadTitle">正在装载 Rapfi</span></div>
+            <div class="loadTitle"><span class="spinner"></span><span id="loadTitle">正在装载 KataGomo</span></div>
             <div class="bar"><i id="loadBar"></i></div>
             <div class="loadSub" id="loadSub">首次需要下载约 93MB 权重，之后会由浏览器缓存。</div>
           </div></div>
@@ -615,7 +615,7 @@ body.debug .debug-bar{display:flex}
         </div>
         <div class="prow" id="rowWhite">
           <span class="avatar w" aria-hidden="true"></span>
-          <div class="pinfo"><span class="pname" id="whiteName">Rapfi</span><span class="ptime idle" id="whiteClock">00:00</span></div>
+          <div class="pinfo"><span class="pname" id="whiteName">KataGomo</span><span class="ptime idle" id="whiteClock">00:00</span></div>
           <span class="turn-tag" id="whiteTag">白</span>
         </div>
         <div class="statusLine" id="statusText">引擎装载完成后开始对局。</div>
@@ -631,7 +631,7 @@ body.debug .debug-bar{display:flex}
           <div class="metric"><span>Time</span><b id="thinkTime">—</b></div>
           <div class="metric"><span>Threads</span><b id="threads">4</b></div>
         </div>
-        <div class="thinking" id="thinking"><span class="spinner"></span><span>Rapfi 正在搜索…</span></div>
+        <div class="thinking" id="thinking"><span class="spinner"></span><span>KataGomo 正在搜索…</span></div>
         <div class="eng-pv"><em>最佳线</em><span id="bestline">等待分析</span></div>
         <div class="eng-stats"><div><em>速度</em><b id="nps">—</b></div><div><em>深度</em><b id="depth">—</b></div><div><em>规则</em><b id="ruleLabel">FREESTYLE</b></div></div>
         <div class="analysis" id="analysisBox">
@@ -680,8 +680,8 @@ body.debug .debug-bar{display:flex}
     showNumbers: true, showCoords: true, showForbidden: false,
     showClock: true, showLog: false, showAnalysis: true,
     clock: {1: 0, 2: 0}, turnStart: Date.now(), backend: 'EIGEN',
-    threads: 1, style: 'normal', level: 3, editMode: false, workerGen: 0,
-    chart: [], evalLast: null, bestline: '', depth: 0, adv: '均势', hoverMove: null,
+    threads: 4, style: 'normal', level: 3, editMode: false, workerGen: 0,
+    chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null
   };
   let worker = null, metrics = {size: 0, pad: 0, cell: 0};
@@ -759,12 +759,6 @@ body.debug .debug-bar{display:flex}
     const diff = evalSide(b, 1) - evalSide(b, 2);
     const w = 1 / (1 + Math.exp(diff / 6000));
     return Math.max(0.02, Math.min(0.98, w));
-  }
-  function advText(w) {
-    if (!Number.isFinite(w)) return '均势';
-    const d = 0.5 - w;
-    if (Math.abs(d) < 0.08) return '均势';
-    return (d > 0 ? '黑优 ' : '白优 ') + (Math.abs(d) > 0.25 ? '明显' : '微弱');
   }
   function heuristicText() {
     const b = boardArray();
@@ -891,8 +885,8 @@ body.debug .debug-bar{display:flex}
     rowB.classList.toggle('active', side === 1 && atEnd);
     rowW.classList.toggle('active', side === 2 && atEnd);
     $('turnDot').className = 'stoneDot black';
-    $('blackName').textContent = S.ai === 1 ? 'Rapfi' : '你执黑';
-    $('whiteName').textContent = S.ai === 2 ? 'Rapfi' : '你执白';
+    $('blackName').textContent = S.ai === 1 ? 'KataGomo' : '你执黑';
+    $('whiteName').textContent = S.ai === 2 ? 'KataGomo' : '你执白';
     $('blackTag').textContent = side === 1 && atEnd ? '行棋' : '黑';
     $('whiteTag').textContent = side === 2 && atEnd ? '行棋' : '白';
     $('moveCount').textContent = S.cursor;
@@ -1028,11 +1022,11 @@ body.debug .debug-bar{display:flex}
     const fill = $('evalFill');
     if (w >= .5) { fill.style.left = '50%'; fill.style.width = ((w - .5) * 100) + '%'; }
     else { fill.style.left = (w * 100) + '%'; fill.style.width = ((.5 - w) * 100) + '%'; }
-    $('analysisScore').textContent = S.adv || heuristicText();
+    $('analysisScore').textContent = heuristicText();
     $('bestline').textContent = S.bestline || (S.hint ? '建议 ' + coord(S.hint.x, S.hint.y) : '等待分析');
     $('engState').textContent = S.thinking ? '搜索中' : S.ready ? '就绪' : '装载中';
     $('engState').classList.toggle('live', S.ready && !S.thinking);
-    $('depth').textContent = S.depth ? S.depth + ' 层' : (S.bestline ? String(S.bestline.split('→').length) + ' 手' : '—');
+    $('depth').textContent = S.bestline ? String(S.bestline.split('→').length) + ' 手' : '—';
     const t = $('analysisBox');
     if (!S.showAnalysis) t.setAttribute('hidden', ''); else t.removeAttribute('hidden');
   }
@@ -1091,7 +1085,7 @@ body.debug .debug-bar{display:flex}
     } else if (S.rule === 'renju' && c === 1 && w.over) {
       // overline is not a win, but it's already handled by forbiddenAt
     } else {
-      setStatus(fromAI ? 'Rapfi 已落子 · ' + coord(x, y) : '已落子 · ' + coord(x, y));
+      setStatus(fromAI ? 'KataGomo 已落子 · ' + coord(x, y) : '已落子 · ' + coord(x, y));
     }
     updateAll();
     return m;
@@ -1113,7 +1107,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.add('show');
     $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…';
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y)).join(',');
-    worker.postMessage({type: kind === 'hint' ? 'hint' : 'genmove', req, moves, rule: S.rule, color: kind === 'hint' ? S.turn : S.ai, seconds: S.seconds});
+    worker.postMessage({type: kind === 'hint' ? 'hint' : 'genmove', req, moves, color: kind === 'hint' ? S.turn : S.ai, seconds: S.seconds});
     updateEngineCard();
   }
 
@@ -1125,17 +1119,13 @@ body.debug .debug-bar{display:flex}
     const ms = d.elapsed || 0;
     $('thinkTime').textContent = (ms / 1000).toFixed(1) + 's';
     const win = Number(d.win);
-    if (d.depth) S.depth = d.depth;
     if (Number.isFinite(win)) {
-      S.adv = advText(win);
-      $('analysisScore').textContent = S.adv;
       $('winrate').textContent = (win * 100).toFixed(1) + '%';
-      $('visits').textContent = d.visits ? d.visits.toLocaleString() : '开局库';
+      $('visits').textContent = (d.visits || 0).toLocaleString();
       $('nps').textContent = Math.round((d.visits || 0) / Math.max(0.001, ms / 1000)) + '/s';
     }
     S.bestline = d.pv && d.pv.length ? d.pv.join(' → ') : d.move || '';
-    if (!Number.isFinite(Number(d.win)) && !d.visits) $('visits').textContent = '开局库';
-    appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${(d.visits || 0).toLocaleString()} nodes · ${(ms / 1000).toFixed(1)}s`);
+    appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${d.visits || 0} visits · ${(ms / 1000).toFixed(1)}s`);
     if (d.error) { setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
     const m = parse(d.move);
     if (!m) { setStatus('引擎返回无效着法：' + d.move); updateEngineCard(); return; }
@@ -1164,16 +1154,97 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('rapfi-worker.js?v=20261211r4');
-    setLoad('正在装载 Rapfi', '正在启动 Rapfi 引擎…', 88);
+    worker = new Worker('engine-worker.js?v=16');
+    let buf = S.modelBuffer || null;
+    if (!buf) {
+      setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
+      try {
+        const url = 'dist/tworule_20x_b18.bin.gz';
+        const CDN = 'dist/model-chunks/';
+        const TOTAL = 97489810, N = 8;
+        const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+        const idbOpen = () => new Promise(res => {
+          const r = indexedDB.open('kg-model', 1);
+          r.onupgradeneeded = () => r.result.createObjectStore('blobs');
+          r.onsuccess = () => res(r.result);
+          r.onerror = () => res(null);
+        });
+        const idbGet = async () => {
+          const db = await idbOpen(); if (!db) return null;
+          return await new Promise(res => {
+            const q = db.transaction('blobs', 'readonly').objectStore('blobs').get('b18');
+            q.onsuccess = () => res(q.result || null); q.onerror = () => res(null);
+          });
+        };
+        const idbPut = async v => {
+          const db = await idbOpen(); if (!db) return;
+          try { db.transaction('blobs', 'readwrite').objectStore('blobs').put(v, 'b18'); } catch (_) {}
+        };
+        let buf = null;
+        if (!isLocal) {
+          const cached = await idbGet();
+          if (cached && cached.byteLength === TOTAL) buf = new Uint8Array(cached);
+        }
+        if (!buf && !isLocal) {
+          const parts = new Array(N); let got = 0;
+          const tick = () => setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(TOTAL/1048576)} MB`, 5 + got / TOTAL * 80);
+          try {
+            await Promise.all(Array.from({length: N}, (_, i) => (async () => {
+              const r = await fetch(CDN + 'part' + String(i).padStart(2, '0'));
+              if (!r.ok) throw new Error('CDN HTTP ' + r.status);
+              parts[i] = new Uint8Array(await r.arrayBuffer());
+              got += parts[i].length; tick();
+            })()));
+            buf = new Uint8Array(TOTAL); let off = 0;
+            for (const p of parts) { buf.set(p, off); off += p.length; }
+            if (off !== TOTAL) throw new Error('模型分块长度不符 ' + off);
+            idbPut(buf.buffer);
+          } catch (_) { buf = null; }
+        }
+        if (!buf) {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('权重 HTTP ' + res.status);
+          const total = +(res.headers.get('content-length') || 0);
+          const chunks = []; let got = 0;
+          if (res.body) {
+            const rd = res.body.getReader();
+            while (true) {
+              const {done, value} = await rd.read();
+              if (done) break;
+              chunks.push(value); got += value.length;
+              if (total) setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(total/1048576)} MB`, 5 + got / total * 80);
+              if (gen !== S.workerGen) return;
+            }
+          } else {
+            const ab = await res.arrayBuffer(); chunks.push(new Uint8Array(ab)); got = ab.byteLength;
+          }
+          buf = new Uint8Array(got); let off = 0;
+          for (const c of chunks) { buf.set(c, off); off += c.length; }
+          if (!isLocal && got === TOTAL) idbPut(buf.buffer);
+        }
+        S.modelBuffer = buf.buffer;
+        setLoad('正在装载 KataGomo', '权重已下载，正在启动后端…', 88);
+      } catch (err) {
+        if (gen !== S.workerGen) return;
+        S.ready = false;
+        $('engineBadgeText').textContent = '引擎错误';
+        $('engineBadge').classList.remove('live');
+        setLoad('引擎装载失败', '权重下载失败：' + err.message, 0);
+        setStatus('权重下载失败：' + err.message);
+        appendLog('ERROR ' + err.message);
+        return;
+      }
+    } else {
+      setLoad('正在装载 KataGomo', '复用已下载权重，正在启动后端…', 88);
+    }
     if (gen !== S.workerGen) return;
     worker.onmessage = e => {
       if (gen !== S.workerGen) return;
       const d = e.data;
       if (d.type === 'ready') {
-        S.ready = true; S.backend = d.backend || 'RAPFI';
-        $('nnBadge').textContent = S.backend;
-        $('nnBadge').classList.add('live');
+        S.ready = true; S.backend = d.backend || 'EIGEN';
+        $('nnBadge').textContent = S.backend === 'WEBGPU' ? 'WEBGPU' : 'EIGEN';
+        $('nnBadge').classList.toggle('live', S.backend === 'WEBGPU');
         $('engineBadgeText').textContent = '引擎就绪';
         $('engineBadge').classList.add('live');
         $('loadMask').classList.remove('show');
@@ -1182,7 +1253,7 @@ body.debug .debug-bar{display:flex}
         updateAll();
         return;
       }
-      if (d.type === 'progress') { setLoad('正在装载 Rapfi', d.text, d.pct); return; }
+      if (d.type === 'progress') { setLoad('正在装载 KataGomo', d.text, d.pct); return; }
       if (d.type === 'error') {
         S.ready = false;
         $('engineBadgeText').textContent = '引擎错误';
@@ -1195,7 +1266,7 @@ body.debug .debug-bar{display:flex}
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', board: N});
+    worker.postMessage({type: 'init', model: 'dist/tworule_20x_b18.bin.gz', cfg: 'dist/gtp-wasm.cfg', board: N, threads: S.threads, modelBuffer: buf});
   }
 
   // ---------- new/seek/undo ----------
@@ -1203,7 +1274,7 @@ body.debug .debug-bar{display:flex}
     S.moves = []; S.cursor = 0; S.redo = []; S.gameOver = false;
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = null; S.hint = null; S.bestline = ''; S.evalLast = null;
-    S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); S.turn = 1; S.adv = '均势'; S.depth = 0;
+    S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); S.turn = 1;
     S.req++;
     $('visits').textContent = '—'; $('winrate').textContent = '—'; $('thinkTime').textContent = '—'; $('nps').textContent = '—';
     S.chart = [{i: 0, win: .5, label: '开局'}];
@@ -1227,9 +1298,7 @@ body.debug .debug-bar{display:flex}
   }
   function undo() {
     if (!S.moves.length) return;
-    let cut = Math.max(0, S.cursor - 1);
-    const lastMove = S.cursor ? S.moves[S.cursor - 1] : null;
-    if (lastMove && lastMove.c === S.ai && S.cursor >= 2) cut = S.cursor - 2;
+    const cut = Math.max(0, S.cursor - 1);
     const removed = S.moves.slice(cut);
     S.moves = S.moves.slice(0, cut);
     S.redo = removed.reverse().concat(S.redo);
@@ -1238,18 +1307,12 @@ body.debug .debug-bar{display:flex}
     S.gameOver = false; S.last = S.cursor ? {x: S.moves[S.cursor - 1].x, y: S.moves[S.cursor - 1].y} : null;
     S.hint = null; S.turn = currentSide(); S.turnStart = Date.now();
     updateAll();
-    setTimeout(maybeAI, 60);
   }
   function redo() {
     if (!S.redo.length) return;
     if (S.cursor !== S.moves.length) return;
-    let m = S.redo.pop();
-    S.moves.push(m);
-    // Replay the AI's answer together with the human move, without re-searching.
-    if (m.c !== S.ai && S.redo.length && S.redo[S.redo.length - 1].c === S.ai) {
-      m = S.redo.pop(); S.moves.push(m);
-    }
-    S.cursor = S.moves.length;
+    const m = S.redo.pop();
+    S.moves.push(m); S.cursor = S.moves.length;
     S.last = {x: m.x, y: m.y}; S.gameOver = false;
     S.turn = currentSide(); updateAll(); maybeAI();
   }
@@ -1257,7 +1320,7 @@ body.debug .debug-bar{display:flex}
   // ---------- SGF ----------
   function toSGF() {
     const rb = S.moves.map(m => ';' + (m.c === 1 ? 'B' : 'W') + '[' + String.fromCharCode(97 + m.x) + String.fromCharCode(97 + m.y) + ']').join('');
-    return '(;GM[1]FF[4]CA[UTF-8]AP[Rapfi-WASM]SZ[' + N + ']RU[' + ruleName() + ']PB[Human]PW[Rapfi]KM[0]' + rb + ')';
+    return '(;GM[1]FF[4]CA[UTF-8]AP[KataGomo-WASM]SZ[' + N + ']RU[' + ruleName() + ']PB[Human]PW[KataGomo]KM[0]' + rb + ')';
   }
   function loadSGF(text) {
     const sz = /SZ\[(\d+)\]/.exec(text);
@@ -1316,9 +1379,11 @@ body.debug .debug-bar{display:flex}
     return '<div class="set-row"><span class="label">' + label + '</span><label class="switch"><input type="checkbox" data-sw="' + key + '" ' + (S[key] ? 'checked' : '') + '><span class="track"></span></label></div>';
   }
   function settingsHTML() {
-    return '<div class="set-note">每步限时由 Rapfi 引擎执行；WASM 构建为单线程 SIMD128，线程数固定为 1。</div>' +
+    return '<div class="set-note">引擎设置会影响下一次搜索；线程数修改后需要重新装载引擎。</div>' +
       '<div class="set-row"><span class="label">每步限时</span>' + modalSeg('seconds', [[1, '1s'], [3, '3s'], [6, '6s'], [10, '10s']]) + '</div>' +
-      '<div class="set-row"><span class="label">线程数</span><span class="value">1 · 单线程 WASM</span></div>' +
+      '<div class="set-row"><span class="label">线程数</span>' + modalSeg('threads', [[1, '1'], [2, '2'], [4, '4']]) + '</div>' +
+      '<div class="set-row"><span class="label">棋力预设</span>' + modalSeg('level', [[1, '快'], [3, '标准'], [5, '慢']]) + '</div>' +
+      '<div class="set-row"><span class="label">棋风</span>' + modalSeg('style', [['rash', '冒进'], ['normal', '均衡'], ['cautious', '谨慎']]) + '</div>' +
       '<div class="set-row"><span class="label">最大深度</span><span class="value">由引擎限时控制 · 当前不可设</span></div>' +
       '<div class="set-row"><span class="label">哈希表大小</span><span class="value">browser cache · 固定</span></div>' +
       switchRow('showNumbers', '显示手数') + switchRow('showCoords', '显示坐标') +
@@ -1355,7 +1420,7 @@ body.debug .debug-bar{display:flex}
     ];
     return '<div class="rule-grid">' + list.map(r =>
       '<label class="rule-opt ' + (S.rule === r[0] ? 'on' : '') + '"><span><span class="rname">' + r[1] + '</span><br><span class="rdesc">' + r[2] + '</span></span><input type="radio" name="rule" value="' + r[0] + '" ' + (S.rule === r[0] ? 'checked' : '') + '></label>').join('') +
-      '</div><div class="set-note">无禁手 / 标准 / 有禁手会同步到 Rapfi 的 INFO rule（0 / 1 / 2）；Swap2 与 Soosorv-8 的开局流程尚未接入。</div>' +
+      '</div><div class="set-note">标准/有禁手规则由前端判定；WASM 引擎内部仍按 FREESTYLE 搜索，棋力评估可能受影响。</div>' +
       '<div class="modal-actions"><button class="btn wide" data-act="close">取消</button><button class="btn primary wide" data-act="apply-rule">应用规则</button></div>';
   }
   function applyRule() {
@@ -1375,7 +1440,7 @@ body.debug .debug-bar{display:flex}
       '<div class="modal-actions"><button class="btn wide" data-act="copy-sgf">复制</button><button class="btn primary wide" data-act="download-sgf">下载 SGF</button></div>';
   }
   function aboutHTML() {
-    return '<div class="about-box"><b>Rapfi WASM</b> · Miuix 界面<br>Rapfi 1387d11312 经上游 CMake 的 Emscripten 目标编译为单线程 SIMD128 WebAssembly，使用古典评估网络，完整搜索与算杀全部在浏览器内运行。<br><br>功能：新建/载入/保存 SGF、棋谱导航、悔棋/重做、规则与禁手、手数/坐标/棋钟/日志/分析、引擎限时、智子式胜率曲线。<br><br>棋盘 15 路；模型仅 64 KB，不再下载 93 MB 权重。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>';
+    return '<div class="about-box"><b>KataGomo WASM</b> · Miuix 界面<br>C++ KataGo/Gom2024 core + search + neuralnet，经 Emscripten 编译为 WebAssembly；WebGPU 后端可用时走 GPU，否则回退 Eigen。<br><br>功能：新建/载入/保存 SGF、棋谱导航、悔棋/重做、规则与禁手、手数/坐标/棋钟/日志/分析、引擎限时/线程、智子式胜率曲线。<br><br>棋盘 15 路，b18c384n 网络。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>';
   }
 
   // ---------- actions ----------
@@ -1389,7 +1454,7 @@ body.debug .debug-bar{display:flex}
       case 'save': openModal('保存棋谱', saveHTML()); break;
       case 'copy': navigator.clipboard && navigator.clipboard.writeText(toSGF()).then(() => toast('SGF 已复制')).catch(() => toast('复制失败')); break;
       case 'rule': openModal('规则设置', rulesHTML()); break;
-      case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 Rapfi 15 路构建支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">Rapfi 当前仅编译 15 路</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
+      case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 b18c384n 网络支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">需要 19 路模型，暂不可用</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'edit': S.editMode = !S.editMode; $('menuNote').textContent = S.editMode ? '摆棋模式 · 点击落子' : ruleName() + ' · ' + N + '×' + N; toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式'); break;
       case 'about': openModal('关于', aboutHTML()); break;
       case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Swap2 / Soosorv-8 的开局流程尚未接入引擎，当前仅作为规则标记。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
