@@ -1,4 +1,4 @@
-importScripts('dist/katago.js?v=20261211f');
+importScripts('dist/katago.js?v=20261211t');
 let M=null, ready=false, board=15;
 let gpuWorker=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
 let gpuEvals=0;
@@ -69,8 +69,11 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const cfg=await (await fetch(d.cfg+(d.cfg.includes('?')?'&':'?')+'v=20261211q')).text();
-      M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js',self.location.href).href,locateFile:f=>new URL('dist/'+f+(f.endsWith('.wasm')?'?v=20261211f':''),self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
+      const cfg=await (await fetch(d.cfg+(d.cfg.includes('?')?'&':'?')+'v=20261211v')).text();
+      const mv=(cfg.match(/maxVisits\s*=\s*(\d+)/)||[])[1]||'none';
+      const lv=(cfg.match(/lagBuffer\s*=\s*([0-9.]+)/)||[])[1]||'none';
+      postMessage({type:'progress',pct:93,text:'cfg maxVisits='+mv+' lag='+lv});
+      M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js',self.location.href).href,locateFile:f=>new URL('dist/'+f+(f.endsWith('.wasm')?'?v=20261211t':''),self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.kgGpuEval=self.kgGpuEval;
       M.FS.writeFile('/model.bin.gz',mb);M.FS.writeFile('/gtp.cfg',cfg);
       postMessage({type:'progress',pct:94,text:'加载 b18c384n 神经网络…'});
@@ -94,7 +97,7 @@ self.onmessage=async(e)=>{
     if(d.type==='genmove'){
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
       const t0=performance.now();
-      const sec=Math.max(30,Number(d.seconds)||30);
+      const sec=Math.max(10,Number(d.seconds)||10);
       postMessage({type:'progress',pct:95,text:'search '+sec+'s threads '+Math.max(4,Number(d.threads)||0)});
       const raw=M.ccall('kg_genmove','string',['string','number','number'],[d.moves||'',d.color||2,sec]);
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
