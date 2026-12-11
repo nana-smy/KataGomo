@@ -21,13 +21,7 @@ jobs:
         run: |
           curl -L --fail 'https://aka.doubaocdn.com/s/1qlaKgvllu' -o docs/wasm/engine-worker.js
           curl -L --fail 'https://aka.doubaocdn.com/s/rDVXAOD0Ac' -o docs/wasm/gpu-worker.js
-          python3 - <<'PY'
-          import pathlib, re
-          p = pathlib.Path('docs/wasm/index.html')
-          s = p.read_text()
-          s = re.sub(r"engine-worker\.js\?v=[^\"']*", 'engine-worker.js?v=20261211g', s)
-          p.write_text(s)
-          PY
+          python3 tools/bump_worker_version.py
           grep -o "engine-worker.js?v=[0-9a-z]*" docs/wasm/index.html | head -1
       - name: Commit
         run: |
