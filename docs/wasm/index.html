@@ -681,7 +681,7 @@ body.debug .debug-bar{display:flex}
     showClock: true, showLog: false, showAnalysis: true,
     clock: {1: 0, 2: 0}, turnStart: Date.now(), backend: 'EIGEN',
     threads: 1, style: 'normal', level: 3, editMode: false, workerGen: 0,
-    chart: [], evalLast: null, bestline: '', depth: 0, hoverMove: null,
+    chart: [], evalLast: null, bestline: '', depth: 0, adv: '均势', hoverMove: null,
     chartHover: null
   };
   let worker = null, metrics = {size: 0, pad: 0, cell: 0};
@@ -1028,7 +1028,7 @@ body.debug .debug-bar{display:flex}
     const fill = $('evalFill');
     if (w >= .5) { fill.style.left = '50%'; fill.style.width = ((w - .5) * 100) + '%'; }
     else { fill.style.left = (w * 100) + '%'; fill.style.width = ((.5 - w) * 100) + '%'; }
-    $('analysisScore').textContent = heuristicText();
+    $('analysisScore').textContent = S.adv || heuristicText();
     $('bestline').textContent = S.bestline || (S.hint ? '建议 ' + coord(S.hint.x, S.hint.y) : '等待分析');
     $('engState').textContent = S.thinking ? '搜索中' : S.ready ? '就绪' : '装载中';
     $('engState').classList.toggle('live', S.ready && !S.thinking);
@@ -1127,7 +1127,8 @@ body.debug .debug-bar{display:flex}
     const win = Number(d.win);
     if (d.depth) S.depth = d.depth;
     if (Number.isFinite(win)) {
-      $('analysisScore').textContent = advText(win);
+      S.adv = advText(win);
+      $('analysisScore').textContent = S.adv;
       $('winrate').textContent = (win * 100).toFixed(1) + '%';
       $('visits').textContent = d.visits ? d.visits.toLocaleString() : '开局库';
       $('nps').textContent = Math.round((d.visits || 0) / Math.max(0.001, ms / 1000)) + '/s';
@@ -1202,7 +1203,7 @@ body.debug .debug-bar{display:flex}
     S.moves = []; S.cursor = 0; S.redo = []; S.gameOver = false;
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = null; S.hint = null; S.bestline = ''; S.evalLast = null;
-    S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); S.turn = 1;
+    S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); S.turn = 1; S.adv = '均势'; S.depth = 0;
     S.req++;
     $('visits').textContent = '—'; $('winrate').textContent = '—'; $('thinkTime').textContent = '—'; $('nps').textContent = '—';
     S.chart = [{i: 0, win: .5, label: '开局'}];
