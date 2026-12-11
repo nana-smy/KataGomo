@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F7F6F2">
-<title>五子棋 · KataGomo WASM</title>
+<title>五子棋 · Rapfi WASM</title>
 <style>
 
 
@@ -631,7 +631,7 @@ body.debug .debug-bar{display:flex}
           <div class="metric"><span>Time</span><b id="thinkTime">—</b></div>
           <div class="metric"><span>Threads</span><b id="threads">4</b></div>
         </div>
-        <div class="thinking" id="thinking"><span class="spinner"></span><span>KataGomo 正在搜索…</span></div>
+        <div class="thinking" id="thinking"><span class="spinner"></span><span>Rapfi 正在搜索…</span></div>
         <div class="eng-pv"><em>最佳线</em><span id="bestline">等待分析</span></div>
         <div class="eng-stats"><div><em>速度</em><b id="nps">—</b></div><div><em>深度</em><b id="depth">—</b></div><div><em>规则</em><b id="ruleLabel">FREESTYLE</b></div></div>
         <div class="analysis" id="analysisBox">
@@ -885,8 +885,8 @@ body.debug .debug-bar{display:flex}
     rowB.classList.toggle('active', side === 1 && atEnd);
     rowW.classList.toggle('active', side === 2 && atEnd);
     $('turnDot').className = 'stoneDot black';
-    $('blackName').textContent = S.ai === 1 ? 'KataGomo' : '你执黑';
-    $('whiteName').textContent = S.ai === 2 ? 'KataGomo' : '你执白';
+    $('blackName').textContent = S.ai === 1 ? 'Rapfi' : '你执黑';
+    $('whiteName').textContent = S.ai === 2 ? 'Rapfi' : '你执白';
     $('blackTag').textContent = side === 1 && atEnd ? '行棋' : '黑';
     $('whiteTag').textContent = side === 2 && atEnd ? '行棋' : '白';
     $('moveCount').textContent = S.cursor;
@@ -1125,7 +1125,7 @@ body.debug .debug-bar{display:flex}
       $('nps').textContent = Math.round((d.visits || 0) / Math.max(0.001, ms / 1000)) + '/s';
     }
     S.bestline = d.pv && d.pv.length ? d.pv.join(' → ') : d.move || '';
-    appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${d.visits || 0} visits · ${(ms / 1000).toFixed(1)}s · eval ${d.eval} · n ${d.n} · self ${d.self}`);
+    appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${(d.visits || 0).toLocaleString()} nodes · ${(ms / 1000).toFixed(1)}s`);
     if (d.error) { setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
     const m = parse(d.move);
     if (!m) { setStatus('引擎返回无效着法：' + d.move); updateEngineCard(); return; }
@@ -1298,7 +1298,9 @@ body.debug .debug-bar{display:flex}
   }
   function undo() {
     if (!S.moves.length) return;
-    const cut = Math.max(0, S.cursor - 1);
+    let cut = Math.max(0, S.cursor - 1);
+    const lastMove = S.cursor ? S.moves[S.cursor - 1] : null;
+    if (lastMove && lastMove.c === S.ai && S.cursor >= 2) cut = S.cursor - 2;
     const removed = S.moves.slice(cut);
     S.moves = S.moves.slice(0, cut);
     S.redo = removed.reverse().concat(S.redo);
@@ -1307,6 +1309,7 @@ body.debug .debug-bar{display:flex}
     S.gameOver = false; S.last = S.cursor ? {x: S.moves[S.cursor - 1].x, y: S.moves[S.cursor - 1].y} : null;
     S.hint = null; S.turn = currentSide(); S.turnStart = Date.now();
     updateAll();
+    setTimeout(maybeAI, 60);
   }
   function redo() {
     if (!S.redo.length) return;
@@ -1320,7 +1323,7 @@ body.debug .debug-bar{display:flex}
   // ---------- SGF ----------
   function toSGF() {
     const rb = S.moves.map(m => ';' + (m.c === 1 ? 'B' : 'W') + '[' + String.fromCharCode(97 + m.x) + String.fromCharCode(97 + m.y) + ']').join('');
-    return '(;GM[1]FF[4]CA[UTF-8]AP[KataGomo-WASM]SZ[' + N + ']RU[' + ruleName() + ']PB[Human]PW[KataGomo]KM[0]' + rb + ')';
+    return '(;GM[1]FF[4]CA[UTF-8]AP[Rapfi-WASM]SZ[' + N + ']RU[' + ruleName() + ']PB[Human]PW[Rapfi]KM[0]' + rb + ')';
   }
   function loadSGF(text) {
     const sz = /SZ\[(\d+)\]/.exec(text);
@@ -1440,7 +1443,7 @@ body.debug .debug-bar{display:flex}
       '<div class="modal-actions"><button class="btn wide" data-act="copy-sgf">复制</button><button class="btn primary wide" data-act="download-sgf">下载 SGF</button></div>';
   }
   function aboutHTML() {
-    return '<div class="about-box"><b>KataGomo WASM</b> · Miuix 界面<br>C++ KataGo/Gom2024 core + search + neuralnet，经 Emscripten 编译为 WebAssembly；WebGPU 后端可用时走 GPU，否则回退 Eigen。<br><br>功能：新建/载入/保存 SGF、棋谱导航、悔棋/重做、规则与禁手、手数/坐标/棋钟/日志/分析、引擎限时/线程、智子式胜率曲线。<br><br>棋盘 15 路，b18c384n 网络。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>';
+    return '<div class="about-box"><b>Rapfi WASM</b> · Miuix 界面<br>Rapfi 1387d11312 经上游 CMake 的 Emscripten 目标编译为单线程 SIMD128 WebAssembly，使用古典评估网络，完整搜索与算杀全部在浏览器内运行。<br><br>功能：新建/载入/保存 SGF、棋谱导航、悔棋/重做、规则与禁手、手数/坐标/棋钟/日志/分析、引擎限时、智子式胜率曲线。<br><br>棋盘 15 路；模型仅 64 KB，不再下载 93 MB 权重。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>';
   }
 
   // ---------- actions ----------
