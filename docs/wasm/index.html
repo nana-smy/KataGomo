@@ -629,7 +629,7 @@ body.debug .debug-bar{display:flex}
           <div class="metric"><span>Visits</span><b id="visits">—</b></div>
           <div class="metric"><span>Winrate</span><b id="winrate">—</b></div>
           <div class="metric"><span>Time</span><b id="thinkTime">—</b></div>
-          <div class="metric"><span>Threads</span><b id="threads">4</b></div>
+          <div class="metric"><span>Threads</span><b id="threads">8</b></div>
         </div>
         <div class="thinking" id="thinking"><span class="spinner"></span><span>KataGomo 正在搜索…</span></div>
         <div class="eng-pv"><em>最佳线</em><span id="bestline">等待分析</span></div>
@@ -680,7 +680,7 @@ body.debug .debug-bar{display:flex}
     showNumbers: true, showCoords: true, showForbidden: false,
     showClock: true, showLog: false, showAnalysis: true,
     clock: {1: 0, 2: 0}, turnStart: Date.now(), backend: 'EIGEN',
-    threads: 4, style: 'normal', level: 3, editMode: false, workerGen: 0,
+    threads: 8, style: 'normal', level: 3, editMode: false, workerGen: 0,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null
   };
@@ -1154,7 +1154,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=16');
+    worker = new Worker('engine-worker.js?v=17');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
@@ -1381,7 +1381,7 @@ body.debug .debug-bar{display:flex}
   function settingsHTML() {
     return '<div class="set-note">引擎设置会影响下一次搜索；线程数修改后需要重新装载引擎。</div>' +
       '<div class="set-row"><span class="label">每步限时</span>' + modalSeg('seconds', [[1, '1s'], [3, '3s'], [6, '6s'], [10, '10s']]) + '</div>' +
-      '<div class="set-row"><span class="label">线程数</span>' + modalSeg('threads', [[1, '1'], [2, '2'], [4, '4']]) + '</div>' +
+      '<div class="set-row"><span class="label">线程数</span>' + modalSeg('threads', [[4, '4'], [6, '6'], [8, '8']]) + '</div>' +
       '<div class="set-row"><span class="label">棋力预设</span>' + modalSeg('level', [[1, '快'], [3, '标准'], [5, '慢']]) + '</div>' +
       '<div class="set-row"><span class="label">棋风</span>' + modalSeg('style', [['rash', '冒进'], ['normal', '均衡'], ['cautious', '谨慎']]) + '</div>' +
       '<div class="set-row"><span class="label">最大深度</span><span class="value">由引擎限时控制 · 当前不可设</span></div>' +
