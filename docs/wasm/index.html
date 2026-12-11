@@ -1154,7 +1154,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('rapfi-worker.js?v=20261211r1');
+    worker = new Worker('rapfi-worker.js?v=20261211r3');
     let buf = new ArrayBuffer(1); // Rapfi: no 97MB model download
     if (!buf) {
       setLoad('正在装载 Rapfi', '下载权重 0 / 93 MB', 5);
