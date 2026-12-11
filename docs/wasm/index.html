@@ -1154,7 +1154,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=5');
+    worker = new Worker('engine-worker.js?v=10');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
@@ -1461,6 +1461,11 @@ body.debug .debug-bar{display:flex}
     if (made && !S.editMode) maybeAI();
   });
   document.addEventListener('click', e => {
+    const segBtn = e.target.closest('.seg button');
+    if (segBtn) {
+      segBtn.closest('.seg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b === segBtn));
+      return;
+    }
     const menuBtn = e.target.closest('[data-menu]');
     if (menuBtn) {
       const wrap = menuBtn.closest('.menu');

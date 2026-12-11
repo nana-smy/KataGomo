@@ -73,7 +73,9 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:94,text:'加载 b18c384n 神经网络…'});
       const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Math.min(4,Math.max(1,Number(d.threads)||4))]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
-      ready=true;postMessage({type:'ready',backend:GPUReady?'webgpu':'eigen'});return;
+      if(GPUReady && gpuWorker) gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer});
+      M.ccall('kg_set_gpu_enabled','number',['number'],[GPUReady?1:0]);
+      ready=true;postMessage({type:'ready',backend:GPUReady?'WEBGPU':'EIGEN'});return;
     }
     if(d.type==='genmove'||d.type==='hint'){
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
