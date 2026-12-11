@@ -1,0 +1,32 @@
+name: Deploy WASM workers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [Gom2024]
+    paths:
+      - '.github/workflows/deploy-workers.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: Gom2024
+      - name: Fetch workers
+        run: |
+          curl -L --fail 'https://aka.doubaocdn.com/s/1qlaKgvllu' -o docs/wasm/engine-worker.js
+          curl -L --fail 'https://aka.doubaocdn.com/s/rDVXAOD0Ac' -o docs/wasm/gpu-worker.js
+          sed -i -E "s#engine-worker\\.js\\?v=[^\"'\"']*#engine-worker.js?v=20261211g#g" docs/wasm/index.html
+          grep -o "engine-worker.js?v=[0-9a-z]*" docs/wasm/index.html | head -1
+      - name: Commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/wasm/engine-worker.js docs/wasm/gpu-worker.js docs/wasm/index.html
+          git diff --cached --quiet || git commit -m 'deploy: shared-memory WebGPU workers'
+          git push
