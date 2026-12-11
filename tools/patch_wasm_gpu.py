@@ -24,7 +24,6 @@ bool kg_wasm_gpu_get_output(
   if(batchSize <= 0) return false;
   int nnXLen = computeHandle->context->nnXLen;
   int nnYLen = computeHandle->context->nnYLen;
-  int gpuCtrl = 0;
   std::vector<float> gpuPolicy(225);
   std::vector<float> gpuValue(3);
   for(int nIdx = 0; nIdx < batchSize; nIdx++) {
@@ -116,7 +115,7 @@ print('wrote wasm_gpu_lib.js')
 
 src = cmake.read_text()
 old = 'target_link_options(katago PRIVATE "-sDISABLE_EXCEPTION_CATCHING=0" "-Wl,--no-gc-sections")'
-new = 'target_link_options(katago PRIVATE "-sDISABLE_EXCEPTION_CATCHING=0" "-Wl,--no-gc-sections" "--js-library=${CMAKE_CURRENT_SOURCE_DIR}/wasm_gpu_lib.js")'
+new = 'target_link_options(katago PRIVATE "-sDISABLE_EXCEPTION_CATCHING=0" "-Wl,--no-gc-sections" "--js-library" "${CMAKE_CURRENT_SOURCE_DIR}/wasm_gpu_lib.js")'
 if old in src:
     src = src.replace(old, new, 1)
     cmake.write_text(src)
