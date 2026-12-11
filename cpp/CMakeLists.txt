@@ -471,7 +471,7 @@ if(EMSCRIPTEN)
   target_link_options(katago PRIVATE
     "-sWASM=1"
     "-sUSE_PTHREADS=1"
-    "-sPTHREAD_POOL_SIZE=8"
+    "-sPTHREAD_POOL_SIZE=32"
     "-pthread"
     "-sALLOW_MEMORY_GROWTH=1"
     "-sINITIAL_MEMORY=1073741824"
