@@ -1154,7 +1154,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=20');
+    worker = new Worker('engine-worker.js?v=21');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
@@ -1163,6 +1163,7 @@ body.debug .debug-bar{display:flex}
         const RAW = 'https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/model-chunks/';
         const CDN = 'https://ghfast.top/' + RAW;
         const CDN_DIRECT = 'dist/model-chunks/';
+        const SINGLE = 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/tworule_20x_b18.bin.gz';
         const TOTAL = 97489810, N = 8;
         const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
         const idbOpen = () => new Promise(res => {
@@ -1186,6 +1187,30 @@ body.debug .debug-bar{display:flex}
         if (!isLocal) {
           const cached = await idbGet();
           if (cached && cached.byteLength === TOTAL) buf = new Uint8Array(cached);
+        }
+        if (!buf && !isLocal) {
+          let got = 0;
+          const tick = () => setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(TOTAL/1048576)} MB`, 5 + got / TOTAL * 80);
+          // Single-file proxy first: ghfast sustains ~2.5MB/s, while 8 parallel chunk requests share the tunnel.
+          try {
+            const res = await fetch(SINGLE);
+            if (!res.ok) throw new Error('proxy HTTP ' + res.status);
+            const chunks = [];
+            if (res.body) {
+              const rd = res.body.getReader();
+              while (true) {
+                const {done, value} = await rd.read();
+                if (done) break;
+                chunks.push(value); got += value.length; tick();
+              }
+            } else {
+              const ab = await res.arrayBuffer(); chunks.push(new Uint8Array(ab)); got = ab.byteLength;
+            }
+            buf = new Uint8Array(got); let off = 0;
+            for (const c of chunks) { buf.set(c, off); off += c.length; }
+            if (got !== TOTAL) throw new Error('模型长度不符 ' + got);
+          } catch (_) { buf = null; got = 0; }
+          if (buf) idbPut(buf.buffer);
         }
         if (!buf && !isLocal) {
           let got = 0;
@@ -1575,6 +1600,7 @@ body.debug .debug-bar{display:flex}
 </script>
 </body>
 </html>
+
 
 
 
