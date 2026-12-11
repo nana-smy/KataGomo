@@ -71,7 +71,7 @@ self.onmessage=async(e)=>{
       M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL('dist/'+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.FS.writeFile('/model.bin.gz',mb);M.FS.writeFile('/gtp.cfg',cfg);
       postMessage({type:'progress',pct:94,text:'加载 b18c384n 神经网络…'});
-      const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Number(d.threads)||4]);
+      const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Math.min(4,Math.max(1,Number(d.threads)||4))]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
       ready=true;postMessage({type:'ready',backend:GPUReady?'webgpu':'eigen'});return;
     }
