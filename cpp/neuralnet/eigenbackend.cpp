@@ -37,7 +37,7 @@ EM_JS(int, kg_webgpu_eval, (const float* spatial, const float* global, int n, fl
 });
 #endif
 
-static bool g_wasmGpuEnabled = false;
+static bool g_wasmGpuEnabled = true;
 extern "C" void kg_set_gpu_enabled(int v) { g_wasmGpuEnabled = (v != 0); }
 
 using namespace std;
