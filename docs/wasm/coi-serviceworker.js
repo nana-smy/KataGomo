@@ -25,7 +25,12 @@ async function handle(req, url) {
       .replace("    if (S.cursor !== S.moves.length) { S.moves = S.moves.slice(0, S.cursor); S.redo = []; }\n    if (S.gameOver) return null;",
                "    if (S.gameOver && S.cursor === S.moves.length) return null;\n    if (S.cursor !== S.moves.length) { S.moves = S.moves.slice(0, S.cursor); S.redo = []; S.gameOver = false; }")
       .replace("    S.last = {x: m.x, y: m.y}; S.gameOver = false;\n    S.turn = currentSide(); updateAll(); maybeAI();",
-               "    S.last = {x: m.x, y: m.y}; S.gameOver = false;\n    const rw = winAt(m.x, m.y, m.c);\n    if (rw.five) { S.gameOver = true; setStatus('<b>' + (m.c === 1 ? '黑棋' : '白棋') + '五连</b> · ' + S.moves.length + ' 手'); toast((m.c === 1 ? '黑棋' : '白棋') + '获胜'); }\n    else if (S.moves.length >= N * N) { S.gameOver = true; setStatus('棋盘已满 · 和棋'); }\n    S.turn = currentSide(); updateAll(); maybeAI();");
+               "    S.last = {x: m.x, y: m.y}; S.gameOver = false;\n    const rw = winAt(m.x, m.y, m.c);\n    if (rw.five) { S.gameOver = true; setStatus('<b>' + (m.c === 1 ? '黑棋' : '白棋') + '五连</b> · ' + S.moves.length + ' 手'); toast((m.c === 1 ? '黑棋' : '白棋') + '获胜'); }\n    else if (S.moves.length >= N * N) { S.gameOver = true; setStatus('棋盘已满 · 和棋'); }\n    S.turn = currentSide(); updateAll(); maybeAI();")
+      .replace("const TOTAL = B10 ? 14466254 : 97489810, N = B10 ? 0 : 8;", "const TOTAL = B10 ? 14466254 : 97489810, PARTS = B10 ? 0 : 8;")
+      .replace("!isLocal && N > 0", "!isLocal && PARTS > 0")
+      .replace("for (let i = 0; i < N; i++) {\n              const r = await fetch(base", "for (let i = 0; i < PARTS; i++) {\n              const r = await fetch(base")
+      .replace("        if (!buf) {\n          const res = await fetch(url);",
+               "        if (!buf && !isLocal && B10) {\n          try {\n            const r = await fetch(SINGLE, {signal: AbortSignal.timeout(12000)});\n            if (r.ok) { const ab = await r.arrayBuffer(); if (ab.byteLength === TOTAL) { buf = new Uint8Array(ab); idbPut(buf.buffer); } }\n          } catch (_) {}\n        }\n        if (!buf) {\n          const res = await fetch(url);");
     return new Response(text, {status: response.status, statusText: response.statusText, headers});
   }
   return new Response(response.body, {status: response.status, statusText: response.statusText, headers});
