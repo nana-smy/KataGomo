@@ -1,6 +1,9 @@
 name: fetch-katagomo26
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fetch-katagomo26.yml'
 permissions:
   contents: write
 jobs:
