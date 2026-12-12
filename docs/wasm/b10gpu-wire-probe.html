@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>b10 GPU 总线探针</title>
+<style>body{background:#0b0f17;color:#cfe3ff;font:12px/1.5 ui-monospace,Consolas,monospace;padding:12px}pre{white-space:pre-wrap}</style>
+<h3>b10 GPU worker 直连探针</h3><pre id="o">启动…</pre>
+<script>
+const o=document.getElementById('o');let t0=Date.now();
+function log(s){o.textContent+=`\n[+${((Date.now()-t0)/1000).toFixed(1)}s] ${s}`;o.scrollTop=o.scrollHeight;}
+log('coi='+crossOriginIsolated+' sab='+typeof SharedArrayBuffer+' gpu='+(navigator.gpu?'yes':'no'));
+const SP=22*225, GL=39, POL=225, VAL=1, MAXB=16;
+const w=new Worker('gpu-worker-b10.js?v=3');
+w.onmessage=e=>{const d=e.data||{};log((d.type||'msg')+' '+(d.text||d.error||'')+(d.avg!=null?' avg='+d.avg.toFixed(1):''));if(d.type==='ready'){
+  try{
+    const sab=new SharedArrayBuffer((4+MAXB*(SP+GL+POL+VAL))*4+16);
+    log('sab bytes='+sab.byteLength);
+    w.postMessage({type:'sab',sab});log('sab posted');
+    const f32=new Float32Array(sab,0,4+MAXB*(SP+GL+POL+VAL));f32[4]=0.01;f32[4+SP]=0.1;
+    w.postMessage({type:'wasm',buffer:f32.buffer});
+    const ctrl=new Int32Array(sab,0,4);
+    w.postMessage({type:'eval',batch:1});
+    log('eval posted ctrl='+ctrl[0]);
+    const t=Date.now();while(Atomics.load(ctrl,0)===0){Atomics.wait(ctrl,0,0,500);if(Date.now()-t>30000){log('eval timeout');break;}}
+    log('eval done ctrl='+ctrl[0]+' policy0='+f32[4+SP+GL]+' value0='+f32[4+SP+GL+POL]);
+  }catch(err){log('SAB ERROR '+err.name+': '+err.message);}
+}};
+w.onerror=e=>log('WORKER ERROR '+(e.message||e.type));
+w.postMessage({type:'init'});
+</script>
