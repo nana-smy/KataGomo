@@ -1,0 +1,31 @@
+name: deploy-nano-assets
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/deploy-nano-assets.yml'
+permissions:
+  contents: write
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch model and ORT
+        run: |
+          curl -L --retry 3 'https://github.com/nana-smy/KataGomo/releases/download/katagomo26-assets/k.zip' -o k.zip
+          unzip -o k.zip freestyle15x.onnx
+          npm pack onnxruntime-web@1.20.1 --silent
+          tar xzf onnxruntime-web-1.20.1.tgz
+          mkdir -p docs/wasm/dist/ort docs/wasm/dist/models
+          cp freestyle15x.onnx docs/wasm/dist/models/freestyle15x.onnx
+          cp package/dist/ort.webgpu.min.js docs/wasm/dist/ort/
+          cp package/dist/ort-wasm-simd-threaded.jsep.wasm docs/wasm/dist/ort/
+          ls -lh docs/wasm/dist/models docs/wasm/dist/ort
+      - name: Commit assets
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add docs/wasm/dist/models/freestyle15x.onnx docs/wasm/dist/ort
+          git commit -m 'assets: add KataGomo 2026 nano net and ORT WebGPU runtime' || true
+          git push
