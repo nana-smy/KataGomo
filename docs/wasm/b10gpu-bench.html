@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>B10 WebGPU bench</title>
+<style>body{font:14px monospace;padding:16px;background:#111;color:#ddd}#log{white-space:pre-wrap}</style><div id="log"></div>
+<script>
+const log=s=>{document.getElementById('log').textContent+=s+'\n';console.log(s)};
+const w=new Worker('gpu-worker-b10.js?v=1');
+w.onmessage=e=>{
+  log('worker '+(e.data.type||'')+' '+(e.data.text||e.data.error||''));
+  if(e.data.type==='ready'){
+    const N=225, IN=22, GL=39;
+    const sab=new SharedArrayBuffer((4+N*IN+GL+N+3)*4+16);
+    w.postMessage({type:'sab',sab});
+    w.postMessage({type:'bench',n:16});
+  }
+  if(e.data.type==='bench'){
+    log('times='+e.data.times.map(x=>x.toFixed(1)).join(', '));
+    log('avg='+e.data.avg.toFixed(1)+'ms policy0='+e.data.policy0.toFixed(4)+' value0='+e.data.value0.toFixed(4));
+    window.__done=1;
+  }
+};
+w.onerror=e=>log('error '+(e.message||e));
+w.postMessage({type:'init'});
+</script>
