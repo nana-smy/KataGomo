@@ -5,13 +5,14 @@ const GPU_IN=4, MAXB=16;
 const SP_STRIDE=22*225, GL_STRIDE=39, POL_STRIDE=225, VAL_STRIDE=3;
 const enc=new TextEncoder();
 function cstr(s){const p=M._malloc(s.length*3+8);M.HEAPU8.set([...enc.encode(s),0],p);return p;}
+self.__nnb=0; self.__nnr=0; self.__nnmax=0;
 self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
   if(!GPUReady||!CTRL||!M) return 0;
   while(Atomics.compareExchange(CTRL,0,0,1)!==0){
     if(Atomics.wait(CTRL,0,1,20)==='timed-out'){}
   }
   try{
-    const nb = Math.max(1, Math.min(MAXB, n|0));
+    const nb = Math.max(1, Math.min(MAXB, n|0)); self.__nnb++; self.__nnr+=nb; self.__nnmax=Math.max(self.__nnmax,nb);
     F32.set(M.HEAPF32.subarray(spatialPtr>>2,(spatialPtr>>2)+SP_STRIDE*nb),GPU_IN);
     F32.set(M.HEAPF32.subarray(globalPtr>>2,(globalPtr>>2)+GL_STRIDE*nb),GPU_IN+SP_STRIDE*nb);
     const polOff=GPU_IN+SP_STRIDE*nb+GL_STRIDE*nb;
@@ -82,11 +83,13 @@ self.onmessage=async(e)=>{
     if(d.type==='genmove'||d.type==='hint'){
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
       const t0=performance.now();
+      self.__nnb=0; self.__nnr=0; self.__nnmax=0;
       const apply=d.type==='genmove'?1:0;
       const raw=M.ccall('kg_genmove','string',['string','number','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3,apply]);
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
       result.req=d.req;result.kind=d.type==='hint'?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
       if(result.error)result.error=String(result.error).slice(0,200);
+      result.nnb=self.__nnb; result.nnr=self.__nnr; result.nnmax=self.__nnmax;
       postMessage({type:'result',...result});
       return;
     }
