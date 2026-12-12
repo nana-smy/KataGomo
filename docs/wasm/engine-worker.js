@@ -1,7 +1,8 @@
 importScripts('dist/katago.js');
 let M=null, ready=false, board=15;
 let gpuWorker=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
-const GPU_IN=4, GPU_OUT=4+22*225+39;
+const GPU_IN=4, MAXB=16;
+const SP_STRIDE=22*225, GL_STRIDE=39, POL_STRIDE=225, VAL_STRIDE=3;
 const enc=new TextEncoder();
 function cstr(s){const p=M._malloc(s.length*3+8);M.HEAPU8.set([...enc.encode(s),0],p);return p;}
 self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
@@ -10,14 +11,17 @@ self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
     if(Atomics.wait(CTRL,0,1,20)==='timed-out'){}
   }
   try{
-    F32.set(M.HEAPF32.subarray(spatialPtr>>2,(spatialPtr>>2)+22*225),GPU_IN);
-    F32.set(M.HEAPF32.subarray(globalPtr>>2,(globalPtr>>2)+39),GPU_IN+22*225);
+    const nb = Math.max(1, Math.min(MAXB, n|0));
+    F32.set(M.HEAPF32.subarray(spatialPtr>>2,(spatialPtr>>2)+SP_STRIDE*nb),GPU_IN);
+    F32.set(M.HEAPF32.subarray(globalPtr>>2,(globalPtr>>2)+GL_STRIDE*nb),GPU_IN+SP_STRIDE*nb);
+    const polOff=GPU_IN+SP_STRIDE*nb+GL_STRIDE*nb;
+    const valOff=polOff+POL_STRIDE*nb;
     Atomics.store(CTRL,2,0);
-    gpuWorker.postMessage({type:'eval'});
+    gpuWorker.postMessage({type:'eval',batch:nb});
     const r=Atomics.wait(CTRL,2,0,180000);
     if(r==='timed-out'||Atomics.load(CTRL,2)!==1){return 0;}
-    M.HEAPF32.set(F32.subarray(GPU_OUT,GPU_OUT+225),policyPtr>>2);
-    M.HEAPF32.set(F32.subarray(GPU_OUT+225,GPU_OUT+228),valuePtr>>2);
+    M.HEAPF32.set(F32.subarray(polOff,polOff+POL_STRIDE*nb),policyPtr>>2);
+    M.HEAPF32.set(F32.subarray(valOff,valOff+VAL_STRIDE*nb),valuePtr>>2);
     return 1;
   } finally {
     Atomics.store(CTRL,2,0);
@@ -33,7 +37,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano2':'gpu-worker.js?v=20261212b10');
+          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano7':'gpu-worker.js?v=20261212b10');
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),120000);
             gpuWorker.onmessage=(ev)=>{
@@ -44,7 +48,7 @@ self.onmessage=async(e)=>{
             gpuWorker.onerror=(ev)=>{clearTimeout(tm);rej(new Error(ev.message||'gpu worker error'));};
             gpuWorker.postMessage({type:'init'});
           });
-          const sab=new SharedArrayBuffer((GPU_OUT+228)*4+16);
+          const sab=new SharedArrayBuffer((4+MAXB*(SP_STRIDE+GL_STRIDE+POL_STRIDE+VAL_STRIDE))*4+16);
           CTRL=new Int32Array(sab,0,4);F32=new Float32Array(sab,0);
           gpuWorker.postMessage({type:'sab',sab});
           GPUReady=true;

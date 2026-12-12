@@ -8,33 +8,32 @@ function log(s) { self.postMessage({ type: 'gpu-debug', text: String(s) }); }
 async function initModel() {
   importScripts('./dist/ort/ort.webgpu.min.js');
   const wasm = new URL('./dist/ort/ort-wasm-simd-threaded.jsep.wasm', self.location.href).href;
-  ort.env.wasm.wasmPaths = { wasm };
-  ort.env.wasm.numThreads = 1;
+  const mjs = new URL('./dist/ort/ort-wasm-simd-threaded.jsep.mjs', self.location.href).href;
+  ort.env.wasm.wasmPaths = { wasm, mjs };
+  ort.env.wasm.numThreads = (typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated) ? 4 : 1;
   ort.env.wasm.proxy = false;
   ort.env.logLevel = 'error';
-  const url = new URL('./dist/models/freestyle15x.onnx', self.location.href).href;
+  const url = new URL('./dist/models/nano.sim.onnx', self.location.href).href;
   try {
-    session = await ort.InferenceSession.create(url, { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' });
-    log('ORT WebGPU session ready');
-  } catch (e) {
-    log('WebGPU EP failed, falling back to wasm: ' + (e && e.message || e));
     session = await ort.InferenceSession.create(url, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-    log('ORT WASM session ready');
+    log('ORT WASM session ready, threads=' + ort.env.wasm.numThreads);
+  } catch (e) {
+    log('WASM session failed: ' + (e && e.message || e));
   }
-  self.postMessage({ type: 'ready', bytes: 5448738, gpuBytes: 0, backend: 'ONNX' });
+  self.postMessage({ type: 'ready', bytes: 5255458, gpuBytes: 0, backend: 'ONNX' });
 }
 
 function makeTensor(data, dims) { return new ort.Tensor('float32', data, dims); }
 
-async function runEval(spatial, global, outPolicy, outValue) {
+async function runEval(spatial, global, outPolicy, outValue, nb) {
   const feeds = {
-    input_spatial: makeTensor(spatial, [1, 22, 15, 15]),
-    input_global: makeTensor(global, [1, 39]),
+    input_spatial: makeTensor(spatial, [nb, 22, 15, 15]),
+    input_global: makeTensor(global, [nb, 39]),
   };
   const out = await session.run(feeds);
   const pol = out.out_policy.data;
-  outPolicy.set(pol.subarray(0, P));
-  outValue.set(out.out_value.data.subarray(0, 3));
+  for (let i = 0; i < nb; i++) outPolicy.set(pol.subarray(i * 4 * 226, i * 4 * 226 + P), i * P);
+  outValue.set(out.out_value.data.subarray(0, 3 * nb));
 }
 
 async function runShared(msg) {
@@ -78,11 +77,15 @@ self.onmessage = async (e) => {
       SAB = msg.sab; CTRL = new Int32Array(SAB, 0, 4); F32 = new Float32Array(SAB, 0);
     } else if (msg.type === 'eval') {
       if (!session || !SAB) throw new Error('onnx not ready');
-      const spatial = F32.subarray(INPUT_OFF, INPUT_OFF + IN * P);
-      const global = F32.subarray(INPUT_OFF + IN * P, INPUT_OFF + IN * P + GL);
-      const outPolicy = F32.subarray(OUTPUT_OFF, OUTPUT_OFF + P);
-      const outValue = F32.subarray(OUTPUT_OFF + P, OUTPUT_OFF + P + 3);
-      await runEval(spatial, global, outPolicy, outValue);
+      const nb = Math.max(1, Math.min(16, msg.batch || 1));
+      const glOff = INPUT_OFF + IN * P * nb;
+      const polOff = glOff + GL * nb;
+      const valOff = polOff + P * nb;
+      const spatial = F32.subarray(INPUT_OFF, INPUT_OFF + IN * P * nb);
+      const global = F32.subarray(glOff, glOff + GL * nb);
+      const outPolicy = F32.subarray(polOff, polOff + P * nb);
+      const outValue = F32.subarray(valOff, valOff + 3 * nb);
+      await runEval(spatial, global, outPolicy, outValue, nb);
       Atomics.store(CTRL, 2, 1); Atomics.notify(CTRL, 2);
     }
   } catch (err) {

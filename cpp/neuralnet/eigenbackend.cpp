@@ -1720,21 +1720,20 @@ void NeuralNet::getOutput(
   // If the worker is unavailable or any row fails, fall through to the Eigen CPU path.
   {
     bool gpuOk = true;
-    std::vector<float> gpuPolicy(225);
-    std::vector<float> gpuValue(3);
+    std::vector<float> gpuPolicy(225 * batchSize);
+    std::vector<float> gpuValue(3 * batchSize);
+    int rc = kg_webgpu_eval(inputBuffers->spatialInput.data(), inputBuffers->globalInput.data(),
+                           batchSize, gpuPolicy.data(), gpuValue.data());
+    if(rc != 1) gpuOk = false;
     for(int nIdx = 0; nIdx < batchSize && gpuOk; nIdx++) {
-      const float* sp = inputBuffers->spatialInput.data() + inputBuffers->singleInputElts * nIdx;
-      const float* gl = inputBuffers->globalInput.data() + inputBuffers->singleInputGlobalElts * nIdx;
-      int rc = kg_webgpu_eval(sp, gl, 1, gpuPolicy.data(), gpuValue.data());
-      if(rc != 1) { gpuOk = false; break; }
       float* policyProbs = outputPolicys + nIdx * NNPos::MAX_NN_POLICY_SIZE;
       SymmetryHelpers::copyOutputsWithSymmetry(
-        gpuPolicy.data(), policyProbs, 1, nnYLen, nnXLen, inputBufs[nIdx]->symmetry);
+        gpuPolicy.data() + nIdx * 225, policyProbs, 1, nnYLen, nnXLen, inputBufs[nIdx]->symmetry);
       policyProbs[225] = -20.0f;
       NNOutput* out = outputs[nIdx];
-      out->whiteWinProb = gpuValue[0];
-      out->whiteLossProb = gpuValue[1];
-      out->whiteNoResultProb = gpuValue[2];
+      out->whiteWinProb = gpuValue[nIdx*3+0];
+      out->whiteLossProb = gpuValue[nIdx*3+1];
+      out->whiteNoResultProb = gpuValue[nIdx*3+2];
       out->varTimeLeft = 0.0f;
       out->shorttermWinlossError = 0.0f;
     }
