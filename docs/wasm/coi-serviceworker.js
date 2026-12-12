@@ -1,22 +1,36 @@
-/* Cross-Origin Isolation service worker for GitHub Pages.
-   GitHub Pages cannot set COOP/COEP response headers, so this worker
-   re-emits same-origin responses with the headers Emscripten pthreads need. */
+/* Cross-Origin Isolation + b10 GPU hotfix service worker. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+async function handle(req, url, event) {
+  let target = req;
+  let bypass = false;
+  if (url.pathname.endsWith('/engine-worker.js')) {
+    target = new Request(url.href, {cache: 'reload', credentials: 'same-origin'});
+    bypass = true;
+  }
+  const response = await fetch(target);
+  const headers = new Headers(response.headers);
+  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  headers.delete('content-length');
+  if (url.pathname.endsWith('/katago-b10gpu.html')) {
+    let text = await response.text();
+    text = text
+      .replace("S.backend === 'ONNX' ? 'NANO' : (S.backend === 'WEBGPU' ? 'WEBGPU' : 'EIGEN')",
+               "S.backend === 'ONNX' ? 'NANO' : (S.backend === 'WEBGPU-B10' ? 'B10 GPU' : (S.backend === 'WEBGPU' ? 'WEBGPU' : 'EIGEN'))")
+      .replace("S.backend === 'ONNX' || S.backend === 'WEBGPU'",
+               "S.backend === 'ONNX' || S.backend === 'WEBGPU' || S.backend === 'WEBGPU-B10'")
+      .replace("'WEBGPU' ? 'WebGPU' : '本地估计'", "'WEBGPU' || S.backend === 'WEBGPU-B10' ? 'WebGPU' : '本地估计'")
+      .replace("nnWorker: 'gpu-b10'}", "nnWorker: 'gpu-b10', globalIn: 19}");
+    return new Response(text, {status: response.status, statusText: response.statusText, headers});
+  }
+  return new Response(response.body, {status: response.status, statusText: response.statusText, headers});
+}
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-  if (req.cache === 'only-if-cached' && req.mode !== 'same-origin') return;
-  event.respondWith(fetch(req).then((response) => {
-    if (response.status === 0) return response;
-    const headers = new Headers(response.headers);
-    headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
-    headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-    headers.set('Cross-Origin-Resource-Policy', 'same-origin');
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers
-    });
-  }));
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  event.respondWith(handle(req, url, event).catch(() => fetch(req)));
 });
