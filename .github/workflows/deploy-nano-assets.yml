@@ -21,11 +21,12 @@ jobs:
           cp freestyle15x.onnx docs/wasm/dist/models/freestyle15x.onnx
           cp package/dist/ort.webgpu.min.js docs/wasm/dist/ort/
           cp package/dist/ort-wasm-simd-threaded.jsep.wasm docs/wasm/dist/ort/
-          ls -lh docs/wasm/dist/models docs/wasm/dist/ort
+          curl -L --retry 3 'https://github.com/lightvector/KataGo/releases/download/v1.3/g170e-b10c128-s1141046784-d204142634.txt.gz' -o docs/wasm/dist/b10.txt.gz
+          ls -lh docs/wasm/dist/models docs/wasm/dist/ort docs/wasm/dist/b10.txt.gz
       - name: Commit assets
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
-          git add docs/wasm/dist/models/freestyle15x.onnx docs/wasm/dist/ort
-          git commit -m 'assets: add KataGomo 2026 nano net and ORT WebGPU runtime' || true
+          git add docs/wasm/dist/models/freestyle15x.onnx docs/wasm/dist/b10.txt.gz docs/wasm/dist/ort
+          git commit -m 'assets: add nano Gomoku net, b10 baseline and ORT WebGPU runtime' || true
           git push
