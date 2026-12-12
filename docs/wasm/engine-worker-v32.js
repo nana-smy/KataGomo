@@ -77,7 +77,7 @@ self.onmessage=async(e)=>{
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
       if(GPUReady && gpuWorker) gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer});
       M.kgGpuEval=self.kgGpuEval; M.ccall('kg_set_gpu_enabled','number',['number'],[GPUReady?1:0]);
-      ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':(d.nnWorker==='gpu-b10'?'WEBGPU-B10':'WEBGPU')):'EIGEN'});return;
+      ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':(d.nnWorker==='gpu-b10'?'WEBGPU':'WEBGPU')):'EIGEN'});return;
     }
     if(d.type==='genmove'||d.type==='hint'){
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
