@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WebGPU probe</title>
+<style>body{font:14px monospace;padding:20px;background:#111;color:#ddd}#log{white-space:pre-wrap}</style>
+<div id="log"></div>
+<script src="dist/ort/ort.webgpu.min.js"></script>
+<script>
+const L=(s)=>{document.getElementById('log').textContent+=(new Date().toISOString().slice(11,19)+' '+s+'\n');console.log(s)};
+(async()=>{
+  try{
+    L('navigator.gpu='+!!navigator.gpu);
+    if(!navigator.gpu) return;
+    const a=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
+    L('adapter='+!!a+' info='+JSON.stringify((a&&(a.info||a.adapterInfo))||{}));
+    ort.env.wasm.numThreads=4;
+    ort.env.wasm.wasmPaths={
+      wasm:new URL('dist/ort/ort-wasm-simd-threaded.jsep.wasm',location.href).href,
+      mjs:new URL('dist/ort/ort-wasm-simd-threaded.jsep.mjs',location.href).href
+    };
+    ort.env.webgpu.powerPreference='high-performance';
+    ort.env.logLevel='warning';
+    L('creating webgpu-only session...');
+    const t0=performance.now();
+    const s=await ort.InferenceSession.create(new URL('dist/models/nano.sim.onnx',location.href).href,{executionProviders:['webgpu'],graphOptimizationLevel:'all'});
+    L('session ok in '+(performance.now()-t0).toFixed(0)+'ms outputs='+JSON.stringify(s.outputNames));
+    const sp=new Float32Array(22*225), gl=new Float32Array(39);
+    for(let i=0;i<5;i++){
+      const t=performance.now();
+      const out=await s.run({input_spatial:new ort.Tensor('float32',sp,[1,22,15,15]),input_global:new ort.Tensor('float32',gl,[1,39])});
+      L('run'+(i+1)+' '+(performance.now()-t).toFixed(1)+'ms policy0='+out.out_policy.data[0].toFixed(4)+' value0='+out.out_value.data[0].toFixed(4));
+    }
+    window.__probeDone='webgpu';
+  }catch(e){L('FAIL '+e+' '+(e&&e.stack||''));window.__probeDone='fail:'+e;}
+})();
+</script>
