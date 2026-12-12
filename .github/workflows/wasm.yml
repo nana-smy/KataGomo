@@ -19,12 +19,12 @@ jobs:
         with:
           ref: Gom2024
 
-      - name: Fetch WebGPU bridge assets
+      - name: Ensure WebGPU bridge assets
         run: |
-          curl -fsSL 'https://aka.doubaocdn.com/s/8yvstSLVx7' -o tools/patch_katago_sab.js
-          curl -fsSL 'https://aka.doubaocdn.com/s/haUUClWXI0' -o docs/wasm/engine-worker-v33.js
-          curl -fsSL 'https://aka.doubaocdn.com/s/Z8OGoAbxY0' -o docs/wasm/gpu-worker-b10-port.js
-          head -c 80 docs/wasm/engine-worker-v33.js
+          if [ ! -s tools/patch_katago_sab.js ]; then curl -fsSL 'https://aka.doubaocdn.com/s/8yvstSLVx7' -o tools/patch_katago_sab.js; fi
+          if [ ! -s docs/wasm/engine-worker-v33.js ]; then curl -fsSL 'https://aka.doubaocdn.com/s/haUUClWXI0' -o docs/wasm/engine-worker-v33.js; fi
+          if [ ! -s docs/wasm/gpu-worker-b10-port.js ]; then curl -fsSL 'https://aka.doubaocdn.com/s/Z8OGoAbxY0' -o docs/wasm/gpu-worker-b10-port.js; fi
+          ls -l tools/patch_katago_sab.js docs/wasm/engine-worker-v33.js docs/wasm/gpu-worker-b10-port.js
 
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v14
