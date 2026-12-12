@@ -26,18 +26,17 @@ self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
     Atomics.notify(CTRL,0);
   }
 };
-function sendReqText(ms){return new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('engine timeout')),ms);const old=M._kg_genmove; /* no */});}
 self.onmessage=async(e)=>{
   const d=e.data;
   try{
     if(d.type==='init'){
       board=d.board||15;
-      postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动 WebGPU 后端…'});
+      postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker('gpu-worker.js?v=20261211p');
+          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano':'gpu-worker.js?v=20261212b10');
           await new Promise((res,rej)=>{
-            const tm=setTimeout(()=>rej(new Error('GPU init timeout')),90000);
+            const tm=setTimeout(()=>rej(new Error('GPU init timeout')),120000);
             gpuWorker.onmessage=(ev)=>{
               console.log('[gpu]',ev.data.type,ev.data.text||'');
               if(ev.data.type==='ready'){clearTimeout(tm);res();}
@@ -50,15 +49,13 @@ self.onmessage=async(e)=>{
           CTRL=new Int32Array(sab,0,4);F32=new Float32Array(sab,0);
           gpuWorker.postMessage({type:'sab',sab});
           GPUReady=true;
-          postMessage({type:'progress',pct:d.modelBuffer?90:6,text:'WebGPU 网络已就绪'});
-        }catch(err){postMessage({type:'progress',pct:d.modelBuffer?90:6,text:'WebGPU 不可用: '+String(err&&err.message||err).slice(0,120)});console.error('[kg] gpu init failed',err&&err.stack||err);gpuWorker=null;GPUReady=false;}
+          postMessage({type:'progress',pct:d.modelBuffer?90:6,text:'神经网络已就绪'});
+        }catch(err){postMessage({type:'progress',pct:d.modelBuffer?90:6,text:'神经网络不可用: '+String(err&&err.message||err).slice(0,120)});console.error('[kg] nn init failed',err&&err.stack||err);gpuWorker=null;GPUReady=false;}
       }
       let mb;
-      if(d.modelBuffer){
-        // The page downloads the ~93MB model itself (worker fetch can stall on some proxies)
-        mb=new Uint8Array(d.modelBuffer);
-      }else{
-        postMessage({type:'progress',pct:7,text:'下载模型权重（约 93MB）…'});
+      if(d.modelBuffer){ mb=new Uint8Array(d.modelBuffer); }
+      else{
+        postMessage({type:'progress',pct:7,text:'下载模型权重…'});
         const r=await fetch(d.model);
         const total=+(r.headers.get('content-length')||0);
         const chunks=[];let got=0;
@@ -67,24 +64,23 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const KB='20261211p1';
+      const KB='20261212nano';
       const cfg=await (await fetch(d.cfg+'?v='+KB)).text();
       M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL('dist/'+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
-      M.FS.writeFile('/model.bin.gz',mb);M.FS.writeFile('/gtp.cfg',cfg);
-      postMessage({type:'progress',pct:94,text:'加载 b18c384n 神经网络…'});
-      const rc=M.ccall('kg_init','number',['string','string','number','number'],['/model.bin.gz','/gtp.cfg',board,Math.min(8,Math.max(1,Number(d.threads)||8))]);
+      const mpath=d.modelIsText?'/model.txt.gz':'/model.bin.gz';
+      M.FS.writeFile(mpath,mb);M.FS.writeFile('/gtp.cfg',cfg);
+      postMessage({type:'progress',pct:94,text:'加载搜索基线模型…'});
+      const rc=M.ccall('kg_init','number',['string','string','number','number'],[mpath,'/gtp.cfg',board,Math.min(8,Math.max(1,Number(d.threads)||8))]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
       if(GPUReady && gpuWorker) gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer});
       M.ccall('kg_set_gpu_enabled','number',['number'],[GPUReady?1:0]);
-      ready=true;postMessage({type:'ready',backend:GPUReady?'WEBGPU':'EIGEN'});return;
+      ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':'WEBGPU'):'EIGEN'});return;
     }
     if(d.type==='genmove'||d.type==='hint'){
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
       const t0=performance.now();
-      console.log('[kg] genmove begin',d.type,d.moves,d.color,d.seconds);
       const apply=d.type==='genmove'?1:0;
       const raw=M.ccall('kg_genmove','string',['string','number','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3,apply]);
-      console.log('[kg] genmove raw',String(raw).slice(0,200));
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
       result.req=d.req;result.kind=d.type==='hint'?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
       if(result.error)result.error=String(result.error).slice(0,200);
@@ -93,22 +89,3 @@ self.onmessage=async(e)=>{
     }
   }catch(err){postMessage({type:'error',error:String(err&&err.stack||err)});}
 };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
