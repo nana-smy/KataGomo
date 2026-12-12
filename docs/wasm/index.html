@@ -1154,7 +1154,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=33');
+    worker = new Worker('engine-worker.js?v=34');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 14 MB', 5);
@@ -1263,7 +1263,7 @@ body.debug .debug-bar{display:flex}
         updateAll();
         return;
       }
-      if (d.type === 'result') { window.__nnStats = d; }
+      if (d.type === 'result') { window.__nnStats = d; document.title = 'KG nb=' + (d.nnb||0) + ' rows=' + (d.nnr||0) + ' max=' + (d.nnmax||0); }
       if (d.type === 'result' && d.nnb) { window.__nnStats = {batches:d.nnb, rows:d.nnr, max:d.nnmax, visits:d.visits, seconds:d.seconds}; }
       if (d.type === 'progress') { setLoad('正在装载 KataGomo', d.text, d.pct); return; }
       if (d.type === 'error') {
