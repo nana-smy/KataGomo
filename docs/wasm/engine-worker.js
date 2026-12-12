@@ -6,7 +6,6 @@ const enc=new TextEncoder();
 function cstr(s){const p=M._malloc(s.length*3+8);M.HEAPU8.set([...enc.encode(s),0],p);return p;}
 self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
   if(!GPUReady||!CTRL||!M) return 0;
-  // serialize the synchronous bridge; C++ search threads block here
   while(Atomics.compareExchange(CTRL,0,0,1)!==0){
     if(Atomics.wait(CTRL,0,1,20)==='timed-out'){}
   }
@@ -34,7 +33,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano':'gpu-worker.js?v=20261212b10');
+          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano2':'gpu-worker.js?v=20261212b10');
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),120000);
             gpuWorker.onmessage=(ev)=>{
