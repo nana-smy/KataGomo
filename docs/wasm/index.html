@@ -1154,17 +1154,18 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker.js?v=23');
+    worker = new Worker('engine-worker.js?v=24');
     let buf = S.modelBuffer || null;
     if (!buf) {
-      setLoad('正在装载 KataGomo', '下载权重 0 / 93 MB', 5);
+      setLoad('正在装载 KataGomo', '下载权重 0 / 14 MB', 5);
       try {
-        const url = 'dist/tworule_20x_b18.bin.gz';
+        const B10 = true;
+        const url = B10 ? 'dist/b10.txt.gz' : 'dist/tworule_20x_b18.bin.gz';
         const RAW = 'https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/model-chunks/';
         const CDN = 'https://ghfast.top/' + RAW;
         const CDN_DIRECT = 'dist/model-chunks/';
         const SINGLE = 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/tworule_20x_b18.bin.gz';
-        const TOTAL = 97489810, N = 8;
+        const TOTAL = B10 ? 14466254 : 97489810, N = B10 ? 0 : 8;
         const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
         const idbOpen = () => new Promise(res => {
           const r = indexedDB.open('kg-model', 1);
@@ -1188,7 +1189,7 @@ body.debug .debug-bar{display:flex}
           const cached = await idbGet();
           if (cached && cached.byteLength === TOTAL) buf = new Uint8Array(cached);
         }
-        if (!buf && !isLocal) {
+        if (!buf && !isLocal && N > 0) {
           let got = 0;
           const tick = () => setLoad('正在装载 KataGomo', `下载权重 ${Math.round(got/1048576)} / ${Math.round(TOTAL/1048576)} MB`, 5 + got / TOTAL * 80);
           // Sequential 12MB parts: ghfast gives each connection ~1.3MB/s, while 8 parallel parts share the tunnel.
@@ -1252,8 +1253,8 @@ body.debug .debug-bar{display:flex}
       const d = e.data;
       if (d.type === 'ready') {
         S.ready = true; S.backend = d.backend || 'EIGEN';
-        $('nnBadge').textContent = S.backend === 'WEBGPU' ? 'WEBGPU' : 'EIGEN';
-        $('nnBadge').classList.toggle('live', S.backend === 'WEBGPU');
+        $('nnBadge').textContent = S.backend === 'ONNX' ? 'NANO' : (S.backend === 'WEBGPU' ? 'WEBGPU' : 'EIGEN');
+        $('nnBadge').classList.toggle('live', S.backend === 'ONNX' || S.backend === 'WEBGPU');
         $('engineBadgeText').textContent = '引擎就绪';
         $('engineBadge').classList.add('live');
         $('loadMask').classList.remove('show');
@@ -1275,7 +1276,7 @@ body.debug .debug-bar{display:flex}
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', model: 'dist/tworule_20x_b18.bin.gz', cfg: 'dist/gtp-wasm.cfg', board: N, threads: S.threads, modelBuffer: buf});
+    worker.postMessage({type: 'init', model: 'dist/b10.txt.gz', cfg: 'dist/gtp-wasm.cfg', board: N, threads: S.threads, modelBuffer: S.modelBuffer, modelIsText: true, nnWorker: 'onnx'});
   }
 
   // ---------- new/seek/undo ----------
