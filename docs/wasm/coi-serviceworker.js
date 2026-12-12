@@ -20,7 +20,10 @@ async function handle(req, url) {
       .replace("S.backend === 'ONNX' || S.backend === 'WEBGPU'",
                "S.backend === 'ONNX' || S.backend === 'WEBGPU' || S.backend === 'WEBGPU-B10'")
       .replace("'WEBGPU' ? 'WebGPU' : '本地估计'", "'WEBGPU' || S.backend === 'WEBGPU-B10' ? 'WebGPU' : '本地估计'")
-      .replace("nnWorker: 'gpu-b10'}", "nnWorker: 'gpu-b10', globalIn: 19}");
+      .replace("nnWorker: 'gpu-b10'}", "nnWorker: 'gpu-b10', globalIn: 19}")
+      .replace("$('turnDot').className = 'stoneDot black';", "$('turnDot').className = 'stoneDot ' + (side === 1 ? 'black' : 'white');")
+      .replace("    S.last = {x: m.x, y: m.y}; S.gameOver = false;\n    S.turn = currentSide(); updateAll(); maybeAI();",
+               "    S.last = {x: m.x, y: m.y}; S.gameOver = false;\n    const rw = winAt(m.x, m.y, m.c);\n    if (rw.five) { S.gameOver = true; setStatus('<b>' + (m.c === 1 ? '黑棋' : '白棋') + '五连</b> · ' + S.moves.length + ' 手'); toast((m.c === 1 ? '黑棋' : '白棋') + '获胜'); }\n    else if (S.moves.length >= N * N) { S.gameOver = true; setStatus('棋盘已满 · 和棋'); }\n    S.turn = currentSide(); updateAll(); maybeAI();");
     return new Response(text, {status: response.status, statusText: response.statusText, headers});
   }
   return new Response(response.body, {status: response.status, statusText: response.statusText, headers});
