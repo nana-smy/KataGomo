@@ -20,7 +20,7 @@ async function initModel() {
   } catch (e) {
     log('WASM session failed: ' + (e && e.message || e));
   }
-  self.postMessage({ type: 'ready', bytes: 5255458, gpuBytes: 0, backend: 'ONNX' });
+  self.postMessage({ type: 'ready', bytes: 5312937, gpuBytes: 0, backend: 'ONNX' });
 }
 
 function makeTensor(data, dims) { return new ort.Tensor('float32', data, dims); }
