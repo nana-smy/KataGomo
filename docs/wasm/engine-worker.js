@@ -1,4 +1,4 @@
-importScripts('dist/katago.js');
+importScripts('dist/katago.js?v=7932cc7');
 let M=null, ready=false, board=15;
 let gpuWorker=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
 const GPU_IN=4, MAXB=16;
