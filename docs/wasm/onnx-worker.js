@@ -10,7 +10,7 @@ async function initModel() {
   const wasm = new URL('./dist/ort/ort-wasm-simd-threaded.jsep.wasm', self.location.href).href;
   const mjs = new URL('./dist/ort/ort-wasm-simd-threaded.jsep.mjs', self.location.href).href;
   ort.env.wasm.wasmPaths = { wasm, mjs };
-  ort.env.wasm.numThreads = (typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated) ? 1 : 1;
+  ort.env.wasm.numThreads = (typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated) ? 4 : 1;
   ort.env.wasm.proxy = false;
   ort.env.logLevel = 'error';
   const url = new URL('./dist/models/nano.sim.onnx', self.location.href).href;
@@ -20,7 +20,7 @@ async function initModel() {
   } catch (e) {
     log('WASM session failed: ' + (e && e.message || e));
   }
-  self.postMessage({ type: 'ready', bytes: 5312937, gpuBytes: 0, backend: 'ONNX' });
+  self.postMessage({ type: 'ready', bytes: 5255458, gpuBytes: 0, backend: 'ONNX' });
 }
 
 function makeTensor(data, dims) { return new ort.Tensor('float32', data, dims); }

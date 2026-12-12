@@ -675,7 +675,7 @@ body.debug .debug-bar{display:flex}
 
   const S = {
     moves: [], cursor: 0, redo: [], human: 1, ai: 2, turn: 1,
-    seconds: 2, thinking: false, ready: false, gameOver: false,
+    seconds: 3, thinking: false, ready: false, gameOver: false,
     last: null, hint: null, req: 0, rule: 'freestyle',
     showNumbers: true, showCoords: true, showForbidden: false,
     showClock: true, showLog: false, showAnalysis: true,
@@ -1154,17 +1154,17 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-v6.js');
+    worker = new Worker('engine-worker.js?v=26');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 14 MB', 5);
+      const B10 = true;
       try {
-        const B10 = true;
         const url = B10 ? 'dist/b10.txt.gz' : 'dist/tworule_20x_b18.bin.gz';
         const RAW = 'https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/model-chunks/';
         const CDN = 'https://ghfast.top/' + RAW;
         const CDN_DIRECT = 'dist/model-chunks/';
-        const SINGLE = 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/tworule_20x_b18.bin.gz';
+        const SINGLE = B10 ? 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/b10.txt.gz' : 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/tworule_20x_b18.bin.gz';
         const TOTAL = B10 ? 14466254 : 97489810, N = B10 ? 0 : 8;
         const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
         const idbOpen = () => new Promise(res => {
@@ -1263,8 +1263,6 @@ body.debug .debug-bar{display:flex}
         updateAll();
         return;
       }
-      if (d.type === 'result') { window.__nnStats = d; }
-      if (d.type === 'result' && d.nnb) { window.__nnStats = {batches:d.nnb, rows:d.nnr, max:d.nnmax, visits:d.visits, seconds:d.seconds}; }
       if (d.type === 'progress') { setLoad('正在装载 KataGomo', d.text, d.pct); return; }
       if (d.type === 'error') {
         S.ready = false;
@@ -1577,6 +1575,8 @@ body.debug .debug-bar{display:flex}
 </script>
 </body>
 </html>
+
+
 
 
 

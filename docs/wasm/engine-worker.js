@@ -1,18 +1,19 @@
-importScripts('dist/katago.js?v=b963dda');
+importScripts('dist/katago.js');
 let M=null, ready=false, board=15;
 let gpuWorker=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
 const GPU_IN=4, MAXB=16;
 const SP_STRIDE=22*225, GL_STRIDE=39, POL_STRIDE=225, VAL_STRIDE=3;
 const enc=new TextEncoder();
 function cstr(s){const p=M._malloc(s.length*3+8);M.HEAPU8.set([...enc.encode(s),0],p);return p;}
-self.__nnb=0; self.__nnr=0; self.__nnmax=0;
 self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
   if(!GPUReady||!CTRL||!M) return 0;
+  if(n>1 && !self._loggedBatch){self._loggedBatch=1;console.log('[kg] batch n='+n);}
+  // serialize the synchronous bridge; C++ search threads block here
   while(Atomics.compareExchange(CTRL,0,0,1)!==0){
     if(Atomics.wait(CTRL,0,1,20)==='timed-out'){}
   }
   try{
-    const nb = Math.max(1, Math.min(MAXB, n|0)); self.__nnb++; self.__nnr+=nb; self.__nnmax=Math.max(self.__nnmax,nb);
+    const nb = Math.max(1, Math.min(MAXB, n|0));
     F32.set(M.HEAPF32.subarray(spatialPtr>>2,(spatialPtr>>2)+SP_STRIDE*nb),GPU_IN);
     F32.set(M.HEAPF32.subarray(globalPtr>>2,(globalPtr>>2)+GL_STRIDE*nb),GPU_IN+SP_STRIDE*nb);
     const polOff=GPU_IN+SP_STRIDE*nb+GL_STRIDE*nb;
@@ -38,7 +39,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano9':'gpu-worker.js?v=20261212b10');
+          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':'gpu-worker.js?v=20261212b10');
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),120000);
             gpuWorker.onmessage=(ev)=>{
@@ -70,7 +71,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
       const KB='20261212nano';
       const cfg=await (await fetch(d.cfg+'?v='+KB)).text();
-      M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js?v=b963dda'+KB,self.location.href).href,locateFile:f=>new URL('dist/'+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
+      M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL('dist/'+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       const mpath=d.modelIsText?'/model.txt.gz':'/model.bin.gz';
       M.FS.writeFile(mpath,mb);M.FS.writeFile('/gtp.cfg',cfg);
       postMessage({type:'progress',pct:94,text:'加载搜索基线模型…'});
@@ -83,15 +84,17 @@ self.onmessage=async(e)=>{
     if(d.type==='genmove'||d.type==='hint'){
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
       const t0=performance.now();
-      self.__nnb=0; self.__nnr=0; self.__nnmax=0;
       const apply=d.type==='genmove'?1:0;
       const raw=M.ccall('kg_genmove','string',['string','number','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3,apply]);
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
       result.req=d.req;result.kind=d.type==='hint'?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
       if(result.error)result.error=String(result.error).slice(0,200);
-      result.nnb=self.__nnb; result.nnr=self.__nnr; result.nnmax=self.__nnmax;
       postMessage({type:'result',...result});
       return;
     }
   }catch(err){postMessage({type:'error',error:String(err&&err.stack||err)});}
 };
+
+
+
+
