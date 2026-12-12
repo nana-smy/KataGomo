@@ -1,4 +1,4 @@
-importScripts('dist/katago.js?v=7932cc7');
+importScripts('dist/katago.js?v=b963dda');
 let M=null, ready=false, board=15;
 let gpuWorker=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
 const GPU_IN=4, MAXB=16;
@@ -70,7 +70,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
       const KB='20261212nano';
       const cfg=await (await fetch(d.cfg+'?v='+KB)).text();
-      M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL('dist/'+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
+      M=await createKataGo({mainScriptUrlOrBlob:new URL('dist/katago.js?v=b963dda'+KB,self.location.href).href,locateFile:f=>new URL('dist/'+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       const mpath=d.modelIsText?'/model.txt.gz':'/model.bin.gz';
       M.FS.writeFile(mpath,mb);M.FS.writeFile('/gtp.cfg',cfg);
       postMessage({type:'progress',pct:94,text:'加载搜索基线模型…'});
