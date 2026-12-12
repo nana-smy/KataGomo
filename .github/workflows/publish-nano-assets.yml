@@ -1,0 +1,28 @@
+name: publish-nano-assets
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/publish-nano-assets.yml'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch assets
+        run: |
+          curl -L --retry 3 'https://github.com/nana-smy/KataGomo/releases/download/katagomo26-assets/k.zip' -o k.zip
+          unzip -o k.zip freestyle15x.onnx
+          npm pack onnxruntime-web@1.20.1 --silent
+          tar xzf onnxruntime-web-1.20.1.tgz
+          cp package/dist/ort.webgpu.min.js ort.webgpu.min.js
+          cp package/dist/ort-wasm-simd-threaded.jsep.wasm ort-wasm-simd-threaded.jsep.wasm
+          curl -L --retry 3 'https://github.com/lightvector/KataGo/releases/download/v1.3/g170e-b10c128-s1141046784-d204142634.txt.gz' -o b10.txt.gz
+          ls -lh freestyle15x.onnx b10.txt.gz ort.webgpu.min.js ort-wasm-simd-threaded.jsep.wasm
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view nano-assets >/dev/null 2>&1 || gh release create nano-assets --title 'KataGomo nano assets' --notes '2026 nano Gomoku net, b10 baseline, ORT WebGPU runtime.'
+          gh release upload nano-assets freestyle15x.onnx b10.txt.gz ort.webgpu.min.js ort-wasm-simd-threaded.jsep.wasm --clobber
