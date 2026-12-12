@@ -10,7 +10,7 @@ async function initModel() {
   const wasm = new URL('./dist/ort/ort-wasm-simd-threaded.jsep.wasm', self.location.href).href;
   const mjs = new URL('./dist/ort/ort-wasm-simd-threaded.jsep.mjs', self.location.href).href;
   ort.env.wasm.wasmPaths = { wasm, mjs };
-  ort.env.wasm.numThreads = (typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated) ? 2 : 1;
+  ort.env.wasm.numThreads = (typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated) ? 1 : 1;
   ort.env.wasm.proxy = false;
   ort.env.logLevel = 'error';
   const url = new URL('./dist/models/nano.sim.onnx', self.location.href).href;
