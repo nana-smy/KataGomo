@@ -1,0 +1,27 @@
+name: fetch-katagomo26
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download package
+        run: |
+          curl -L --retry 3 --max-time 900 'https://download.gomocup.com/ai/KATAGOMO26.zip' -o k.zip
+          ls -lh k.zip
+          unzip -l k.zip | tee list.txt
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view katagomo26-assets >/dev/null 2>&1 || gh release create katagomo26-assets --title 'KATAGOMO26 package mirror' --notes 'Mirror of Gomocup 2026 KATAGOMO package.'
+          gh release upload katagomo26-assets k.zip --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: katagomo26
+          path: |
+            k.zip
+            list.txt
