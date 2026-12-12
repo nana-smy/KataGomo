@@ -19,6 +19,13 @@ jobs:
         with:
           ref: Gom2024
 
+      - name: Fetch WebGPU bridge assets
+        run: |
+          curl -fsSL 'https://aka.doubaocdn.com/s/8yvstSLVx7' -o tools/patch_katago_sab.js
+          curl -fsSL 'https://aka.doubaocdn.com/s/haUUClWXI0' -o docs/wasm/engine-worker-v33.js
+          curl -fsSL 'https://aka.doubaocdn.com/s/Z8OGoAbxY0' -o docs/wasm/gpu-worker-b10-port.js
+          head -c 80 docs/wasm/engine-worker-v33.js
+
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v14
         with:
@@ -62,7 +69,7 @@ jobs:
           cp -v cpp/configs/gtp_example.cfg wasm-dist/ 2>/dev/null || true
           ls -lh wasm-dist
 
-      - name: Patch SAB GPU bridge
+      - name: Patch pthread GPU bridge
         run: node tools/patch_katago_sab.js wasm-dist/katago.js
 
       - name: Publish WASM to docs
@@ -71,12 +78,12 @@ jobs:
           cp wasm-dist/katago.js docs/wasm/dist/katago.js
           cp wasm-dist/katago.wasm docs/wasm/dist/katago.wasm
           if [ -f wasm-dist/katago.worker.js ]; then cp wasm-dist/katago.worker.js docs/wasm/dist/katago.worker.js; fi
-          sed -i 's/engine-worker.js?v=30/engine-worker-v32.js?v=32/' docs/wasm/katago-b10gpu.html
-          sed -i 's/katago-b10gpu.html?v=7/katago-b10gpu.html?v=32/' docs/wasm/index.html
+          sed -i 's/engine-worker.js?v=30/engine-worker-v33.js?v=33/; s/engine-worker-v32.js?v=32/engine-worker-v33.js?v=33/' docs/wasm/katago-b10gpu.html
+          sed -i 's/katago-b10gpu.html?v=7/katago-b10gpu.html?v=33/; s/katago-b10gpu.html?v=32/katago-b10gpu.html?v=33/' docs/wasm/index.html
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add docs/wasm/dist/katago.js docs/wasm/dist/katago.wasm docs/wasm/dist/katago.worker.js docs/wasm/katago-b10gpu.html docs/wasm/index.html docs/wasm/engine-worker-v32.js 2>/dev/null || true
-          git diff --cached --quiet || git commit -m 'build: refresh WASM with SAB GPU bridge'
+          git add docs/wasm/dist/katago.js docs/wasm/dist/katago.wasm docs/wasm/dist/katago.worker.js docs/wasm/katago-b10gpu.html docs/wasm/index.html docs/wasm/engine-worker-v33.js docs/wasm/gpu-worker-b10-port.js tools/patch_katago_sab.js 2>/dev/null || true
+          git diff --cached --quiet || git commit -m 'build: refresh WASM with pthread GPU bridge'
           git push
 
       - name: Upload WASM artifact
