@@ -1,12 +1,10 @@
 /* Cross-Origin Isolation + b10 GPU hotfix service worker. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
-async function handle(req, url, event) {
+async function handle(req, url) {
   let target = req;
-  let bypass = false;
-  if (url.pathname.endsWith('/engine-worker.js')) {
-    target = new Request(url.href, {cache: 'reload', credentials: 'same-origin'});
-    bypass = true;
+  if (url.pathname.endsWith('/engine-worker.js') && url.searchParams.get('v') === '30') {
+    target = new Request(new URL('engine-worker.js?v=31', url).href, {cache:'reload', credentials:'same-origin'});
   }
   const response = await fetch(target);
   const headers = new Headers(response.headers);
@@ -32,5 +30,5 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  event.respondWith(handle(req, url, event).catch(() => fetch(req)));
+  event.respondWith(handle(req, url).catch(() => fetch(req)));
 });
