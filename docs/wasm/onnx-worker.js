@@ -7,8 +7,10 @@ function log(s) { self.postMessage({ type: 'gpu-debug', text: String(s) }); }
 
 async function initModel() {
   importScripts('./dist/ort/ort.webgpu.min.js');
-  ort.env.wasm.wasmPaths = new URL('./dist/ort/', self.location.href).href;
-  ort.env.wasm.numThreads = 2;
+  const wasm = new URL('./dist/ort/ort-wasm-simd-threaded.jsep.wasm', self.location.href).href;
+  ort.env.wasm.wasmPaths = { wasm };
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.proxy = false;
   ort.env.logLevel = 'error';
   const url = new URL('./dist/models/freestyle15x.onnx', self.location.href).href;
   try {
@@ -19,7 +21,7 @@ async function initModel() {
     session = await ort.InferenceSession.create(url, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
     log('ORT WASM session ready');
   }
-  self.postMessage({ type: 'ready', bytes: 5493538, gpuBytes: 0, backend: 'ONNX' });
+  self.postMessage({ type: 'ready', bytes: 5448738, gpuBytes: 0, backend: 'ONNX' });
 }
 
 function makeTensor(data, dims) { return new ort.Tensor('float32', data, dims); }
@@ -30,7 +32,6 @@ async function runEval(spatial, global, outPolicy, outValue) {
     input_global: makeTensor(global, [1, 39]),
   };
   const out = await session.run(feeds);
-  // The 2026 nano net emits four rule heads; FREESTYLE is head 0.
   const pol = out.out_policy.data;
   outPolicy.set(pol.subarray(0, P));
   outValue.set(out.out_value.data.subarray(0, 3));
