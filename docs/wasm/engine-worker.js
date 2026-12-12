@@ -49,6 +49,7 @@ self.onmessage=async(e)=>{
               console.log('[gpu]',ev.data.type,ev.data.text||'');
               if(ev.data.type==='ready'){clearTimeout(tm);res();}
               else if(ev.data.type==='error'){clearTimeout(tm);rej(new Error(ev.data.error));}
+              else if(ev.data.type==='gpu-debug'||ev.data.type==='bench'){postMessage(ev.data);}
             };
             gpuWorker.onerror=(ev)=>{clearTimeout(tm);rej(new Error(ev.message||'gpu worker error'));};
             gpuWorker.postMessage({type:'init'});
@@ -80,8 +81,9 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:94,text:'加载搜索基线模型…'});
       const rc=M.ccall('kg_init','number',['string','string','number','number'],[mpath,'/gtp.cfg',board,Math.min(8,Math.max(1,Number(d.threads)||8))]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
-      if(GPUReady && gpuWorker){ gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer}); gpuWorker.postMessage({type:'bench',n:4}); await new Promise(r=>setTimeout(r,140)); }
+      if(GPUReady && gpuWorker){ gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer}); gpuWorker.postMessage({type:'bench',n:16}); await new Promise(r=>setTimeout(r,260)); }
       M.ccall('kg_set_gpu_enabled','number',['number'],[GPUReady?1:0]);
+      if(GPUReady){ try{ M.ccall('kg_genmove','string',['string','number','number','number'],['',2,0.6,0]); }catch(_){} }
       ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':(d.nnWorker==='gpu-b10'?'WEBGPU-B10':'WEBGPU')):'EIGEN',gpuError});return;
     }
     if(d.type==='genmove'||d.type==='hint'){
