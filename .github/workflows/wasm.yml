@@ -2,6 +2,9 @@ name: Build KataGomo WASM
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/trigger-wasm'
 
 permissions:
   contents: write
@@ -59,16 +62,21 @@ jobs:
           cp -v cpp/configs/gtp_example.cfg wasm-dist/ 2>/dev/null || true
           ls -lh wasm-dist
 
+      - name: Patch SAB GPU bridge
+        run: node tools/patch_katago_sab.js wasm-dist/katago.js
+
       - name: Publish WASM to docs
         run: |
           if [ ! -f wasm-dist/katago.wasm ]; then echo 'missing wasm'; exit 1; fi
           cp wasm-dist/katago.js docs/wasm/dist/katago.js
           cp wasm-dist/katago.wasm docs/wasm/dist/katago.wasm
           if [ -f wasm-dist/katago.worker.js ]; then cp wasm-dist/katago.worker.js docs/wasm/dist/katago.worker.js; fi
+          sed -i 's/engine-worker.js?v=30/engine-worker-v32.js?v=32/' docs/wasm/katago-b10gpu.html
+          sed -i 's/katago-b10gpu.html?v=7/katago-b10gpu.html?v=32/' docs/wasm/index.html
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add docs/wasm/dist/katago.js docs/wasm/dist/katago.wasm docs/wasm/dist/katago.worker.js 2>/dev/null || true
-          git diff --cached --quiet || git commit -m 'build: refresh WASM with ponder tree reuse'
+          git add docs/wasm/dist/katago.js docs/wasm/dist/katago.wasm docs/wasm/dist/katago.worker.js docs/wasm/katago-b10gpu.html docs/wasm/index.html docs/wasm/engine-worker-v32.js 2>/dev/null || true
+          git diff --cached --quiet || git commit -m 'build: refresh WASM with SAB GPU bridge'
           git push
 
       - name: Upload WASM artifact
