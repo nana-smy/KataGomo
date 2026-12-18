@@ -1131,24 +1131,25 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const ms = d.elapsed || 0;
     $('thinkTime').textContent = (ms / 1000).toFixed(1) + 's';
     const win = Number(d.win);
+    const visits = Number.isFinite(d.newVisits) ? d.newVisits : (d.visits || 0);
     if (Number.isFinite(win)) {
       $('winrate').textContent = (win * 100).toFixed(1) + '%';
-      $('visits').textContent = (d.visits || 0).toLocaleString();
-      $('nps').textContent = Math.round((d.visits || 0) / Math.max(0.001, ms / 1000)) + '/s';
+      $('visits').textContent = visits.toLocaleString();
+      $('nps').textContent = Math.round(visits / Math.max(0.001, ms / 1000)) + '/s';
     }
     S.bestline = d.pv && d.pv.length ? d.pv.join(' → ') : d.move || '';
-    appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${d.visits || 0} visits · ${(ms / 1000).toFixed(1)}s`);
+    appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${visits} visits · ${(ms / 1000).toFixed(1)}s`);
     if (d.error) { setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
     const m = parse(d.move);
     if (!m) { setStatus('引擎返回无效着法：' + d.move); updateEngineCard(); return; }
     if (d.kind === 'hint') {
-      S.hint = m; setStatus('建议 <b>' + coord(m.x, m.y) + '</b> · ' + (d.visits || 0) + ' visits');
+      S.hint = m; setStatus('建议 <b>' + coord(m.x, m.y) + '</b> · ' + visits + ' visits');
       updateAll(); return;
     }
     const made = applyMove(m.x, m.y, S.ai, true);
     if (made) {
       made.win = Number.isFinite(win) ? win : null;
-      made.visits = d.visits || 0;
+      made.visits = visits;
       made.time = ms;
       made.pv = d.pv || [];
       S.evalLast = made.win;
