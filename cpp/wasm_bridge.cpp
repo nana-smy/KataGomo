@@ -11,6 +11,7 @@
 #include "search/timecontrols.h"
 #include "program/setup.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cmath>
@@ -28,6 +29,7 @@ static unique_ptr<Logger> g_logger;
 static unique_ptr<Rand> g_rand;
 static NNEvaluator* g_nn = nullptr;
 static AsyncBot* g_bot = nullptr;
+static constexpr int64_t WEB_MAX_PLAYOUTS = 300;
 static int g_boardSize = 15;
 static int g_basicRule = Rules::BASICRULE_FREESTYLE;
 static vector<Loc> g_curMoves;
@@ -89,6 +91,9 @@ int kg_init(const char* modelPath, const char* configPath, int boardSize, int th
     rules.basicRule = g_basicRule;
     SearchParams params = Setup::loadSingleParams(*g_cfg, Setup::SETUP_FOR_GTP);
     if(threads > 0) params.numThreads = threads;
+    params.maxPlayouts = std::min<int64_t>(params.maxPlayouts, WEB_MAX_PLAYOUTS);
+    params.maxPlayoutsPondering = std::min<int64_t>(params.maxPlayoutsPondering, WEB_MAX_PLAYOUTS);
+    params.maxTimePondering = std::min(params.maxTimePondering, 1.0);
     Setup::initializeSession(*g_cfg);
     const int maxConcurrentEvals = params.numThreads * 2 + 16;
     const int defaultMaxBatchSize = 16;
@@ -171,8 +176,8 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
     bool haveValues = search && search->getRootValues(values);
     string coord = Location::toString(move, g_bot->getRootBoard());
     snprintf(g_result, sizeof(g_result),
-      "{\"move\":\"%s\",\"visits\":%lld,\"newVisits\":%lld,\"basicRule\":%d,\"win\":%.6f,\"loss\":%.6f,\"noResult\":%.6f}",
-      coord.c_str(), (long long)rootVisits, (long long)newVisits, g_basicRule,
+      "{\"move\":\"%s\",\"visits\":%lld,\"rootVisits\":%lld,\"newVisits\":%lld,\"basicRule\":%d,\"win\":%.6f,\"loss\":%.6f,\"noResult\":%.6f}",
+      coord.c_str(), (long long)newVisits, (long long)rootVisits, (long long)newVisits, g_basicRule,
       haveValues ? values.winValue : 0.0,
       haveValues ? values.lossValue : 0.0,
       haveValues ? values.noResultValue : 0.0);
@@ -180,7 +185,7 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
       if(g_bot->makeMove(move, p)) {
         g_curMoves.push_back(move);
         g_curToPlay = getOpp(p);
-        g_bot->ponder();
+        // The web worker must stay idle between turns; do not start background pondering.
       }
     }
     return g_result;
