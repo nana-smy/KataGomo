@@ -692,7 +692,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     threads: 2, style: 'normal', level: 3, editMode: false, workerGen: 0,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
-    opening: { finalized: false }
+    opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [] }
   };
   let worker = null, metrics = {size: 0, pad: 0, cell: 0};
   let toastTimer = null, clockTimer = null;
@@ -800,7 +800,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   }
   function visibleMoves() { return S.moves.slice(0, S.cursor); }
   function forbiddenAt(x, y, c) {
-    if (S.rule !== 'renju' || c !== 1) return null;
+    if ((S.rule !== 'renju' && S.rule !== 'soosorv') || c !== 1) return null;
     const b = boardArray(); b[y * N + x] = 1;
     const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
     let over = false, fours = 0, threes = 0;
@@ -850,6 +850,20 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const vm = visibleMoves();
     const r = c * .43;
     vm.forEach(m => drawStone(m.x, m.y, m.c, r));
+    if (openingProtocol() === 'soosorv' && S.opening.candidates.length) {
+      S.opening.candidates.forEach((cand, i) => {
+        const cx = p + cand.x * c, cy = p + cand.y * c;
+        ctx.save();
+        ctx.strokeStyle = '#a83226'; ctx.lineWidth = Math.max(1.2, s / 360);
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.arc(cx, cy, r * .82, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#a83226'; ctx.font = `700 ${Math.max(8, c * .3)}px ui-monospace,Menlo,monospace`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(i + 1), cx, cy);
+        ctx.restore();
+      });
+    }
     if (S.showNumbers) {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `600 ${Math.max(7, c * .32)}px var(--font-sans)`;
@@ -871,7 +885,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       ctx.beginPath(); ctx.arc(cx, cy, r * 1.02, 0, Math.PI * 2);
       ctx.strokeStyle = '#3482FF'; ctx.lineWidth = Math.max(1.4, s / 330); ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
     }
-    if (S.showForbidden && S.rule === 'renju' && visibleMoves().length % 2 === 0) {
+    if (S.showForbidden && (S.rule === 'renju' || S.rule === 'soosorv') && visibleMoves().length % 2 === 0) {
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         if (boardArray()[y * N + x]) continue;
         if (forbiddenAt(x, y, 1)) {
@@ -886,13 +900,26 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
 
   // ---------- turn / clocks ----------
   function currentSide() { return S.cursor % 2 === 0 ? 1 : 2; }
-  function openingActive() { return S.rule === 'swap2' && !S.opening.finalized; }
+  function openingProtocol() {
+    if (S.rule === 'swap2') return 'swap2';
+    if (S.rule === 'soosorv') return 'soosorv';
+    return 'none';
+  }
+  function openingActive() { return openingProtocol() !== 'none' && !S.opening.finalized; }
   function openingStage() {
     if (!openingActive()) return 'final';
+    if (openingProtocol() === 'swap2') {
+      if (S.moves.length < 3) return 'offer';
+      if (S.moves.length === 3) return 'responder';
+      if (S.moves.length === 5) return 'proposer';
+      return 'final';
+    }
     if (S.moves.length < 3) return 'offer';
-    if (S.moves.length === 3) return 'responder';
-    if (S.moves.length === 5) return 'proposer';
-    return 'final';
+    if (S.moves.length === 3) return 'firstChoice';
+    if (S.moves.length === 4) return 'secondChoice';
+    if (S.opening.phase === 'candidates') return 'fifthOffer';
+    if (S.opening.phase === 'pick') return 'pickFifth';
+    return 'done';
   }
   function bestHeuristicMove(side) {
     const b = boardArray();
@@ -1097,7 +1124,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const side = currentSide();
     c = side;
     if (boardArray()[y * N + x]) { toast('这里已有棋子'); return null; }
-    if (c === 1 && S.rule === 'renju' && forbiddenAt(x, y, 1)) { toast(forbiddenAt(x, y, 1)); return null; }
+    if (c === 1 && (S.rule === 'renju' || S.rule === 'soosorv') && forbiddenAt(x, y, 1)) { toast(forbiddenAt(x, y, 1)); return null; }
     const m = {x, y, c, win: null, visits: 0, time: 0, pv: []};
     S.moves.push(m); S.cursor = S.moves.length;
     S.last = {x, y};
@@ -1107,7 +1134,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.turn = 3 - side;
     const w = winAt(x, y, c);
     if (openingActive()) {
-      setStatus('Swap2 开局 · ' + S.moves.length + ' / 5 手');
+      const label = openingProtocol() === 'swap2' ? 'Swap2' : 'Soosorv-8';
+      setStatus(label + ' 开局 · ' + S.moves.length + ' 手');
     } else if (w.five) {
       S.gameOver = true;
       setStatus('<b>' + (c === 1 ? '黑棋' : '白棋') + '五连</b> · ' + S.moves.length + ' 手');
@@ -1159,9 +1187,77 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     setStatus('Swap2 定色 · 你执' + (S.human === 1 ? '黑' : '白'));
     updateAll(); maybeAI();
   }
+  function candidatesHas(x, y) { return S.opening.candidates.some(c => c.x === x && c.y === y); }
+  function addSoosorvCandidate(x, y) {
+    if (S.opening.candidates.length >= S.opening.fifthCount) { toast('第五手候选已满'); return; }
+    if (boardArray()[y * N + x]) { toast('这里已有棋子'); return; }
+    if (candidatesHas(x, y)) { toast('候选已存在'); return; }
+    S.opening.candidates.push({x, y});
+    if (S.opening.candidates.length >= S.opening.fifthCount) setTimeout(soosorvSubmitCandidates, 120);
+    updateAll();
+  }
+  function proposeSoosorvCandidates() {
+    while (S.opening.candidates.length < S.opening.fifthCount) {
+      const m = bestHeuristicMove(1);
+      if (!m) break;
+      if (!candidatesHas(m.x, m.y)) S.opening.candidates.push(m);
+    }
+  }
+  function applySoosorvFirstColor(aiSide) {
+    if (aiSide === 1) swapProvisionalColors();
+    S.ai = aiSide;
+    S.human = 3 - aiSide;
+    S.opening.phase = 'fourth';
+    setStatus('Soosorv-8 · 白方下第四手');
+    updateAll(); maybeAI();
+  }
+  function soosorvFirstChoose() {
+    const b = boardArray();
+    const diff = evalSide(b, 1) - evalSide(b, 2);
+    applySoosorvFirstColor(diff > 3000 ? 1 : 2);
+  }
+  function soosorvAfterFourth() {
+    S.opening.fifthCount = 2;
+    openModal('Soosorv-8 二次选色', '<div class="about-box">白方已声明 2 个第五手候选。请选择后续执子颜色。</div><div class="modal-actions"><button class="btn wide" data-act="soosorv-black">我执黑</button><button class="btn primary wide" data-act="soosorv-white">我执白</button></div>');
+  }
+  function applySoosorvSecondColor(humanSide) {
+    if (humanSide === 2) swapProvisionalColors();
+    S.human = humanSide;
+    S.ai = 3 - humanSide;
+    S.opening.phase = 'candidates';
+    S.opening.candidates = [];
+    closeModal();
+    if (S.ai === 1) proposeSoosorvCandidates();
+    setStatus('Soosorv-8 · 黑方提交第五手候选');
+    updateAll(); maybeAI();
+  }
+  function soosorvSubmitCandidates() {
+    if (S.opening.candidates.length < S.opening.fifthCount) { toast('第五手候选数量不足'); return; }
+    S.opening.phase = 'pick';
+    if (S.ai === 2) setTimeout(() => pickSoosorvCandidate(0), 120);
+    updateAll();
+  }
+  function pickSoosorvCandidate(i) {
+    const cand = S.opening.candidates[i];
+    if (!cand) return;
+    S.opening.candidates = [];
+    applyMove(cand.x, cand.y, 1, true);
+    S.opening.finalized = true;
+    resetEngineOpening();
+    setStatus('Soosorv-8 定色 · 你执' + (S.human === 1 ? '黑' : '白'));
+    updateAll(); maybeAI();
+  }
   function maybeAI() {
-    if (openingActive() && openingStage() === 'responder' && S.moves.length === 3) {
+    if (openingActive() && openingProtocol() === 'swap2' && openingStage() === 'responder' && S.moves.length === 3) {
       setTimeout(responderChoose, 120);
+      return;
+    }
+    if (openingActive() && openingProtocol() === 'soosorv') {
+      const stage = openingStage();
+      if (stage === 'firstChoice') { setTimeout(soosorvFirstChoose, 120); return; }
+      if (stage === 'secondChoice') { setTimeout(soosorvAfterFourth, 120); return; }
+      if (stage === 'fifthOffer' && S.ai === 1) { proposeSoosorvCandidates(); soosorvSubmitCandidates(); return; }
+      if (stage === 'pickFifth' && S.ai === 2) { setTimeout(() => pickSoosorvCandidate(0), 120); return; }
       return;
     }
     if (openingActive()) return;
@@ -1369,7 +1465,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = null; S.hint = null; S.bestline = ''; S.evalLast = null;
     S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); S.turn = 1;
-    S.opening = { finalized: false };
+    S.opening = { finalized: false, phase: 'offer', fifthCount: 2, candidates: [] };
     S.req++;
     $('visits').textContent = '—'; $('winrate').textContent = '—'; $('thinkTime').textContent = '—'; $('nps').textContent = '—';
     S.chart = [{i: 0, win: .5, label: '开局'}];
@@ -1513,11 +1609,11 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
       ['standard', '标准五子棋', '仅恰好五连获胜，长连不算'],
       ['renju', '有禁手', '黑方长连、四四、三三禁手'],
       ['swap2', 'Swap2 开局', '三手后选色或补四五手，战斗阶段按标准规则'],
-      ['soosorv', 'Soosorv-8', '索索夫-8 开局协议尚未接入（暂按有禁手计算）']
+      ['soosorv', 'Soosorv-8', '两次选色、第四手与第五手候选；26 种开局校验仍待补齐']
     ];
     return '<div class="rule-grid">' + list.map(r =>
       '<label class="rule-opt ' + (S.rule === r[0] ? 'on' : '') + '"><span><span class="rname">' + r[1] + '</span><br><span class="rdesc">' + r[2] + '</span></span><input type="radio" name="rule" value="' + r[0] + '" ' + (S.rule === r[0] ? 'checked' : '') + '></label>').join('') +
-      '</div><div class="set-note">无禁手/标准/有禁手已传入 WASM 引擎参与搜索；Swap2 已接入前端开局交换流程，Soosorv-8 的候选第五手状态机仍待实现。</div>' +
+      '</div><div class="set-note">无禁手/标准/有禁手已传入 WASM 引擎参与搜索；Swap2 与 Soosorv-8 的前端开局流程已接通，26 种开局识别、候选对称性校验和引擎级开局约束仍待补齐。</div>' +
       '<div class="modal-actions"><button class="btn wide" data-act="close">取消</button><button class="btn primary wide" data-act="apply-rule">应用规则</button></div>';
   }
   function applyRule() {
@@ -1557,7 +1653,7 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
       case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 b18c384n 网络支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">需要 19 路模型，暂不可用</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'edit': S.editMode = !S.editMode; $('menuNote').textContent = S.editMode ? '摆棋模式 · 点击落子' : ruleName() + ' · ' + N + '×' + N; toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式'); break;
       case 'about': openModal('关于', aboutHTML()); break;
-      case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Swap2 已在前端完成三手选色/补四五手流程；Soosorv-8 的 26 种开局、候选第五手和二次选色仍待实现。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
+      case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Soosorv-8 已接通两次选色、第四手、第五手候选与选点流程；26 种开局识别、候选对称性校验和引擎级开局约束仍待补齐。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'human-black': S.human = 1; S.ai = 2; newGame(); toast('你执黑，AI 执白'); break;
       case 'human-white': S.human = 2; S.ai = 1; newGame(); toast('你执白，AI 执黑'); break;
       case 'ai-black': S.human = 2; S.ai = 1; newGame(); toast('AI 执黑，你执白'); break;
@@ -1587,6 +1683,9 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
       case 'apply-rule': applyRule(); break;
       case 'opening-black': finalizeProposer(1); break;
       case 'opening-white': finalizeProposer(2); break;
+      case 'soosorv-black': applySoosorvSecondColor(1); break;
+      case 'soosorv-white': applySoosorvSecondColor(2); break;
+      case 'soosorv-submit': soosorvSubmitCandidates(); break;
       case 'do-load': { const text = $('loadText').value; if (text && loadSGF(text)) { closeModal(); toast('棋谱已载入'); } break; }
       case 'copy-sgf': navigator.clipboard && navigator.clipboard.writeText($('saveText').value).then(() => toast('SGF 已复制')).catch(() => toast('复制失败')); break;
       case 'download-sgf': downloadSGF(); break;
@@ -1602,7 +1701,17 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
     const y = Math.round((e.clientY - r.top - metrics.pad) / metrics.cell);
     if (x < 0 || y < 0 || x >= N || y >= N) return;
     if (!S.editMode && S.cursor !== S.moves.length) { /* truncate by playing */ }
-    const openingOffer = openingActive() && openingStage() === 'offer';
+    const stage = openingStage();
+    if (openingProtocol() === 'soosorv' && stage === 'fifthOffer' && S.turn === 1) {
+      addSoosorvCandidate(x, y);
+      return;
+    }
+    if (openingProtocol() === 'soosorv' && stage === 'pickFifth') {
+      const idx = S.opening.candidates.findIndex(c => c.x === x && c.y === y);
+      if (idx >= 0) pickSoosorvCandidate(idx);
+      return;
+    }
+    const openingOffer = openingActive() && stage === 'offer';
     if (!S.editMode && !openingOffer && S.turn !== S.human) return;
     const side = S.editMode || openingOffer ? currentSide() : S.turn;
     const made = applyMove(x, y, side, false);
@@ -1689,7 +1798,7 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
   setInterval(()=>{try{
     const cmdRaw=localStorage.getItem('kgCmd');
     if(cmdRaw){const cmd=JSON.parse(cmdRaw); if(cmd.id!==self.__kgCmdId){self.__kgCmdId=cmd.id;
-      if(cmd.type==='new'){S.human=Number(cmd.human)||2;S.ai=Number(cmd.ai)||(3-S.human);S.seconds=Number(cmd.seconds)||1;S.moves=[];S.cursor=0;S.redo=[];S.gameOver=false;S.thinking=false;S.last=null;S.hint=null;S.bestline='';S.evalLast=null;S.turn=1;S.clock={1:0,2:0};S.opening={finalized:false};S.turnStart=Date.now();S.req++;if(worker){try{worker.postMessage({type:'reset'});}catch(_){}}updateAll();if(S.ready&&S.ai===1){setTimeout(()=>aiMove(),50);}}
+      if(cmd.type==='new'){S.human=Number(cmd.human)||2;S.ai=Number(cmd.ai)||(3-S.human);S.seconds=Number(cmd.seconds)||1;S.moves=[];S.cursor=0;S.redo=[];S.gameOver=false;S.thinking=false;S.last=null;S.hint=null;S.bestline='';S.evalLast=null;S.turn=1;S.clock={1:0,2:0};S.opening={finalized:false,phase:'offer',fifthCount:2,candidates:[]};S.turnStart=Date.now();S.req++;if(worker){try{worker.postMessage({type:'reset'});}catch(_){}}updateAll();if(S.ready&&S.ai===1){setTimeout(()=>aiMove(),50);}}
       else if(cmd.type==='move'){const x=Number(cmd.x),y=Number(cmd.y);if(x>=0&&y>=0&&x<N&&y<N){const made=applyMove(x,y,currentSide(),true);if(made&&cmd.ask!==false&&!S.gameOver){setTimeout(()=>askEngine('move'),30);}}}
     }}
     const last=S.moves.length?S.moves[S.moves.length-1]:null;
