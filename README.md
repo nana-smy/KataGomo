@@ -13,7 +13,7 @@
 
 - 可以在浏览器里完整对弈：落子、悔棋、重做、棋谱、SGF 导入导出、胜率曲线、执子切换、规则选择。
 - 引擎走 KataGo C++ MCTS + WASM，神经网络使用 `b10_freestyle15x` 五子棋权重，前向通过 WebGPU worker 执行。
-- 页面选择 `freestyle / standard / renju` 后，Worker 会把规则 ID 传给 WASM Bridge，Bridge 映射为 C++ `Rules::BASICRULE_FREESTYLE / STANDARD / RENJU`，合法着法、终局判定和搜索使用同一套规则。
+- 页面选择 `freestyle / standard / renju` 后，Worker 会把规则 ID 传给 WASM Bridge，Bridge 映射为 C++ `Rules::BASICRULE_FREESTYLE / STANDARD / RENJU`，合法着法、终局判定和搜索使用同一套规则；`swap2` 战斗阶段映射为标准规则，`soosorv` 暂映射为有禁手。
 - 默认搜索线程为 **2**；设置里可选 `1 / 2 / 4`。
 - 页面默认每步限时 12 秒；端到端耗时和 `VISITS` 受后端影响：WebGPU 可用时走 GPU 前向，不可用时回退 Eigen CPU 搜索。
 - 线上 Pages 已核验 `FREESTYLE / STANDARD / RENJU` 分别把 `basicRule` 回传为 `0 / 1 / 2`；云浏览器环境无 WebGPU adapter，因此本次复验走 Eigen 回退。
@@ -24,7 +24,7 @@
 ## 功能
 
 - 15×15 规则：自由规则（FREESTYLE）、标准五子棋（STANDARD）、有禁手（RENJU）
-- Swap2 / Soosorv-8 开局协议入口已保留；协议状态机尚未接入，当前按自由规则对局
+- Swap2 已接入前端开局交换：三手后由 AI 选色或补第四、五手，再由假先方选色；Soosorv-8 的 26 种开局、候选第五手和二次选色状态机仍待接入
 - 黑白双方信息、落子时钟、当前行棋方
 - 智子式胜率曲线，点击曲线可跳转手数
 - 棋谱列表、首步/前一步/后一步/末步、悔棋、重做
@@ -96,7 +96,7 @@ localStorage.kgCmd = JSON.stringify({
 
 - `深度` 仍为 1 手，`VISITS` 只有几百；GPU 前向没有换成有效深搜。
 - MCTS 仍在 CPU；WebGPU 只接管神经网络前向，线程等待和树搜索会占 CPU。
-- Swap2 / Soosorv-8 还只是入口：前三手、交换选择、再交换判定和开局库状态机尚未进入引擎。
+- Swap2 目前只完成前端开局流程：AI 的三手选色判断使用本地启发式评分，扩展第四、五手也尚未调用引擎搜索；Soosorv-8 的完整协议状态机尚未进入引擎。
 - 现有权重主要来自自由规则训练；标准/有禁手下规则判定已经对齐，但规则专属棋力仍可能需要后续训练或微调。
 - 旧标签页如果还开着 `?auto=1`，会再起一套搜索线程，导致 CPU 叠加。
 - Gomocalc 完整对弈复验（疏星、瑞星、丘月等平衡开局）尚未完成；不能把早期单步建议器观察写成棋力结论。

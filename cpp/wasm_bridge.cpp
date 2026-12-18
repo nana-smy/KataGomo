@@ -55,8 +55,8 @@ static int basicRuleFromWebId(const char* ruleId) {
   }
   if(upper == "STANDARD") return Rules::BASICRULE_STANDARD;
   if(upper == "RENJU") return Rules::BASICRULE_RENJU;
-  // Swap2 / Soosorv-8 are opening protocols; until the protocol state machine is
-  // implemented, they run on the freestyle battle rules.
+  if(upper == "SWAP2") return Rules::BASICRULE_STANDARD;
+  if(upper == "SOOSORV" || upper == "SOOSORV8") return Rules::BASICRULE_RENJU;
   return Rules::BASICRULE_FREESTYLE;
 }
 
