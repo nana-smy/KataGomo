@@ -691,7 +691,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     clock: {1: 0, 2: 0}, turnStart: Date.now(), backend: 'EIGEN',
     threads: 2, style: 'normal', level: 3, editMode: false, workerGen: 0,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
-    chartHover: null
+    chartHover: null, engineBasicRule: -1
   };
   let worker = null, metrics = {size: 0, pad: 0, cell: 0};
   let toastTimer = null, clockTimer = null;
@@ -1126,6 +1126,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function onEngineResult(d) {
     if (d.req !== S.req || !S.thinking) return;
     S.thinking = false;
+    if (Number.isFinite(d.basicRule)) S.engineBasicRule = d.basicRule;
     $('thinking').classList.remove('show');
     const ms = d.elapsed || 0;
     $('thinkTime').textContent = (ms / 1000).toFixed(1) + 's';
@@ -1267,7 +1268,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (gen !== S.workerGen) return;
       const d = e.data;
       if (d.type === 'ready') {
-        S.ready = true; S.backend = d.backend || 'EIGEN';
+        S.ready = true; S.backend = d.backend || 'EIGEN'; S.engineBasicRule = Number.isFinite(d.basicRule) ? d.basicRule : -1;
   if (location.search.indexOf('auto=1') >= 0) setTimeout(autoSelfplay, 300);
         $('nnBadge').textContent = S.backend === 'ONNX' ? 'NANO' : (S.backend.indexOf('WEBGPU') === 0 ? 'WEBGPU' : 'EIGEN');
         $('nnBadge').classList.toggle('live', S.backend === 'ONNX' || S.backend.indexOf('WEBGPU') === 0);

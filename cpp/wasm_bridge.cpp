@@ -29,6 +29,7 @@ static unique_ptr<Rand> g_rand;
 static NNEvaluator* g_nn = nullptr;
 static AsyncBot* g_bot = nullptr;
 static int g_boardSize = 15;
+static int g_basicRule = Rules::BASICRULE_FREESTYLE;
 static vector<Loc> g_curMoves;
 static Player g_curToPlay = P_BLACK;
 static string g_lastError;
@@ -83,8 +84,9 @@ int kg_init(const char* modelPath, const char* configPath, int boardSize, int th
     g_cfg.reset(new ConfigParser(configPath));
     g_logger.reset(new Logger(g_cfg.get()));
     g_rand.reset(new Rand());
+    g_basicRule = basicRuleFromWebId(ruleId);
     Rules rules = Setup::loadSingleRules(*g_cfg);
-    rules.basicRule = basicRuleFromWebId(ruleId);
+    rules.basicRule = g_basicRule;
     SearchParams params = Setup::loadSingleParams(*g_cfg, Setup::SETUP_FOR_GTP);
     if(threads > 0) params.numThreads = threads;
     Setup::initializeSession(*g_cfg);
@@ -112,6 +114,8 @@ int kg_init(const char* modelPath, const char* configPath, int boardSize, int th
 }
 
 const char* kg_last_error() { return g_lastError.c_str(); }
+
+int kg_get_basic_rule() { return g_basicRule; }
 
 void kg_reset() {
   if(g_bot == nullptr) return;
@@ -166,8 +170,8 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
     bool haveValues = search && search->getRootValues(values);
     string coord = Location::toString(move, g_bot->getRootBoard());
     snprintf(g_result, sizeof(g_result),
-      "{\"move\":\"%s\",\"visits\":%lld,\"win\":%.6f,\"loss\":%.6f,\"noResult\":%.6f}",
-      coord.c_str(), (long long)visits,
+      "{\"move\":\"%s\",\"visits\":%lld,\"basicRule\":%d,\"win\":%.6f,\"loss\":%.6f,\"noResult\":%.6f}",
+      coord.c_str(), (long long)visits, g_basicRule,
       haveValues ? values.winValue : 0.0,
       haveValues ? values.lossValue : 0.0,
       haveValues ? values.noResultValue : 0.0);
