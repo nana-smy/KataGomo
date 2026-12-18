@@ -162,16 +162,19 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
       g_curToPlay = g_curToPlay == P_BLACK ? P_WHITE : P_BLACK;
     }
     Player p = g_curToPlay;
+    const Search* searchBefore = g_bot->getSearch();
+    int64_t baselineVisits = searchBefore ? searchBefore->getRootVisits() : 0;
     TimeControls tc = TimeControls::absoluteTime(seconds > 0 ? seconds : 3.0);
     Loc move = g_bot->genMoveSynchronous(p, tc, 1.0);
     const Search* search = g_bot->getSearch();
-    int64_t visits = search ? search->getRootVisits() : 0;
+    int64_t rootVisits = search ? search->getRootVisits() : 0;
+    int64_t newVisits = rootVisits > baselineVisits ? rootVisits - baselineVisits : 0;
     ReportedSearchValues values;
     bool haveValues = search && search->getRootValues(values);
     string coord = Location::toString(move, g_bot->getRootBoard());
     snprintf(g_result, sizeof(g_result),
-      "{\"move\":\"%s\",\"visits\":%lld,\"basicRule\":%d,\"win\":%.6f,\"loss\":%.6f,\"noResult\":%.6f}",
-      coord.c_str(), (long long)visits, g_basicRule,
+      "{\"move\":\"%s\",\"visits\":%lld,\"newVisits\":%lld,\"basicRule\":%d,\"win\":%.6f,\"loss\":%.6f,\"noResult\":%.6f}",
+      coord.c_str(), (long long)rootVisits, (long long)newVisits, g_basicRule,
       haveValues ? values.winValue : 0.0,
       haveValues ? values.lossValue : 0.0,
       haveValues ? values.noResultValue : 0.0);
