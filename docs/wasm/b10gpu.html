@@ -1602,8 +1602,9 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
     const y = Math.round((e.clientY - r.top - metrics.pad) / metrics.cell);
     if (x < 0 || y < 0 || x >= N || y >= N) return;
     if (!S.editMode && S.cursor !== S.moves.length) { /* truncate by playing */ }
-    if (!S.editMode && S.turn !== S.human) return;
-    const side = S.editMode ? currentSide() : S.turn;
+    const openingOffer = openingActive() && openingStage() === 'offer';
+    if (!S.editMode && !openingOffer && S.turn !== S.human) return;
+    const side = S.editMode || openingOffer ? currentSide() : S.turn;
     const made = applyMove(x, y, side, false);
     if (made && !S.editMode) maybeAI();
   });
