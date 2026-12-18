@@ -162,13 +162,11 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
       g_curToPlay = g_curToPlay == P_BLACK ? P_WHITE : P_BLACK;
     }
     Player p = g_curToPlay;
-    const Search* searchBefore = g_bot->getSearch();
-    int64_t baselineVisits = searchBefore ? searchBefore->getRootVisits() : 0;
     TimeControls tc = TimeControls::absoluteTime(seconds > 0 ? seconds : 3.0);
     Loc move = g_bot->genMoveSynchronous(p, tc, 1.0);
     const Search* search = g_bot->getSearch();
     int64_t rootVisits = search ? search->getRootVisits() : 0;
-    int64_t newVisits = rootVisits > baselineVisits ? rootVisits - baselineVisits : 0;
+    int64_t newVisits = search ? search->getLastSearchNumPlayouts() : 0;
     ReportedSearchValues values;
     bool haveValues = search && search->getRootValues(values);
     string coord = Location::toString(move, g_bot->getRootBoard());

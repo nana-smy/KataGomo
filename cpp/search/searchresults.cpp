@@ -20,6 +20,10 @@ int64_t Search::getRootVisits() const {
   return n;
 }
 
+int64_t Search::getLastSearchNumPlayouts() const {
+  return lastSearchNumPlayouts;
+}
+
 bool Search::getPlaySelectionValues(
   vector<Loc>& locs, vector<double>& playSelectionValues, double scaleMaxToAtLeast
 ) const {
