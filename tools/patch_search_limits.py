@@ -5,8 +5,7 @@ old = '    TimeControls tc = TimeControls::absoluteTime(seconds > 0 ? seconds : 
 new = '''    Search* searchLimits = const_cast<Search*>(g_bot->getSearch());
     if(searchLimits != nullptr) {
       searchLimits->searchParams.maxTime = seconds > 0 ? seconds : 3.0;
-      searchLimits->searchParams.maxVisits = ((int64_t)1) << 50;
-      searchLimits->searchParams.maxPlayouts = ((int64_t)1) << 50;
+      searchLimits->searchParams.maxPlayouts = 300;
     }
     TimeControls tc;'''
 if old not in s:

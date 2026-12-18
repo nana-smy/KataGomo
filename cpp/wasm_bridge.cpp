@@ -167,6 +167,9 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
       g_curToPlay = g_curToPlay == P_BLACK ? P_WHITE : P_BLACK;
     }
     Player p = g_curToPlay;
+    if(Search* searchLimits = const_cast<Search*>(g_bot->getSearch())) {
+      searchLimits->searchParams.maxPlayouts = WEB_MAX_PLAYOUTS;
+    }
     TimeControls tc = TimeControls::absoluteTime(seconds > 0 ? seconds : 3.0);
     Loc move = g_bot->genMoveSynchronous(p, tc, 1.0);
     const Search* search = g_bot->getSearch();
