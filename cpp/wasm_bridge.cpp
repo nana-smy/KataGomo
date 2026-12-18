@@ -12,6 +12,7 @@
 #include "program/setup.h"
 
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -28,6 +29,7 @@ static unique_ptr<Rand> g_rand;
 static NNEvaluator* g_nn = nullptr;
 static AsyncBot* g_bot = nullptr;
 static int g_boardSize = 15;
+static int g_basicRule = Rules::BASICRULE_FREESTYLE;
 static vector<Loc> g_curMoves;
 static Player g_curToPlay = P_BLACK;
 static string g_lastError;
@@ -44,15 +46,27 @@ static vector<string> split(const string& s, char delim) {
   return out;
 }
 
+static int basicRuleFromWebId(const char* ruleId) {
+  string upper;
+  if(ruleId != nullptr) {
+    for(const char* p = ruleId; *p != '\0'; ++p) upper.push_back((char)toupper((unsigned char)*p));
+  }
+  if(upper == "STANDARD") return Rules::BASICRULE_STANDARD;
+  if(upper == "RENJU") return Rules::BASICRULE_RENJU;
+  // Swap2 / Soosorv-8 are opening protocols; until the protocol state machine is
+  // implemented, they run on the freestyle battle rules.
+  return Rules::BASICRULE_FREESTYLE;
+}
+
 static Loc parseCoord(const string& raw, int boardSize) {
   string s = raw;
   while(!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.erase(s.begin());
   while(!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.pop_back();
   if(s == "pass" || s == "PASS") return Board::PASS_LOC;
   if(s.size() < 2) return Board::NULL_LOC;
-  const char* letters = "ABCDEFGHJKLMNOPQRSTUVWXYZ";
+  const char* letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   int x = -1;
-  for(int i=0;i<25;i++) if(s[0] == letters[i] || s[0] == (char)(letters[i] + 32)) { x = i; break; }
+  for(int i=0;i<26;i++) if(s[0] == letters[i] || s[0] == (char)(letters[i] + 32)) { x = i; break; }
   if(x < 0 || x >= boardSize) return Board::NULL_LOC;
   int num = atoi(s.c_str()+1);
   int y = boardSize - num;
@@ -62,7 +76,7 @@ static Loc parseCoord(const string& raw, int boardSize) {
 
 extern "C" {
 
-int kg_init(const char* modelPath, const char* configPath, int boardSize, int threads) {
+int kg_init(const char* modelPath, const char* configPath, int boardSize, int threads, const char* ruleId) {
   try {
     g_lastError.clear();
     g_boardSize = boardSize;
@@ -70,7 +84,9 @@ int kg_init(const char* modelPath, const char* configPath, int boardSize, int th
     g_cfg.reset(new ConfigParser(configPath));
     g_logger.reset(new Logger(g_cfg.get()));
     g_rand.reset(new Rand());
+    g_basicRule = basicRuleFromWebId(ruleId);
     Rules rules = Setup::loadSingleRules(*g_cfg);
+    rules.basicRule = g_basicRule;
     SearchParams params = Setup::loadSingleParams(*g_cfg, Setup::SETUP_FOR_GTP);
     if(threads > 0) params.numThreads = threads;
     Setup::initializeSession(*g_cfg);
@@ -98,6 +114,8 @@ int kg_init(const char* modelPath, const char* configPath, int boardSize, int th
 }
 
 const char* kg_last_error() { return g_lastError.c_str(); }
+
+int kg_get_basic_rule() { return g_basicRule; }
 
 void kg_reset() {
   if(g_bot == nullptr) return;
@@ -136,7 +154,7 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
       g_curToPlay = P_BLACK;
     }
     for(size_t i=g_curMoves.size(); i<target.size(); i++) {
-      if(!g_bot->makeMove(target[i], g_curToPlay)) {
+      if(!g_bot->isLegalStrict(target[i], g_curToPlay) || !g_bot->makeMove(target[i], g_curToPlay)) {
         snprintf(g_result, sizeof(g_result), "{\"error\":\"illegal move\"}");
         return g_result;
       }
@@ -152,8 +170,8 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
     bool haveValues = search && search->getRootValues(values);
     string coord = Location::toString(move, g_bot->getRootBoard());
     snprintf(g_result, sizeof(g_result),
-      "{\"move\":\"%s\",\"visits\":%lld,\"win\":%.6f,\"loss\":%.6f,\"noResult\":%.6f}",
-      coord.c_str(), (long long)visits,
+      "{\"move\":\"%s\",\"visits\":%lld,\"basicRule\":%d,\"win\":%.6f,\"loss\":%.6f,\"noResult\":%.6f}",
+      coord.c_str(), (long long)visits, g_basicRule,
       haveValues ? values.winValue : 0.0,
       haveValues ? values.lossValue : 0.0,
       haveValues ? values.noResultValue : 0.0);

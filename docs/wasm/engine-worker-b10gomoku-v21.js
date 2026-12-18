@@ -1,4 +1,4 @@
-importScripts('dist/gpu/katago.js?v=gpu21');
+importScripts('dist/gpu/katago.js?v=rule1');
 let M=null, ready=false, board=15;
 let LAST_N=1, gpuWorker=null, gpuSAB=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
 const GPU_IN=4, MAXB=16;
@@ -70,19 +70,21 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const KB='gpu27';
+      const KB='rule1';
       const cfg=await (await fetch(d.cfg+'?v='+KB)).text();
       M=await createKataGo({kgGpuSAB:gpuSAB,kgGpuCtrl:8,mainScriptUrlOrBlob:new URL('dist/gpu/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL((f==='katago.wasm'?'dist/gpu/':'dist/')+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.kgGpuEval=self.kgGpuEval; M.kgGpuEvalCalls=self.kgGpuEvalCalls; const mpath=d.modelIsText?'/model.txt.gz':'/model.bin.gz';
       M.__kgGpuSAB=gpuSAB; M.kgGpuCtrl=8; M.__kgGpuWorker=gpuWorker; self.__kgGpuSAB=gpuSAB; self.__kgGpuWorker=gpuWorker;try{postMessage({type:'progress',pct:95,text:'mainSAB='+(M.__kgGpuSAB?1:0)+' ctor='+(typeof createKataGo)});}catch(e){}
       if(!M.FS){postMessage({type:'error',error:'M.FS missing'});return;}M.FS.writeFile(mpath,mb);M.FS.writeFile('/gtp.cfg',cfg);let __mlen=-1;try{__mlen=M.FS.readFile(mpath).length;}catch(e){}if(__mlen!==mb.length){postMessage({type:'error',error:'modelLen mismatch '+__mlen+' vs '+mb.length});return;}
       postMessage({type:'progress',pct:94,text:'加载搜索基线模型…'});
-      const rc=M.ccall('kg_init','number',['string','string','number','number'],[mpath,'/gtp.cfg',board,Math.min(16,Math.max(1,Number(d.threads)||8))]);
+      const ruleId = d.rule || 'freestyle';
+      const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[mpath,'/gtp.cfg',board,Math.min(16,Math.max(1,Number(d.threads)||8)),ruleId]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
+      let basicRule=-1; try{basicRule=M.ccall('kg_get_basic_rule','number',[],[]);}catch(e){}
       if(GPUReady && gpuWorker) gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer});
       self.Module=M; self.Module.kgGpuEval=self.kgGpuEval; M.kgGpuEval=self.kgGpuEval;
-    try{postMessage({type:'debug',text:'modFn='+(typeof self.Module.kgGpuEval)+' mFn='+(typeof M.kgGpuEval)});}catch(e){}
-      setInterval(()=>{try{postMessage({type:'progress',pct:95,text:'ack='+(M.__kgSabAck||0)});}catch(e){}},500);ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':(d.nnWorker==='gpu-b10'?'WEBGPU-B10':'WEBGPU')):'EIGEN'});return;
+    try{postMessage({type:'debug',text:'modFn='+(typeof self.Module.kgGpuEval)+' mFn='+(typeof M.kgGpuEval)+' basicRule='+basicRule});}catch(e){}
+      setInterval(()=>{try{postMessage({type:'progress',pct:95,text:'ack='+(M.__kgSabAck||0)});}catch(e){}},500);ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':(d.nnWorker==='gpu-b10'?'WEBGPU-B10':'WEBGPU')):'EIGEN', rule:ruleId, basicRule});return;
     }
     if(d.type==='reset'){ if(ready&&M){ try{M.ccall('kg_reset','number',[],[]);postMessage({type:'reset-ok'});}catch(e){postMessage({type:'reset-err',error:String(e)});} } return; }
     if(d.type==='genmove'||d.type==='hint'){
@@ -91,8 +93,8 @@ self.onmessage=async(e)=>{
       const apply=d.type==='genmove'?1:0;
       const raw=M.ccall('kg_genmove','string',['string','number','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3,apply]);
       try{postMessage({type:'debug',text:'gpuCalls='+(M.kgGpuEvalCalls||0)+' ready='+(GPUReady?1:0)+' fn='+(typeof self.Module.kgGpuEval)+' mfn='+(typeof M.kgGpuEval)+' n='+LAST_N+' info='+(self.__gpuInfo||'')+' sp='+(function(){try{return M.ccall('kg_dbg_spatial_sum','number',[],[]).toFixed(3)}catch(e){return 'err'}})()+' row='+(function(){try{return M.ccall('kg_dbg_row_sum','number',[],[]).toFixed(3)}catch(e){return 'err'}})()+' val='+((self.__gpuVal||[]).map(function(x){return (+x).toFixed(3)}).join(','))});}catch(e){}
-      try{const nb=LAST_N||1; const polOff=GPU_IN+SP_STRIDE*nb+GL_STRIDE*nb; let aa=[]; for(let i=0;i<225;i++)aa.push([F32[polOff+i],i]); aa.sort((a,b)=>b[0]-a[0]); console.info('[pol]',JSON.stringify(aa.slice(0,8)));}catch(e){console.log('[polerr]',String(e));}
-      try{postMessage({type:'progress',pct:95,text:'sab3='+Atomics.load(CTRL,3)});}catch(e){}
+      if(GPUReady && F32 && CTRL){try{const nb=LAST_N||1; const polOff=GPU_IN+SP_STRIDE*nb+GL_STRIDE*nb; let aa=[]; for(let i=0;i<225;i++)aa.push([F32[polOff+i],i]); aa.sort((a,b)=>b[0]-a[0]); console.info('[pol]',JSON.stringify(aa.slice(0,8)));}catch(e){console.log('[polerr]',String(e));}
+      try{postMessage({type:'progress',pct:95,text:'sab3='+Atomics.load(CTRL,3)});}catch(e){}}
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
       result.req=d.req;result.kind=d.type==='hint'?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
       if(result.error)result.error=String(result.error).slice(0,200);

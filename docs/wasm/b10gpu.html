@@ -691,7 +691,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     clock: {1: 0, 2: 0}, turnStart: Date.now(), backend: 'EIGEN',
     threads: 2, style: 'normal', level: 3, editMode: false, workerGen: 0,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
-    chartHover: null
+    chartHover: null, engineBasicRule: -1
   };
   let worker = null, metrics = {size: 0, pad: 0, cell: 0};
   let toastTimer = null, clockTimer = null;
@@ -1126,6 +1126,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function onEngineResult(d) {
     if (d.req !== S.req || !S.thinking) return;
     S.thinking = false;
+    if (Number.isFinite(d.basicRule)) S.engineBasicRule = d.basicRule;
     $('thinking').classList.remove('show');
     const ms = d.elapsed || 0;
     $('thinkTime').textContent = (ms / 1000).toFixed(1) + 's';
@@ -1165,7 +1166,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21.js?v=v31');
+    worker = new Worker('engine-worker-b10gomoku-v21.js?v=rule1');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);
@@ -1267,7 +1268,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (gen !== S.workerGen) return;
       const d = e.data;
       if (d.type === 'ready') {
-        S.ready = true; S.backend = d.backend || 'EIGEN';
+        S.ready = true; S.backend = d.backend || 'EIGEN'; S.engineBasicRule = Number.isFinite(d.basicRule) ? d.basicRule : -1;
   if (location.search.indexOf('auto=1') >= 0) setTimeout(autoSelfplay, 300);
         $('nnBadge').textContent = S.backend === 'ONNX' ? 'NANO' : (S.backend.indexOf('WEBGPU') === 0 ? 'WEBGPU' : 'EIGEN');
         $('nnBadge').classList.toggle('live', S.backend === 'ONNX' || S.backend.indexOf('WEBGPU') === 0);
@@ -1293,7 +1294,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10'});
+    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10'});
   }
 
   // ---------- new/seek/undo ----------
@@ -1448,15 +1449,18 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
     ];
     return '<div class="rule-grid">' + list.map(r =>
       '<label class="rule-opt ' + (S.rule === r[0] ? 'on' : '') + '"><span><span class="rname">' + r[1] + '</span><br><span class="rdesc">' + r[2] + '</span></span><input type="radio" name="rule" value="' + r[0] + '" ' + (S.rule === r[0] ? 'checked' : '') + '></label>').join('') +
-      '</div><div class="set-note">标准/有禁手规则由前端判定；WASM 引擎内部仍按 FREESTYLE 搜索，棋力评估可能受影响。</div>' +
+      '</div><div class="set-note">无禁手/标准/有禁手已传入 WASM 引擎参与搜索；Swap2、Soosorv-8 暂按自由规则对局，开局交换协议尚未接入。</div>' +
       '<div class="modal-actions"><button class="btn wide" data-act="close">取消</button><button class="btn primary wide" data-act="apply-rule">应用规则</button></div>';
   }
   function applyRule() {
     const r = $('modalBody').querySelector('input[name=rule]:checked');
     if (!r) return;
+    const oldRule = S.rule;
     S.rule = r.value;
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
-    closeModal(); newGame();
+    closeModal();
+    newGame();
+    if (oldRule !== S.rule) initWorker();
   }
   function loadHTML() {
     return '<div class="load-file"><input type="file" id="loadFile" accept=".sgf,.txt,application/x-go-sgf"></div>' +
