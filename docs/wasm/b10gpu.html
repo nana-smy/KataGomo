@@ -692,7 +692,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     threads: 2, style: 'normal', level: 3, editMode: false, workerGen: 0,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
-    opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [] }
+    opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' }
   };
   let worker = null, metrics = {size: 0, pad: 0, cell: 0};
   let toastTimer = null, clockTimer = null;
@@ -931,6 +931,56 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const a = symmetryClass(x1, y1), b = symmetryClass(x2, y2);
     return a.length === b.length && a.every((v, i) => v === b[i]);
   }
+  const OPENING_BOOK = [
+    // 直指：白2 在黑1 的正侧方，参考点为 H8 / H9。
+    {category: '直指', code: 'D1', name: '寒星', w: [7, 6], b3: [7, 5]},
+    {category: '直指', code: 'D2', name: '溪月', w: [7, 6], b3: [8, 5]},
+    {category: '直指', code: 'D3', name: '疏星', w: [7, 6], b3: [9, 5]},
+    {category: '直指', code: 'D4', name: '花月', w: [7, 6], b3: [8, 6]},
+    {category: '直指', code: 'D5', name: '残月', w: [7, 6], b3: [9, 6]},
+    {category: '直指', code: 'D6', name: '雨月', w: [7, 6], b3: [8, 7]},
+    {category: '直指', code: 'D7', name: '金星', w: [7, 6], b3: [9, 7]},
+    {category: '直指', code: 'D8', name: '松月', w: [7, 6], b3: [7, 8]},
+    {category: '直指', code: 'D9', name: '丘月', w: [7, 6], b3: [8, 8]},
+    {category: '直指', code: 'D10', name: '新月', w: [7, 6], b3: [9, 8]},
+    {category: '直指', code: 'D11', name: '瑞星', w: [7, 6], b3: [7, 9]},
+    {category: '直指', code: 'D12', name: '山月', w: [7, 6], b3: [8, 9]},
+    {category: '直指', code: 'D13', name: '游星', w: [7, 6], b3: [9, 9]},
+    // 斜止：白2 在黑1 的斜侧方，参考点为 H8 / I9。
+    {category: '斜止', code: 'I1', name: '长星', w: [8, 6], b3: [9, 5]},
+    {category: '斜止', code: 'I2', name: '峡月', w: [8, 6], b3: [9, 6]},
+    {category: '斜止', code: 'I3', name: '云月', w: [8, 6], b3: [8, 7]},
+    {category: '斜止', code: 'I4', name: '恒星', w: [8, 6], b3: [9, 7]},
+    {category: '斜止', code: 'I5', name: '斜月', w: [8, 6], b3: [6, 8]},
+    {category: '斜止', code: 'I6', name: '银月', w: [8, 6], b3: [7, 8]},
+    {category: '斜止', code: 'I7', name: '浦月', w: [8, 6], b3: [8, 8]},
+    {category: '斜止', code: 'I8', name: '水月', w: [8, 6], b3: [9, 8]},
+    {category: '斜止', code: 'I9', name: '彗星', w: [8, 6], b3: [5, 9]},
+    {category: '斜止', code: 'I10', name: '名月', w: [8, 6], b3: [6, 9]},
+    {category: '斜止', code: 'I11', name: '明星', w: [8, 6], b3: [7, 9]},
+    {category: '斜止', code: 'I12', name: '岚月', w: [8, 6], b3: [8, 9]},
+    {category: '斜止', code: 'I13', name: '流星', w: [8, 6], b3: [9, 9]}
+  ];
+  function openingSymmetries(x, y) {
+    const c = N - 1;
+    return [[x, y], [c - x, y], [x, c - y], [c - x, c - y],
+      [y, x], [c - y, x], [y, c - x], [c - y, c - x]];
+  }
+  function recognizeOpening(b1, w2, b3) {
+    if (!b1 || !w2 || !b3) return null;
+    const b1Positions = openingSymmetries(b1.x, b1.y);
+    for (let i = 0; i < b1Positions.length; i++) {
+      const [bx, by] = b1Positions[i];
+      if (bx !== 7 || by !== 7) continue;
+      const [wx, wy] = openingSymmetries(w2.x, w2.y)[i];
+      const [b3x, b3y] = openingSymmetries(b3.x, b3.y)[i];
+      const found = OPENING_BOOK.find(book =>
+        book.w[0] === wx && book.w[1] === wy &&
+        book.b3[0] === b3x && book.b3[1] === b3y);
+      if (found) return found;
+    }
+    return null;
+  }
   function openingMoveLegal(x, y) {
     const center = (N - 1) / 2;
     const n = S.moves.length;
@@ -1153,7 +1203,19 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.turnStart = Date.now();
     S.turn = 3 - side;
     const w = winAt(x, y, c);
-    if (openingActive()) {
+    let recognizedOpening = null;
+    if (openingActive() && S.moves.length === 3) {
+      recognizedOpening = recognizeOpening(S.moves[0], S.moves[1], S.moves[2]);
+      if (recognizedOpening) {
+        S.opening.name = recognizedOpening.name;
+        S.opening.code = recognizedOpening.code;
+        S.opening.category = recognizedOpening.category;
+      }
+    }
+    if (openingActive() && recognizedOpening) {
+      setStatus('Soosorv-8 开局 · ' + recognizedOpening.category + ' ' + recognizedOpening.name +
+        '（' + recognizedOpening.code + '）· 3 手');
+    } else if (openingActive()) {
       const label = openingProtocol() === 'swap2' ? 'Swap2' : 'Soosorv-8';
       setStatus(label + ' 开局 · ' + S.moves.length + ' 手');
     } else if (w.five) {
@@ -1500,7 +1562,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = null; S.hint = null; S.bestline = ''; S.evalLast = null;
     S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); S.turn = 1;
-    S.opening = { finalized: false, phase: 'offer', fifthCount: 2, candidates: [] };
+    S.opening = { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' };
     S.req++;
     $('visits').textContent = '—'; $('winrate').textContent = '—'; $('thinkTime').textContent = '—'; $('nps').textContent = '—';
     S.chart = [{i: 0, win: .5, label: '开局'}];
@@ -1740,6 +1802,13 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
     if (openingProtocol() === 'soosorv' && stage === 'offer' && !openingMoveLegal(x, y)) {
       toast(S.moves.length === 0 ? '黑1 必须落在天元' : S.moves.length === 1 ? '白2 必须在天元 3×3 范围内' : '黑3 必须在天元 5×5 范围内');
       return;
+    }
+    if (openingProtocol() === 'soosorv' && stage === 'offer' && S.moves.length === 2) {
+      const recognizedOpening = recognizeOpening(S.moves[0], S.moves[1], {x, y});
+      if (!recognizedOpening) {
+        toast('黑3 必须属于 26 种标准开局（直指/斜止）');
+        return;
+      }
     }
     if (openingProtocol() === 'soosorv' && stage === 'fifthOffer' && S.turn === 1) {
       addSoosorvCandidate(x, y);
