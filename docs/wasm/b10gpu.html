@@ -1309,8 +1309,12 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       const n = i + 1;
       return `<option value="${n}" ${S.opening.fifthCount === n ? 'selected' : ''}>${n}</option>`;
     }).join('');
+    const openingLabel = S.opening.name
+      ? S.opening.category + ' ' + S.opening.name + '（' + S.opening.code + '）'
+      : '尚未识别';
     openModal('Soosorv-8 二次选色',
       '<div class="about-box">请选择后续执子颜色，并声明第五手候选数量（1–8）。</div>' +
+      '<div class="set-row"><span class="label">当前开局</span><span>' + openingLabel + '</span></div>' +
       '<div class="set-row"><span class="label">第五手数量</span><select id="soosorvCount" style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:500 13px var(--font-sans)">' + countOptions + '</select></div>' +
       '<div class="modal-actions"><button class="btn wide" data-act="soosorv-black">我执黑</button><button class="btn primary wide" data-act="soosorv-white">我执白</button></div>');
   }
@@ -1706,11 +1710,11 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
       ['standard', '标准五子棋', '仅恰好五连获胜，长连不算'],
       ['renju', '有禁手', '黑方长连、四四、三三禁手'],
       ['swap2', 'Swap2 开局', '三手后选色或补四五手，战斗阶段按标准规则'],
-      ['soosorv', 'Soosorv-8', '两次选色、第四手与第五手候选；26 种开局校验仍待补齐']
+      ['soosorv', 'Soosorv-8', '两次选色、第四手与第五手候选；内置 26 种直指/斜止开局识别']
     ];
     return '<div class="rule-grid">' + list.map(r =>
       '<label class="rule-opt ' + (S.rule === r[0] ? 'on' : '') + '"><span><span class="rname">' + r[1] + '</span><br><span class="rdesc">' + r[2] + '</span></span><input type="radio" name="rule" value="' + r[0] + '" ' + (S.rule === r[0] ? 'checked' : '') + '></label>').join('') +
-      '</div><div class="set-note">无禁手/标准/有禁手已传入 WASM 引擎参与搜索；Swap2 与 Soosorv-8 的前端开局流程已接通，26 种开局识别、候选对称性校验和引擎级开局约束仍待补齐。</div>' +
+      '</div><div class="set-note">无禁手/标准/有禁手已传入 WASM 引擎参与搜索；Swap2 与 Soosorv-8 的前端开局流程已接通，26 种开局已在前端按 D4 对称识别，引擎级开局约束仍待补齐。</div>' +
       '<div class="modal-actions"><button class="btn wide" data-act="close">取消</button><button class="btn primary wide" data-act="apply-rule">应用规则</button></div>';
   }
   function applyRule() {
@@ -1750,7 +1754,7 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
       case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 b18c384n 网络支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">需要 19 路模型，暂不可用</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'edit': S.editMode = !S.editMode; $('menuNote').textContent = S.editMode ? '摆棋模式 · 点击落子' : ruleName() + ' · ' + N + '×' + N; toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式'); break;
       case 'about': openModal('关于', aboutHTML()); break;
-      case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Soosorv-8 已接通两次选色、第四手、1–8 个第五手候选声明、重复/对称旋转同型候选校验与选点流程；26 种开局命名数据库和引擎级开局约束仍待补齐。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
+      case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Soosorv-8 已接通两次选色、第四手、1–8 个第五手候选声明、重复/对称旋转同型候选校验与选点流程；26 种开局已在前端按 D4 对称识别，引擎级开局约束仍待补齐。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'human-black': S.human = 1; S.ai = 2; newGame(); toast('你执黑，AI 执白'); break;
       case 'human-white': S.human = 2; S.ai = 1; newGame(); toast('你执白，AI 执黑'); break;
       case 'ai-black': S.human = 2; S.ai = 1; newGame(); toast('AI 执黑，你执白'); break;
