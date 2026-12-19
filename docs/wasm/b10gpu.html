@@ -1214,7 +1214,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   }
   function applySoosorvFourth() {
     const m = bestHeuristicMove(2);
-    if (m) applyMove(m.x, m.y, 2, true);
+    if (m) { applyMove(m.x, m.y, 2, true); maybeAI(); }
   }
   function soosorvFirstChoose() {
     const b = boardArray();
