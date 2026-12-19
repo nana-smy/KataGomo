@@ -16,9 +16,11 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <iomanip>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,7 @@ static vector<Loc> g_curMoves;
 static Player g_curToPlay = P_BLACK;
 static string g_lastError;
 static char g_result[512];
+static string g_analyzeResult;
 
 static vector<string> split(const string& s, char delim) {
   vector<string> out;
@@ -74,6 +77,44 @@ static Loc parseCoord(const string& raw, int boardSize) {
   int y = boardSize - num;
   if(y < 0 || y >= boardSize) return Board::NULL_LOC;
   return Location::getLoc(x, y, boardSize);
+}
+
+struct ReplayMove { Loc loc; Player pla; bool hasColor; };
+
+static ReplayMove parseReplayMove(const string& raw, int boardSize) {
+  string s = raw;
+  Player pla = P_BLACK;
+  bool hasColor = false;
+  size_t colon = s.find(':');
+  if(colon != string::npos) {
+    string color = s.substr(colon + 1);
+    s = s.substr(0, colon);
+    hasColor = true;
+    pla = (color == "2" || color == "W" || color == "w") ? P_WHITE : P_BLACK;
+  }
+  return {parseCoord(s, boardSize), pla, hasColor};
+}
+
+static bool replayTargetMoves(const vector<ReplayMove>& target, string& error) {
+  size_t common = 0;
+  while(common < g_curMoves.size() && common < target.size() && g_curMoves[common] == target[common].loc) common++;
+  if(common < g_curMoves.size()) {
+    Board board(g_boardSize, g_boardSize);
+    BoardHistory hist(board, P_BLACK, g_bot->getRootHist().rules);
+    g_bot->setPosition(P_BLACK, board, hist);
+    g_curMoves.clear();
+    g_curToPlay = P_BLACK;
+  }
+  for(size_t i=g_curMoves.size(); i<target.size(); i++) {
+    Player pla = target[i].hasColor ? target[i].pla : g_curToPlay;
+    if(!g_bot->isLegalStrict(target[i].loc, pla) || !g_bot->makeMove(target[i].loc, pla)) {
+      error = "illegal move";
+      return false;
+    }
+    g_curMoves.push_back(target[i].loc);
+    g_curToPlay = getOpp(pla);
+  }
+  return true;
 }
 
 extern "C" {
@@ -141,30 +182,18 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
     if(g_bot == nullptr) { snprintf(g_result, sizeof(g_result), "{\"error\":\"not initialized\"}"); return g_result; }
     g_bot->stopAndWait();
     string moves = movesCsv ? movesCsv : "";
-    vector<Loc> target;
+    vector<ReplayMove> target;
     for(const string& raw: split(moves, ',')) {
       if(raw.empty()) continue;
-      Loc loc = parseCoord(raw, g_boardSize);
-      if(loc == Board::NULL_LOC) continue;
-      target.push_back(loc);
+      ReplayMove rm = parseReplayMove(raw, g_boardSize);
+      if(rm.loc == Board::NULL_LOC) continue;
+      target.push_back(rm);
     }
     (void)pla;
-    size_t common = 0;
-    while(common < g_curMoves.size() && common < target.size() && g_curMoves[common] == target[common]) common++;
-    if(common < g_curMoves.size()) {
-      Board board(g_boardSize, g_boardSize);
-      BoardHistory hist(board, P_BLACK, g_bot->getRootHist().rules);
-      g_bot->setPosition(P_BLACK, board, hist);
-      g_curMoves.clear();
-      g_curToPlay = P_BLACK;
-    }
-    for(size_t i=g_curMoves.size(); i<target.size(); i++) {
-      if(!g_bot->isLegalStrict(target[i], g_curToPlay) || !g_bot->makeMove(target[i], g_curToPlay)) {
-        snprintf(g_result, sizeof(g_result), "{\"error\":\"illegal move\"}");
-        return g_result;
-      }
-      g_curMoves.push_back(target[i]);
-      g_curToPlay = g_curToPlay == P_BLACK ? P_WHITE : P_BLACK;
+    string replayError;
+    if(!replayTargetMoves(target, replayError)) {
+      snprintf(g_result, sizeof(g_result), "{\"error\":\"%s\"}", replayError.c_str());
+      return g_result;
     }
     Player p = g_curToPlay;
     if(Search* searchLimits = const_cast<Search*>(g_bot->getSearch())) {
@@ -200,6 +229,70 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
   catch(...) {
     snprintf(g_result, sizeof(g_result), "{\"error\":\"search failed\"}");
     return g_result;
+  }
+}
+
+const char* kg_analyze(const char* movesCsv, int pla, double seconds, int count) {
+  try {
+    if(g_bot == nullptr) {
+      g_analyzeResult = "{\"error\":\"not initialized\"}";
+      return g_analyzeResult.c_str();
+    }
+    g_bot->stopAndWait();
+    string moves = movesCsv ? movesCsv : "";
+    vector<ReplayMove> target;
+    for(const string& raw: split(moves, ',')) {
+      if(raw.empty()) continue;
+      ReplayMove rm = parseReplayMove(raw, g_boardSize);
+      if(rm.loc == Board::NULL_LOC) continue;
+      target.push_back(rm);
+    }
+    (void)pla;
+    string error;
+    if(!replayTargetMoves(target, error)) {
+      g_analyzeResult = "{\"error\":\"" + error + "\"}";
+      return g_analyzeResult.c_str();
+    }
+    Player p = g_curToPlay;
+    int analyzeCount = count;
+    if(analyzeCount < 1) analyzeCount = 1;
+    if(analyzeCount > 16) analyzeCount = 16;
+    if(Search* searchLimits = const_cast<Search*>(g_bot->getSearch())) {
+      searchLimits->searchParams.maxPlayouts = WEB_MAX_PLAYOUTS;
+    }
+    TimeControls tc = TimeControls::absoluteTime(seconds > 0 ? seconds : 3.0);
+    g_bot->genMoveSynchronous(p, tc, 1.0);
+
+    const Search* search = g_bot->getSearch();
+    vector<AnalysisData> analysis;
+    if(search != nullptr) search->getAnalysisData(analysis, analyzeCount, false, 1, false);
+
+    int want = analyzeCount;
+    ostringstream out;
+    out << "{\"candidates\":[";
+    bool first = true;
+    for(const AnalysisData& data: analysis) {
+      if(want <= 0) break;
+      if(data.move == Board::NULL_LOC) continue;
+      if(!first) out << ",";
+      first = false;
+      string coord = Location::toString(data.move, g_bot->getRootBoard());
+      out << "{\"move\":\"" << coord << "\",\"visits\":" << data.numVisits
+          << ",\"policy\":" << std::fixed << std::setprecision(6) << data.policyPrior
+          << ",\"winLoss\":" << std::fixed << std::setprecision(6) << data.winLossValue << "}";
+      --want;
+    }
+    out << "]}";
+    g_analyzeResult = out.str();
+    return g_analyzeResult.c_str();
+  }
+  catch(const std::exception& e) {
+    g_analyzeResult = "{\"error\":\"" + string(e.what()) + "\"}";
+    return g_analyzeResult.c_str();
+  }
+  catch(...) {
+    g_analyzeResult = "{\"error\":\"search failed\"}";
+    return g_analyzeResult.c_str();
   }
 }
 
