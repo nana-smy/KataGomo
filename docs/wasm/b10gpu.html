@@ -914,6 +914,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (S.moves.length === 5) return 'proposer';
       return 'final';
     }
+    if (S.opening.phase === 'fourth') return 'fourth';
     if (S.moves.length < 3) return 'offer';
     if (S.moves.length === 3) return 'firstChoice';
     if (S.moves.length === 4) return 'secondChoice';
@@ -1211,6 +1212,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     setStatus('Soosorv-8 · 白方下第四手');
     updateAll(); maybeAI();
   }
+  function applySoosorvFourth() {
+    const m = bestHeuristicMove(2);
+    if (m) applyMove(m.x, m.y, 2, true);
+  }
   function soosorvFirstChoose() {
     const b = boardArray();
     const diff = evalSide(b, 1) - evalSide(b, 2);
@@ -1255,6 +1260,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (openingActive() && openingProtocol() === 'soosorv') {
       const stage = openingStage();
       if (stage === 'firstChoice') { setTimeout(soosorvFirstChoose, 120); return; }
+      if (stage === 'fourth' && S.ai === 2) { setTimeout(applySoosorvFourth, 120); return; }
       if (stage === 'secondChoice') { setTimeout(soosorvAfterFourth, 120); return; }
       if (stage === 'fifthOffer' && S.ai === 1) { proposeSoosorvCandidates(); soosorvSubmitCandidates(); return; }
       if (stage === 'pickFifth' && S.ai === 2) { setTimeout(() => pickSoosorvCandidate(0), 120); return; }
