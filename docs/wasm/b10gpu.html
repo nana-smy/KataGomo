@@ -915,11 +915,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       return 'final';
     }
     if (S.opening.phase === 'fourth' && S.moves.length < 4) return 'fourth';
+    if (S.opening.phase === 'candidates') return 'fifthOffer';
+    if (S.opening.phase === 'pick') return 'pickFifth';
     if (S.moves.length < 3) return 'offer';
     if (S.moves.length === 3) return 'firstChoice';
     if (S.moves.length === 4) return 'secondChoice';
-    if (S.opening.phase === 'candidates') return 'fifthOffer';
-    if (S.opening.phase === 'pick') return 'pickFifth';
     return 'done';
   }
   function bestHeuristicMove(side) {
