@@ -914,7 +914,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (S.moves.length === 5) return 'proposer';
       return 'final';
     }
-    if (S.opening.phase === 'fourth') return 'fourth';
+    if (S.opening.phase === 'fourth' && S.moves.length < 4) return 'fourth';
     if (S.moves.length < 3) return 'offer';
     if (S.moves.length === 3) return 'firstChoice';
     if (S.moves.length === 4) return 'secondChoice';
