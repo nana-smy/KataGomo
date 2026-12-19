@@ -924,6 +924,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   }
   function bestHeuristicMove(side) {
     const b = boardArray();
+    for (const c of S.opening.candidates) b[c.y * N + c.x] = 3 - side;
     let best = null, bestScore = -1e18;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const idx = y * N + x;
