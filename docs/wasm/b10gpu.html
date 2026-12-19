@@ -922,6 +922,23 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (S.moves.length === 4) return 'secondChoice';
     return 'done';
   }
+  function symmetryClass(x, y) {
+    const c = N - 1;
+    return [[x, y], [c - x, y], [x, c - y], [c - x, c - y], [y, x], [c - y, x], [y, c - x], [c - y, c - x]]
+      .map(([px, py]) => px + ',' + py).sort();
+  }
+  function sameSymmetry(x1, y1, x2, y2) {
+    const a = symmetryClass(x1, y1), b = symmetryClass(x2, y2);
+    return a.length === b.length && a.every((v, i) => v === b[i]);
+  }
+  function openingMoveLegal(x, y) {
+    const center = (N - 1) / 2;
+    const n = S.moves.length;
+    if (n === 0) return x === center && y === center;
+    if (n === 1) return Math.max(Math.abs(x - center), Math.abs(y - center)) <= 1;
+    if (n === 2) return Math.max(Math.abs(x - center), Math.abs(y - center)) <= 2;
+    return true;
+  }
   function bestHeuristicMove(side) {
     const b = boardArray();
     for (const c of S.opening.candidates) b[c.y * N + c.x] = 3 - side;
@@ -929,6 +946,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const idx = y * N + x;
       if (b[idx]) continue;
+      if (S.opening.candidates.some(c => sameSymmetry(x, y, c.x, c.y))) continue;
       b[idx] = side;
       const score = evalSide(b, side) - evalSide(b, 3 - side);
       b[idx] = 0;
@@ -1190,10 +1208,12 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     updateAll(); maybeAI();
   }
   function candidatesHas(x, y) { return S.opening.candidates.some(c => c.x === x && c.y === y); }
+  function symmetricCandidateHas(x, y) { return S.opening.candidates.some(c => sameSymmetry(x, y, c.x, c.y)); }
   function addSoosorvCandidate(x, y) {
     if (S.opening.candidates.length >= S.opening.fifthCount) { toast('第五手候选已满'); return; }
     if (boardArray()[y * N + x]) { toast('这里已有棋子'); return; }
     if (candidatesHas(x, y)) { toast('候选已存在'); return; }
+    if (symmetricCandidateHas(x, y)) { toast('候选与已有选点对称或旋转同型'); return; }
     S.opening.candidates.push({x, y});
     if (S.opening.candidates.length >= S.opening.fifthCount) setTimeout(soosorvSubmitCandidates, 120);
     updateAll();
@@ -1223,10 +1243,18 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     applySoosorvFirstColor(diff > 3000 ? 1 : 2);
   }
   function soosorvAfterFourth() {
-    S.opening.fifthCount = 2;
-    openModal('Soosorv-8 二次选色', '<div class="about-box">白方已声明 2 个第五手候选。请选择后续执子颜色。</div><div class="modal-actions"><button class="btn wide" data-act="soosorv-black">我执黑</button><button class="btn primary wide" data-act="soosorv-white">我执白</button></div>');
+    const countOptions = Array.from({length: 8}, (_, i) => {
+      const n = i + 1;
+      return `<option value="${n}" ${S.opening.fifthCount === n ? 'selected' : ''}>${n}</option>`;
+    }).join('');
+    openModal('Soosorv-8 二次选色',
+      '<div class="about-box">请选择后续执子颜色，并声明第五手候选数量（1–8）。</div>' +
+      '<div class="set-row"><span class="label">第五手数量</span><select id="soosorvCount" style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:500 13px var(--font-sans)">' + countOptions + '</select></div>' +
+      '<div class="modal-actions"><button class="btn wide" data-act="soosorv-black">我执黑</button><button class="btn primary wide" data-act="soosorv-white">我执白</button></div>');
   }
   function applySoosorvSecondColor(humanSide) {
+    const countSel = $('soosorvCount');
+    if (countSel) S.opening.fifthCount = Math.max(1, Math.min(8, Number(countSel.value) || 2));
     if (humanSide === 2) swapProvisionalColors();
     S.human = humanSide;
     S.ai = 3 - humanSide;
@@ -1234,7 +1262,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.opening.candidates = [];
     closeModal();
     if (S.ai === 1) proposeSoosorvCandidates();
-    setStatus('Soosorv-8 · 黑方提交第五手候选');
+    setStatus('Soosorv-8 · 黑方提交 ' + S.opening.fifthCount + ' 个第五手候选');
     updateAll(); maybeAI();
   }
   function soosorvSubmitCandidates() {
@@ -1660,7 +1688,7 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
       case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 b18c384n 网络支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">需要 19 路模型，暂不可用</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'edit': S.editMode = !S.editMode; $('menuNote').textContent = S.editMode ? '摆棋模式 · 点击落子' : ruleName() + ' · ' + N + '×' + N; toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式'); break;
       case 'about': openModal('关于', aboutHTML()); break;
-      case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Soosorv-8 已接通两次选色、第四手、第五手候选与选点流程；26 种开局识别、候选对称性校验和引擎级开局约束仍待补齐。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
+      case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Soosorv-8 已接通两次选色、第四手、1–8 个第五手候选声明、重复/对称旋转同型候选校验与选点流程；26 种开局命名数据库和引擎级开局约束仍待补齐。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'human-black': S.human = 1; S.ai = 2; newGame(); toast('你执黑，AI 执白'); break;
       case 'human-white': S.human = 2; S.ai = 1; newGame(); toast('你执白，AI 执黑'); break;
       case 'ai-black': S.human = 2; S.ai = 1; newGame(); toast('AI 执黑，你执白'); break;
@@ -1709,6 +1737,10 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
     if (x < 0 || y < 0 || x >= N || y >= N) return;
     if (!S.editMode && S.cursor !== S.moves.length) { /* truncate by playing */ }
     const stage = openingStage();
+    if (openingProtocol() === 'soosorv' && stage === 'offer' && !openingMoveLegal(x, y)) {
+      toast(S.moves.length === 0 ? '黑1 必须落在天元' : S.moves.length === 1 ? '白2 必须在天元 3×3 范围内' : '黑3 必须在天元 5×5 范围内');
+      return;
+    }
     if (openingProtocol() === 'soosorv' && stage === 'fifthOffer' && S.turn === 1) {
       addSoosorvCandidate(x, y);
       return;
