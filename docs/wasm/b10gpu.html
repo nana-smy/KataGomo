@@ -1638,7 +1638,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function newGame() {
     resetBoard();
     if (worker) { try { worker.postMessage({type:'reset'}); } catch (_) {} }
-setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') + '先手' : '等待引擎装载…');
+setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' : '白') : '等待引擎装载…');
     $('loadMask').classList.toggle('show', !S.ready);
     updateAll();
     maybeAI();
@@ -1705,7 +1705,7 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
     S.last = parsed.length ? {x: parsed[parsed.length - 1].x, y: parsed[parsed.length - 1].y} : null;
     S.hint = null; S.turn = currentSide(); S.turnStart = Date.now();
     S.clock = {1: 0, 2: 0};
-    S.opening = { finalized: true };
+    S.opening = { finalized: true, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' };
     const w = parsed.length && winAt(parsed[parsed.length - 1].x, parsed[parsed.length - 1].y, parsed[parsed.length - 1].c);
     S.gameOver = !!(w && w.five);
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
@@ -1973,7 +1973,7 @@ setStatus(S.ready ? '新局开始 · 你执' + (S.human === 1 ? '黑' : '白') +
   setInterval(()=>{try{
     const cmdRaw=localStorage.getItem('kgCmd');
     if(cmdRaw){const cmd=JSON.parse(cmdRaw); if(cmd.id!==self.__kgCmdId){self.__kgCmdId=cmd.id;
-      if(cmd.type==='new'){S.human=Number(cmd.human)||2;S.ai=Number(cmd.ai)||(3-S.human);S.seconds=Number(cmd.seconds)||1;S.moves=[];S.cursor=0;S.redo=[];S.gameOver=false;S.thinking=false;S.last=null;S.hint=null;S.bestline='';S.evalLast=null;S.turn=1;S.clock={1:0,2:0};S.opening={finalized:false,phase:'offer',fifthCount:2,candidates:[]};S.turnStart=Date.now();S.req++;if(worker){try{worker.postMessage({type:'reset'});}catch(_){}}updateAll();if(S.ready&&S.ai===1){setTimeout(()=>aiMove(),50);}}
+      if(cmd.type==='new'){S.human=Number(cmd.human)||2;S.ai=Number(cmd.ai)||(3-S.human);S.seconds=Number(cmd.seconds)||1;S.moves=[];S.cursor=0;S.redo=[];S.gameOver=false;S.thinking=false;S.last=null;S.hint=null;S.bestline='';S.evalLast=null;S.turn=1;S.clock={1:0,2:0};S.opening={finalized:false,phase:'offer',fifthCount:2,candidates:[],name:'',code:'',category:''};S.turnStart=Date.now();S.req++;if(worker){try{worker.postMessage({type:'reset'});}catch(_){}}updateAll();if(S.ready&&S.ai===1){setTimeout(()=>aiMove(),50);}}
       else if(cmd.type==='move'){const x=Number(cmd.x),y=Number(cmd.y);if(x>=0&&y>=0&&x<N&&y<N){const made=applyMove(x,y,currentSide(),true);if(made&&cmd.ask!==false&&!S.gameOver){setTimeout(()=>askEngine('move'),30);}}}
     }}
     const last=S.moves.length?S.moves[S.moves.length-1]:null;
