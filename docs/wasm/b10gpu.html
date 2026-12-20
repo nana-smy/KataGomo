@@ -1368,7 +1368,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function applySoosorvSecondColor(humanSide) {
     const countSel = $('soosorvCount');
     if (countSel) S.opening.fifthCount = Math.max(1, Math.min(8, Number(countSel.value) || 2));
-    if (humanSide === 2) swapProvisionalColors();
+    if (humanSide !== S.human) swapProvisionalColors();
     S.human = humanSide;
     S.ai = 3 - humanSide;
     S.opening.phase = 'candidates';
