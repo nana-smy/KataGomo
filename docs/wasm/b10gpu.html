@@ -1241,12 +1241,9 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     updateAll();
     return m;
   }
-  function swapProvisionalColors() { S.moves.forEach(m => m.c = 3 - m.c); S.turn = currentSide(); }
   function resetEngineOpening() { if (worker) { try { worker.postMessage({type:'reset'}); } catch (_) {} } }
   function finalizeResponder(aiSide) {
-    const aiIsBlack = aiSide === 1;
-    if (aiIsBlack) swapProvisionalColors();
-    S.ai = aiIsBlack ? 1 : 2;
+    S.ai = aiSide === 1 ? 1 : 2;
     S.human = 3 - S.ai;
     S.opening.finalized = true;
     resetEngineOpening();
@@ -1268,7 +1265,6 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     else extendOpening();
   }
   function finalizeProposer(humanSide) {
-    if (humanSide === 2) swapProvisionalColors();
     S.human = humanSide;
     S.ai = 3 - humanSide;
     S.opening.finalized = true;
@@ -1324,7 +1320,6 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     soosorvSubmitCandidates();
   }
   function applySoosorvFirstColor(aiSide) {
-    if (aiSide === 1) swapProvisionalColors();
     S.ai = aiSide;
     S.human = 3 - aiSide;
     S.opening.phase = 'fourth';
@@ -1377,7 +1372,6 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function applySoosorvSecondColor(humanSide) {
     const countSel = $('soosorvCount');
     if (countSel) S.opening.fifthCount = Math.max(1, Math.min(8, Number(countSel.value) || 2));
-    if (humanSide !== S.human) swapProvisionalColors();
     S.human = humanSide;
     S.ai = 3 - humanSide;
     S.opening.phase = 'candidates';
