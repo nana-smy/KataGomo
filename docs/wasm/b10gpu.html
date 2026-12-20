@@ -1430,12 +1430,6 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.bestline = d.pv && d.pv.length ? d.pv.join(' → ') : d.move || '';
     appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${visits} visits · ${(ms / 1000).toFixed(1)}s`);
     if (d.error) { setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
-    const m = parse(d.move);
-    if (!m) { setStatus('引擎返回无效着法：' + d.move); updateEngineCard(); return; }
-    if (d.kind === 'hint') {
-      S.hint = m; setStatus('建议 <b>' + coord(m.x, m.y) + '</b> · ' + visits + ' visits');
-      updateAll(); return;
-    }
     if (d.kind === 'analyze') {
       if (d.error) {
         setStatus('引擎候选搜索失败，使用启发式候选');
@@ -1446,6 +1440,12 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       }
       applyAnalyzeCandidates(d);
       return;
+    }
+    const m = parse(d.move);
+    if (!m) { setStatus('引擎返回无效着法：' + d.move); updateEngineCard(); return; }
+    if (d.kind === 'hint') {
+      S.hint = m; setStatus('建议 <b>' + coord(m.x, m.y) + '</b> · ' + visits + ' visits');
+      updateAll(); return;
     }
     const made = applyMove(m.x, m.y, S.ai, true);
     if (made) {
