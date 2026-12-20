@@ -262,12 +262,19 @@ const char* kg_analyze(const char* movesCsv, int pla, double seconds, int count)
     g_bot->genMoveSynchronous(p, tc, 1.0);
 
     const Search* search = g_bot->getSearch();
+    ReportedSearchValues rootValues;
+    bool haveRootValues = search != nullptr && search->getRootValues(rootValues);
+    int64_t rootVisits = search != nullptr ? search->getRootVisits() : 0;
     vector<AnalysisData> analysis;
     if(search != nullptr) search->getAnalysisData(analysis, analyzeCount, false, 1, false);
 
     int want = analyzeCount;
     ostringstream out;
-    out << "{\"candidates\":[";
+    out << "{\"win\":" << (haveRootValues ? rootValues.winValue : 0.0)
+        << ",\"loss\":" << (haveRootValues ? rootValues.lossValue : 0.0)
+        << ",\"winLoss\":" << (haveRootValues ? rootValues.winLossValue : 0.0)
+        << ",\"visits\":" << rootVisits
+        << ",\"candidates\":[";
     bool first = true;
     for(const AnalysisData& data: analysis) {
       if(want <= 0) break;

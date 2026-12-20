@@ -1,4 +1,4 @@
-importScripts('dist/gpu/katago.js?v=rule4');
+importScripts('dist/gpu/katago.js?v=rule5');
 let M=null, ready=false, board=15;
 let LAST_N=1, gpuWorker=null, gpuSAB=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
 const GPU_IN=4, MAXB=16;
@@ -70,7 +70,7 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const KB='rule4';
+      const KB='rule5';
       const cfg=await (await fetch(d.cfg+'?v='+KB)).text();
       M=await createKataGo({kgGpuSAB:gpuSAB,kgGpuCtrl:8,mainScriptUrlOrBlob:new URL('dist/gpu/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL((f==='katago.wasm'?'dist/gpu/':'dist/')+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.kgGpuEval=self.kgGpuEval; M.kgGpuEvalCalls=self.kgGpuEvalCalls; const mpath=d.modelIsText?'/model.txt.gz':'/model.bin.gz';
@@ -93,7 +93,7 @@ self.onmessage=async(e)=>{
       const count=Math.max(1,Math.min(16,Number(d.count)||8));
       const raw=M.ccall('kg_analyze','string',['string','number','number','number'],[d.moves||'',d.color||1,Number(d.seconds)||3,count]);
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
-      result.req=d.req;result.kind='analyze';result.elapsed=Math.round(performance.now()-t0);
+      result.req=d.req;result.kind=d.mode==='choice'?'choice':'analyze';result.elapsed=Math.round(performance.now()-t0);
       if(result.error)result.error=String(result.error).slice(0,200);
       postMessage({type:'result',...result});
       return;
