@@ -1324,8 +1324,12 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     updateAll(); maybeAI();
   }
   function applySoosorvFourth() {
-    const m = bestHeuristicMove(2);
-    if (m) { applyMove(m.x, m.y, 2, true); maybeAI(); }
+    if (!S.ready || S.thinking || !worker) {
+      const m = bestHeuristicMove(2);
+      if (m) { applyMove(m.x, m.y, 2, true); maybeAI(); }
+      return;
+    }
+    askEngine('move');
   }
   function soosorvFirstChoose() {
     const b = boardArray();
@@ -1407,7 +1411,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.thinking = true; S.hint = null;
     $('thinking').classList.add('show');
     $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…';
-    const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y)).join(',');
+    const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
     worker.postMessage({type: kind === 'hint' ? 'hint' : 'genmove', req, moves, color: kind === 'hint' ? S.turn : S.ai, seconds: S.seconds});
     updateEngineCard();
   }
