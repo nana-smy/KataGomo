@@ -1287,6 +1287,34 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (!candidatesHas(m.x, m.y)) S.opening.candidates.push(m);
     }
   }
+  function askSoosorvCandidates() {
+    if (!S.ready || S.thinking || !worker) {
+      proposeSoosorvCandidates();
+      soosorvSubmitCandidates();
+      return;
+    }
+    const req = ++S.req;
+    S.thinking = true; S.hint = null;
+    $('thinking').classList.add('show');
+    const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
+    worker.postMessage({type: 'analyze', req, moves, color: S.ai, seconds: S.seconds, count: S.opening.fifthCount});
+    updateEngineCard();
+  }
+  function applyAnalyzeCandidates(d) {
+    const list = Array.isArray(d.candidates) ? d.candidates : [];
+    const b = boardArray();
+    for(const c of list) {
+      if(S.opening.candidates.length >= S.opening.fifthCount) break;
+      const m = parse(c.move);
+      if(!m) continue;
+      if(b[m.y * N + m.x]) continue;
+      if(candidatesHas(m.x, m.y) || symmetricCandidateHas(m.x, m.y)) continue;
+      S.opening.candidates.push({x: m.x, y: m.y});
+    }
+    if(S.opening.candidates.length < S.opening.fifthCount) proposeSoosorvCandidates();
+    updateAll();
+    soosorvSubmitCandidates();
+  }
   function applySoosorvFirstColor(aiSide) {
     if (aiSide === 1) swapProvisionalColors();
     S.ai = aiSide;
@@ -1327,7 +1355,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.opening.phase = 'candidates';
     S.opening.candidates = [];
     closeModal();
-    if (S.ai === 1) proposeSoosorvCandidates();
+    if (S.ai === 1) askSoosorvCandidates();
     setStatus('Soosorv-8 · 黑方提交 ' + S.opening.fifthCount + ' 个第五手候选');
     updateAll(); maybeAI();
   }
@@ -1357,7 +1385,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (stage === 'firstChoice') { setTimeout(soosorvFirstChoose, 120); return; }
       if (stage === 'fourth' && S.ai === 2) { setTimeout(applySoosorvFourth, 120); return; }
       if (stage === 'secondChoice') { setTimeout(soosorvAfterFourth, 120); return; }
-      if (stage === 'fifthOffer' && S.ai === 1) { proposeSoosorvCandidates(); soosorvSubmitCandidates(); return; }
+      if (stage === 'fifthOffer' && S.ai === 1) { askSoosorvCandidates(); return; }
       if (stage === 'pickFifth' && S.ai === 2) { setTimeout(() => pickSoosorvCandidate(0), 120); return; }
       return;
     }
@@ -1408,6 +1436,17 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       S.hint = m; setStatus('建议 <b>' + coord(m.x, m.y) + '</b> · ' + visits + ' visits');
       updateAll(); return;
     }
+    if (d.kind === 'analyze') {
+      if (d.error) {
+        setStatus('引擎候选搜索失败，使用启发式候选');
+        proposeSoosorvCandidates();
+        updateAll();
+        soosorvSubmitCandidates();
+        return;
+      }
+      applyAnalyzeCandidates(d);
+      return;
+    }
     const made = applyMove(m.x, m.y, S.ai, true);
     if (made) {
       made.win = Number.isFinite(win) ? win : null;
@@ -1429,7 +1468,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21.js?v=rule3');
+    worker = new Worker('engine-worker-b10gomoku-v21.js?v=rule4');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);

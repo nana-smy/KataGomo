@@ -45,7 +45,7 @@
 | `docs/wasm/dist/model.b10gomoku3.json` | 模型图描述 |
 | `docs/wasm/dist/model.b10gomoku3.f16.bin.gz` | f16 权重 |
 | `docs/wasm/dist/gtp-wasm-nn3.cfg` | 五子棋 GTP/WASM 配置，`numSearchThreads = 2` |
-| `cpp/wasm_bridge.cpp` | WASM C API：初始化规则映射、落子、genmove、reset |
+| `cpp/wasm_bridge.cpp` | WASM C API：初始化规则映射、落子、genmove、候选分析、reset |
 | `cpp/game/rules.{h,cpp}` | 基础规则枚举与规则解析；`FREESTYLE / STANDARD / RENJU` |
 | `cpp/neuralnet/eigenbackend.cpp` | Eigen/WebGPU 后端与 `kg_webgpu_eval` 桥 |
 | `cpp/search/` | KataGo MCTS 搜索、时间控制 |
@@ -96,7 +96,7 @@ localStorage.kgCmd = JSON.stringify({
 
 - `深度` 仍为 1 手，`VISITS` 只有几百；GPU 前向没有换成有效深搜。
 - MCTS 仍在 CPU；WebGPU 只接管神经网络前向，线程等待和树搜索会占 CPU。
-- Swap2 / Soosorv-8 目前只完成前端开局流程：AI 的选色判断、第四手和第五手候选使用本地启发式评分，尚未调用引擎搜索；26 种开局已在前端按 D4 对称识别，引擎级开局约束和更严格的开局同型识别仍待补齐。
+- Swap2 / Soosorv-8 的 AI 选色判断与第四手仍使用本地启发式评分；Soosorv-8 黑方第五手候选已接入引擎根节点候选分析，引擎返回不足时回退到启发式补全；26 种开局已在前端按 D4 对称识别，引擎级开局约束和更严格的开局同型识别仍待补齐。
 - 现有权重主要来自自由规则训练；标准/有禁手下规则判定已经对齐，但规则专属棋力仍可能需要后续训练或微调。
 - 旧标签页如果还开着 `?auto=1`，会再起一套搜索线程，导致 CPU 叠加。
 - Gomocalc 完整对弈复验（疏星、瑞星、丘月等平衡开局）尚未完成；不能把早期单步建议器观察写成棋力结论。
