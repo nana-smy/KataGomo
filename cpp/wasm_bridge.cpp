@@ -96,24 +96,22 @@ static ReplayMove parseReplayMove(const string& raw, int boardSize) {
 }
 
 static bool replayTargetMoves(const vector<ReplayMove>& target, string& error) {
-  size_t common = 0;
-  while(common < g_curMoves.size() && common < target.size() && g_curMoves[common] == target[common].loc) common++;
-  if(common < g_curMoves.size()) {
-    Board board(g_boardSize, g_boardSize);
-    BoardHistory hist(board, P_BLACK, g_bot->getRootHist().rules);
-    g_bot->setPosition(P_BLACK, board, hist);
-    g_curMoves.clear();
-    g_curToPlay = P_BLACK;
-  }
-  for(size_t i=g_curMoves.size(); i<target.size(); i++) {
-    Player pla = target[i].hasColor ? target[i].pla : g_curToPlay;
-    if(!g_bot->isLegalStrict(target[i].loc, pla) || !g_bot->makeMove(target[i].loc, pla)) {
+  Board board(g_boardSize, g_boardSize);
+  BoardHistory hist(board, P_BLACK, g_bot->getRootHist().rules);
+  g_curMoves.clear();
+  Player next = P_BLACK;
+  for(const ReplayMove& rm: target) {
+    Player pla = rm.hasColor ? rm.pla : next;
+    if(!hist.isLegal(board, rm.loc, pla)) {
       error = "illegal move";
       return false;
     }
-    g_curMoves.push_back(target[i].loc);
-    g_curToPlay = getOpp(pla);
+    hist.makeBoardMoveAssumeLegal(board, rm.loc, pla);
+    g_curMoves.push_back(rm.loc);
+    next = getOpp(pla);
   }
+  g_curToPlay = next;
+  g_bot->setPosition(g_curToPlay, board, hist);
   return true;
 }
 
