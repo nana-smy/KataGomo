@@ -1199,7 +1199,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (x < 0 || y < 0 || x >= N || y >= N) return null;
     if (S.cursor !== S.moves.length) { S.moves = S.moves.slice(0, S.cursor); S.redo = []; }
     if (S.gameOver) return null;
-    const side = currentSide();
+    const side = (c === 1 || c === 2) ? c : currentSide();
     c = side;
     if (boardArray()[y * N + x]) { toast('这里已有棋子'); return null; }
     if (c === 1 && (S.rule === 'renju' || S.rule === 'soosorv') && forbiddenAt(x, y, 1)) { toast(forbiddenAt(x, y, 1)); return null; }
