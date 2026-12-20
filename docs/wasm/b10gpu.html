@@ -885,7 +885,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       ctx.beginPath(); ctx.arc(cx, cy, r * 1.02, 0, Math.PI * 2);
       ctx.strokeStyle = '#3482FF'; ctx.lineWidth = Math.max(1.4, s / 330); ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
     }
-    if (S.showForbidden && (S.rule === 'renju' || S.rule === 'soosorv') && visibleMoves().length % 2 === 0) {
+    if (S.showForbidden && (S.rule === 'renju' || S.rule === 'soosorv') && currentSide() === 1) {
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         if (boardArray()[y * N + x]) continue;
         if (forbiddenAt(x, y, 1)) {
@@ -1233,7 +1233,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     } else if (S.moves.length >= N * N) {
       S.gameOver = true;
       setStatus('棋盘已满 · 和棋');
-    } else if (S.rule === 'renju' && c === 1 && w.over) {
+    } else if ((S.rule === 'renju' || S.rule === 'soosorv') && c === 1 && w.over) {
       // overline is not a win, but it's already handled by forbiddenAt
     } else {
       setStatus(fromAI ? 'KataGomo 已落子 · ' + coord(x, y) : '已落子 · ' + coord(x, y));
