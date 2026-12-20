@@ -507,7 +507,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   <header class="appbar">
     <div class="brand">
       <h1>五子棋</h1>
-      <p>十五路 · 自由规则 · KataGomo WASM · Miuix</p>
+      <p id="appSubtitle">十五路 · FREESTYLE · KataGomo WASM · Miuix</p>
     </div>
     <div class="appbar-right">
       <div class="pill-live" id="engineBadge"><i></i><span id="engineBadgeText">引擎装载中</span></div>
@@ -1023,6 +1023,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('turnSub').textContent = S.gameOver ? '对局已结束' : (!atEnd ? '点击棋盘从此刻继续' : aiTurn ? (S.thinking ? '正在搜索最优着法' : '准备落子') : (S.cursor ? '轮到你落子' : '点击棋盘开始'));
     $('analysisTurn').textContent = side === 1 ? '黑先' : '白先';
     $('ruleLabel').textContent = ruleName();
+    $('appSubtitle').textContent = '十五路 · ' + ruleName() + ' · KataGomo WASM · Miuix';
     $('threads').textContent = S.threads;
   }
   function fmtClock(sec) {
