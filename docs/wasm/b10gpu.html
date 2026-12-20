@@ -995,7 +995,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   }
   function bestHeuristicMove(side) {
     const b = boardArray();
-    for (const c of S.opening.candidates) b[c.y * N + c.x] = 3 - side;
+    for (const c of S.opening.candidates) b[c.y * N + c.x] = side;
     let best = null, bestScore = -1e18;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const idx = y * N + x;
@@ -1887,13 +1887,15 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         return;
       }
     }
-    if (openingProtocol() === 'soosorv' && stage === 'fifthOffer' && S.turn === 1) {
+    if (openingProtocol() === 'soosorv' && stage === 'fifthOffer' && S.turn === 1 && S.turn === S.human) {
       addSoosorvCandidate(x, y);
       return;
     }
     if (openingProtocol() === 'soosorv' && stage === 'pickFifth') {
-      const idx = S.opening.candidates.findIndex(c => c.x === x && c.y === y);
-      if (idx >= 0) pickSoosorvCandidate(idx);
+      if (S.turn === S.human) {
+        const idx = S.opening.candidates.findIndex(c => c.x === x && c.y === y);
+        if (idx >= 0) pickSoosorvCandidate(idx);
+      }
       return;
     }
     const openingOffer = openingActive() && stage === 'offer';
