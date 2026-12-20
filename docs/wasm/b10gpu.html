@@ -1241,7 +1241,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     updateAll();
     return m;
   }
-  function swapProvisionalColors() { S.moves.forEach(m => m.c = 3 - m.c); }
+  function swapProvisionalColors() { S.moves.forEach(m => m.c = 3 - m.c); S.turn = currentSide(); }
   function resetEngineOpening() { if (worker) { try { worker.postMessage({type:'reset'}); } catch (_) {} } }
   function finalizeResponder(aiSide) {
     const aiIsBlack = aiSide === 1;
@@ -1328,7 +1328,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.ai = aiSide;
     S.human = 3 - aiSide;
     S.opening.phase = 'fourth';
-    setStatus('Soosorv-8 · 白方下第四手');
+    setStatus('Soosorv-8 · ' + (S.ai === 2 ? '白方' : '黑方') + '下第四手');
     updateAll(); maybeAI();
   }
   function askSoosorvFirstChoice() {
@@ -1348,8 +1348,9 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   }
   function applySoosorvFourth() {
     if (!S.ready || S.thinking || !worker) {
-      const m = bestHeuristicMove(2);
-      if (m) { applyMove(m.x, m.y, 2, true); maybeAI(); }
+      const side = currentSide();
+      const m = bestHeuristicMove(side);
+      if (m) { applyMove(m.x, m.y, side, true); maybeAI(); }
       return;
     }
     askEngine('move');
@@ -1410,7 +1411,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (openingActive() && openingProtocol() === 'soosorv') {
       const stage = openingStage();
       if (stage === 'firstChoice') { setTimeout(askSoosorvFirstChoice, 120); return; }
-      if (stage === 'fourth' && S.ai === 2) { setTimeout(applySoosorvFourth, 120); return; }
+      if (stage === 'fourth' && S.ai === S.turn) { setTimeout(applySoosorvFourth, 120); return; }
       if (stage === 'secondChoice') { setTimeout(soosorvAfterFourth, 120); return; }
       if (stage === 'fifthOffer' && S.ai === 1) { askSoosorvCandidates(); return; }
       if (stage === 'pickFifth' && S.ai === 2) { setTimeout(() => pickSoosorvCandidate(0), 120); return; }
