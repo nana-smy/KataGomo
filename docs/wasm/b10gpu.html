@@ -899,7 +899,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   }
 
   // ---------- turn / clocks ----------
-  function currentSide() { return S.cursor % 2 === 0 ? 1 : 2; }
+  function currentSide() {
+    if (!S.cursor || !S.moves.length) return 1;
+    const last = S.moves[Math.min(S.cursor, S.moves.length) - 1];
+    return last ? 3 - last.c : 1;
+  }
   function openingProtocol() {
     if (S.rule === 'swap2') return 'swap2';
     if (S.rule === 'soosorv') return 'soosorv';
