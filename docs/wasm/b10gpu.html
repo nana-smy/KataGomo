@@ -1183,7 +1183,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         }
       }
       if (S.rule === 'standard') { if (n === 5) return {five: true, over: false}; }
-      else if (S.rule === 'renju' && c === 1) { if (n === 5) return {five: true, over: n > 5}; }
+      else if ((S.rule === 'renju' || S.rule === 'soosorv') && c === 1) {
+        if (n > 5) return {five: false, over: true};
+        return {five: true, over: false};
+      }
       else if (n >= 5) return {five: true, over: n > 5};
     }
     return {five: false, over: false};
