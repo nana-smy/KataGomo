@@ -1323,6 +1323,21 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     setStatus('Soosorv-8 · 白方下第四手');
     updateAll(); maybeAI();
   }
+  function askSoosorvFirstChoice() {
+    if (!S.ready || S.thinking || !worker) { soosorvFirstChoose(); return; }
+    const req = ++S.req;
+    S.thinking = true; S.hint = null;
+    $('thinking').classList.add('show');
+    $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…';
+    const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
+    worker.postMessage({type: 'analyze', mode: 'choice', req, moves, color: 2, seconds: S.seconds, count: 1});
+    updateEngineCard();
+  }
+  function applySoosorvFirstChoice(d) {
+    const winLoss = Number(d.winLoss);
+    const aiSide = Number.isFinite(winLoss) && winLoss < -0.05 ? 1 : 2;
+    applySoosorvFirstColor(aiSide);
+  }
   function applySoosorvFourth() {
     if (!S.ready || S.thinking || !worker) {
       const m = bestHeuristicMove(2);
@@ -1386,7 +1401,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     }
     if (openingActive() && openingProtocol() === 'soosorv') {
       const stage = openingStage();
-      if (stage === 'firstChoice') { setTimeout(soosorvFirstChoose, 120); return; }
+      if (stage === 'firstChoice') { setTimeout(askSoosorvFirstChoice, 120); return; }
       if (stage === 'fourth' && S.ai === 2) { setTimeout(applySoosorvFourth, 120); return; }
       if (stage === 'secondChoice') { setTimeout(soosorvAfterFourth, 120); return; }
       if (stage === 'fifthOffer' && S.ai === 1) { askSoosorvCandidates(); return; }
@@ -1434,6 +1449,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.bestline = d.pv && d.pv.length ? d.pv.join(' → ') : d.move || '';
     appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${visits} visits · ${(ms / 1000).toFixed(1)}s`);
     if (d.error) { setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
+    if (d.kind === 'choice') {
+      if (d.error) { setStatus('引擎选色失败，使用启发式选色'); soosorvFirstChoose(); return; }
+      applySoosorvFirstChoice(d);
+      return;
+    }
     if (d.kind === 'analyze') {
       if (d.error) {
         setStatus('引擎候选搜索失败，使用启发式候选');
@@ -1472,7 +1492,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21.js?v=rule4');
+    worker = new Worker('engine-worker-b10gomoku-v21.js?v=rule5');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);
