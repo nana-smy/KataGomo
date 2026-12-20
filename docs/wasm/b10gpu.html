@@ -1000,6 +1000,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const idx = y * N + x;
       if (b[idx]) continue;
+      if (side === 1 && forbiddenAt(x, y, 1)) continue;
       if (S.opening.candidates.some(c => sameSymmetry(x, y, c.x, c.y))) continue;
       b[idx] = side;
       const score = evalSide(b, side) - evalSide(b, 3 - side);
@@ -1282,6 +1283,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function addSoosorvCandidate(x, y) {
     if (S.opening.candidates.length >= S.opening.fifthCount) { toast('第五手候选已满'); return; }
     if (boardArray()[y * N + x]) { toast('这里已有棋子'); return; }
+    if (forbiddenAt(x, y, 1)) { toast('黑方禁手点，不能作为候选'); return; }
     if (candidatesHas(x, y)) { toast('候选已存在'); return; }
     if (symmetricCandidateHas(x, y)) { toast('候选与已有选点对称或旋转同型'); return; }
     S.opening.candidates.push({x, y});
@@ -1316,6 +1318,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       const m = parse(c.move);
       if(!m) continue;
       if(b[m.y * N + m.x]) continue;
+      if(forbiddenAt(m.x, m.y, 1)) continue;
       if(candidatesHas(m.x, m.y) || symmetricCandidateHas(m.x, m.y)) continue;
       S.opening.candidates.push({x: m.x, y: m.y});
     }
