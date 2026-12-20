@@ -1679,6 +1679,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     return '(;GM[1]FF[4]CA[UTF-8]AP[KataGomo-WASM]SZ[' + N + ']RU[' + ruleName() + ']PB[Human]PW[KataGomo]KM[0]' + rb + ')';
   }
   function loadSGF(text) {
+    const oldRule = S.rule;
     const sz = /SZ\[(\d+)\]/.exec(text);
     if (sz && Number(sz[1]) !== N) { toast('仅支持 15 路棋盘'); return false; }
     const ru = /RU\[([^\]]+)\]/.exec(text);
@@ -1711,7 +1712,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
     const winner = S.gameOver ? (parsed[parsed.length - 1].c === 1 ? '黑棋' : '白棋') + '五连' : '';
     setStatus(parsed.length ? '棋谱已载入 · ' + parsed.length + ' 手' + (winner ? ' · ' + winner : '') : '空棋谱已载入');
-    updateAll(); maybeAI();
+    updateAll();
+    if (oldRule !== S.rule) initWorker(); else maybeAI();
     return true;
   }
   function downloadSGF() {
