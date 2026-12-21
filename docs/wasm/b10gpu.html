@@ -1394,6 +1394,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (S.opening.candidates.length < S.opening.fifthCount) { toast('第五手候选数量不足'); return; }
     S.opening.phase = 'pick';
     if (S.ai === 2) setTimeout(() => pickSoosorvCandidate(0), 120);
+    else setStatus('Soosorv-8 · 请点击棋盘上的虚线圈，从 ' + S.opening.candidates.length + ' 个候选中选出第五手');
     updateAll();
   }
   function pickSoosorvCandidate(i) {
