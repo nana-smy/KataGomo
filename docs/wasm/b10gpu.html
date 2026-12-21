@@ -1708,8 +1708,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     let mm;
     while ((mm = re.exec(text))) {
       if (!mm[2] || mm[2] === 'tt') continue;
-      const x = mm[2].charCodeAt(0) - 97, y = mm[2].charCodeAt(1) - 97;
-      if (x < 0 || y < 0 || x >= N || y >= N) continue;
+      const coord = mm[2].toLowerCase();
+      const x = coord.charCodeAt(0) - 97;
+      const y = coord.length > 1 ? coord.charCodeAt(1) - 97 : NaN;
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= N || y >= N) continue;
       parsed.push({x, y, c: mm[1] === 'B' ? 1 : 2, win: null, visits: 0, time: 0, pv: []});
     }
     if (!parsed.length && !/;B\[\]/i.test(text)) { toast('没有解析到着法'); return false; }
