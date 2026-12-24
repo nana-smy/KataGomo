@@ -388,8 +388,10 @@ stride = stride / 2u;
 if (lid == 0u) {
 let mean = sums[0] / 225.0;
 out[c] = mean;
-out[pr.c + c] = mean * 0.1;
-out[pr.c * 2u + c] = maxs[0];
+// matches Eigen poolRowsValueHead: mean*(sqrtdiv-14)*0.1 and mean*((sqrtdiv-14)^2*0.01-0.1), sqrtdiv=sqrt(225)=15
+let d = 15.0 - 14.0;
+out[pr.c + c] = mean * d * 0.1;
+out[pr.c * 2u + c] = mean * (d * d * 0.01 - 0.1);
 }
 }`,
   matmul: `
@@ -659,7 +661,8 @@ async function runEval(spatial, global, outPolicy, outValue, slot) {
   GPU.staging[slot].unmap();
   outPolicy.set(f32.subarray(0, P));
   outValue.set(f32.subarray(P, P + 3));
-  probOut(outPolicy,outValue);
+  // NOTE: C++ nneval.cpp postprocessing expects RAW logits (it applies exp-softmax itself);
+  // do NOT softmax here or policy becomes near-uniform and value gets double-softmaxed.
 }
 
 // --- batched forward: group up to BATCH_MAX independent evals into one compute pass ---
@@ -735,7 +738,7 @@ async function runEvalBatch(jobs) {
     j.outPolicy.set(f32.subarray(0, P));
     j.outValue.set(f32.subarray(P, P + 3));
     try{if(!self.__dpol||self.__dpol<8){self.__dpol=(self.__dpol||0)+1;console.info("[dpol]",j.slot,j.outPolicy[0],j.outPolicy[1],j.outValue[0]);}}catch(e){}
-    probOut(j.outPolicy,j.outValue);
+    // raw logits only; see runEval note about nneval.cpp postprocessing
   }));
   GPU.batches = (GPU.batches || 0) + 1;
   GPU.batchJobs = (GPU.batchJobs || 0) + n;
@@ -780,7 +783,6 @@ async function runShared(msg) { self.__directPort=1;
       jobs.push(requestEval({spatial, global, outPolicy, outValue}));
     }
     await Promise.all(jobs);
-  self.__pN=(self.__pN||0)+1; if(self.__pN<=4)self.postMessage({type:'gpu-debug',text:'port eval '+self.__pN+' wasm='+(WASM_F32?1:0)+' gpu='+(GPU.ready?1:0)});
     Atomics.or(ctrl, 0, 1 << ((msg.seq || 0) & 31));
     Atomics.notify(ctrl, 0);
     GPU.evals = (GPU.evals || 0) + 1;
@@ -791,7 +793,7 @@ async function runShared(msg) { self.__directPort=1;
     Atomics.store(ctrl, 0, -1);
     Atomics.notify(ctrl, 0);
     throw err;
-  } finally { releaseSlot(slot); }
+  }
 }
 
 if (typeof BroadcastChannel !== 'undefined') {
