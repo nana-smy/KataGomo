@@ -40,7 +40,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu){
         try{
-          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v2.js?v=v4a':'gpu-worker.js?v=20261212b10'));
+          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v2.js?v=v4b':'gpu-worker.js?v=20261212b10'));
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),120000);
             gpuWorker.onmessage=(ev)=>{
@@ -71,7 +71,10 @@ self.onmessage=async(e)=>{
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
       const KB='rule5';
-      const cfg=await (await fetch(d.cfg+'?v='+KB)).text();
+      let cfg=await (await fetch(d.cfg+'?v='+KB)).text();
+      // GPU path: single NN server thread so all search threads' queries funnel into one batch
+      // (multiple Eigen server threads each call the WebGPU bridge and get serialized, forcing batch=1).
+      if(GPUReady) cfg += '\nnumEigenThreadsPerModel = 1\n';
       M=await createKataGo({kgGpuSAB:gpuSAB,kgGpuCtrl:8,mainScriptUrlOrBlob:new URL('dist/gpu/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL((f==='katago.wasm'?'dist/gpu/':'dist/')+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.kgGpuEval=self.kgGpuEval; M.kgGpuEvalCalls=self.kgGpuEvalCalls; const mpath=d.modelIsText?'/model.txt.gz':'/model.bin.gz';
       M.__kgGpuSAB=gpuSAB; M.kgGpuCtrl=8; M.__kgGpuWorker=gpuWorker; self.__kgGpuSAB=gpuSAB; self.__kgGpuWorker=gpuWorker;try{postMessage({type:'progress',pct:95,text:'mainSAB='+(M.__kgGpuSAB?1:0)+' ctor='+(typeof createKataGo)});}catch(e){}
