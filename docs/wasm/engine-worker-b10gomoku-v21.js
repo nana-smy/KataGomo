@@ -38,7 +38,7 @@ self.onmessage=async(e)=>{
     if(d.type==='init'){
       board=d.board||15;
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
-      if(navigator.gpu){
+      if(navigator.gpu && !d.forceCpu){
         try{
           gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v2.js?v=v4h':'gpu-worker.js?v=20261212b10'));
           await new Promise((res,rej)=>{
@@ -70,7 +70,7 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const KB='rule5d';
+      const KB='rule5e';
       let cfg=await (await fetch(d.cfg+'?v='+KB)).text();
       // GPU path: single NN server thread so all search threads' queries funnel into one batch
       // (multiple Eigen server threads each call the WebGPU bridge and get serialized, forcing batch=1).
