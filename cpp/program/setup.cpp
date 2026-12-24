@@ -305,7 +305,12 @@ vector<NNEvaluator*> Setup::initializeNNEvaluators(
     //and doesn't greatly benefit from having a bigger chunk of parallelizable work to do on the large scale.
     //So we just fix a size here that isn't crazy and saves memory, completely ignore what the user would have
     //specified for GPUs.
+#if defined(__EMSCRIPTEN__)
+    // WASM builds forward batches to the WebGPU worker; allow larger batches to amortize the sync roundtrip.
+    int nnMaxBatchSize = 16;
+#else
     int nnMaxBatchSize = 4;
+#endif
     cfg.markAllKeysUsedWithPrefix("nnMaxBatchSize");
     (void)defaultMaxBatchSize;
 #endif
