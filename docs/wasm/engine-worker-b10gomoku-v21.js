@@ -1,5 +1,5 @@
 importScripts('dist/gpu/katago.js?v=rule5');
-let M=null, ready=false, board=15;
+let M=null, ready=false, board=15, gRule='freestyle', gModelPath='/model.bin.gz';
 let LAST_N=1, gpuWorker=null, gpuSAB=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
 const GPU_IN=4, MAXB=16;
 const SP_STRIDE=22*225, GL_STRIDE=39, POL_STRIDE=225, VAL_STRIDE=3;
@@ -81,6 +81,7 @@ self.onmessage=async(e)=>{
       if(!M.FS){postMessage({type:'error',error:'M.FS missing'});return;}M.FS.writeFile(mpath,mb);M.FS.writeFile('/gtp.cfg',cfg);let __mlen=-1;try{__mlen=M.FS.readFile(mpath).length;}catch(e){}if(__mlen!==mb.length){postMessage({type:'error',error:'modelLen mismatch '+__mlen+' vs '+mb.length});return;}
       postMessage({type:'progress',pct:94,text:'加载搜索基线模型…'});
       const ruleId = d.rule || 'freestyle';
+      gRule=ruleId; gModelPath=mpath;
       const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[mpath,'/gtp.cfg',board,Math.min(16,Math.max(1,Number(d.threads)||8)),ruleId]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
       let basicRule=-1; try{basicRule=M.ccall('kg_get_basic_rule','number',[],[]);}catch(e){}
@@ -88,6 +89,18 @@ self.onmessage=async(e)=>{
       self.Module=M; self.Module.kgGpuEval=self.kgGpuEval; M.kgGpuEval=self.kgGpuEval;
     try{postMessage({type:'debug',text:'modFn='+(typeof self.Module.kgGpuEval)+' mFn='+(typeof M.kgGpuEval)+' basicRule='+basicRule});}catch(e){}
       setInterval(()=>{try{postMessage({type:'progress',pct:95,text:'ack='+(M.__kgSabAck||0)});}catch(e){}},500);ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':(d.nnWorker==='gpu-b10'?'WEBGPU-B10':'WEBGPU')):'EIGEN', rule:ruleId, basicRule});return;
+    }
+    if(d.type==='retune'){
+      if(!ready||!M){postMessage({type:'retune-done',ok:false,error:'not ready',threads:d.threads});return;}
+      try{
+        const nt=Math.min(16,Math.max(1,Number(d.threads)||8));
+        try{M.ccall('kg_free','number',[],[]);}catch(_){}
+        const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[gModelPath,'/gtp.cfg',board,nt,gRule]);
+        if(rc!==0){postMessage({type:'retune-done',ok:false,error:M.ccall('kg_last_error','string',[],[]),threads:nt});return;}
+        let basicRule=-1; try{basicRule=M.ccall('kg_get_basic_rule','number',[],[]);}catch(e){}
+        postMessage({type:'retune-done',ok:true,threads:nt,basicRule});
+      }catch(err){postMessage({type:'retune-done',ok:false,error:String(err&&err.message||err),threads:d.threads});}
+      return;
     }
     if(d.type==='reset'){ if(ready&&M){ try{M.ccall('kg_reset','number',[],[]);postMessage({type:'reset-ok'});}catch(e){postMessage({type:'reset-err',error:String(e)});} } return; }
     if(d.type==='analyze'){
