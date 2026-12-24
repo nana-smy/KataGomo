@@ -274,7 +274,85 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     if (ps0 < pr.p) { let id = oco3 * pr.p + ps0; out[id] = select(a30, a30 + out[id], pr.acc != 0u); }
     if (ps1 < pr.p) { let id = oco3 * pr.p + ps1; out[id] = select(a31, a31 + out[id], pr.acc != 0u); }
   }
-}`,  normR: `
+}`,  convT32x16: `
+struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
+@group(0) @binding(0) var<storage, read> inp: array<f32>;
+@group(0) @binding(1) var<storage, read> w: array<f32>;
+@group(0) @binding(2) var<storage, read_write> out: array<f32>;
+@group(0) @binding(3) var<uniform> pr: Params;
+var<workgroup> As: array<f32, 1024>;
+var<workgroup> Bs: array<f32, 512>;
+@compute @workgroup_size(16,8)
+fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+  let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
+  let oc0 = wid.x * 32u; let p0 = wid.y * 16u;
+  let K = pr.cin * pr.k * pr.k;
+  var a00 = 0.0;
+  var a01 = 0.0;
+  var a10 = 0.0;
+  var a11 = 0.0;
+  var k0: u32 = 0u;
+  loop {
+    if (k0 >= K) { break; }
+    for (var t:u32=0u; t<8u; t++) {
+      let ai = lin + t * 128u;
+      let ar = ai / 32u; let ac = ai % 32u;
+      var av: f32 = 0.0;
+      let kk = k0 + ar;
+      if (oc0 + ac < pr.cout && kk < K) { av = w[(oc0 + ac) * K + kk]; }
+      As[ai] = av;
+    }
+    for (var t:u32=0u; t<4u; t++) {
+      let bi = lin + t * 128u;
+      let br = bi / 16u; let bc = bi % 16u;
+      var bv: f32 = 0.0;
+      let kk = k0 + br;
+      let pos = p0 + bc;
+      if (kk < K && pos < pr.p) {
+        let ic = kk / (pr.k * pr.k);
+        let rem = kk % (pr.k * pr.k);
+        let ky = rem / pr.k; let kx = rem % pr.k;
+        let px = pos % 15u; let py = pos / 15u;
+        let ix = i32(px) + i32(kx) - i32(pr.pad);
+        let iy = i32(py) + i32(ky) - i32(pr.pad);
+        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
+          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
+        }
+      }
+      Bs[bi] = bv;
+    }
+    workgroupBarrier();
+    let ca = tx * 2u;
+    let cb = tx * 2u + 1u;
+    let ra = ty * 2u;
+    let rb = ty * 2u + 1u;
+    for (var q:u32=0u; q<32u; q++) {
+      let s0 = As[q * 32u + ca];
+      let s1 = As[q * 32u + cb];
+      let b0 = Bs[q * 16u + ra];
+      let b1 = Bs[q * 16u + rb];
+      a00 = a00 + s0 * b0;
+      a01 = a01 + s0 * b1;
+      a10 = a10 + s1 * b0;
+      a11 = a11 + s1 * b1;
+    }
+    workgroupBarrier();
+    k0 = k0 + 32u;
+  }
+  let oco0 = oc0 + tx * 2u;
+  let oco1 = oc0 + tx * 2u + 1u;
+  let ps0 = p0 + ty * 2u;
+  let ps1 = p0 + ty * 2u + 1u;
+  if (oco0 < pr.cout) {
+    if (ps0 < pr.p) { let id = oco0 * pr.p + ps0; out[id] = select(a00, a00 + out[id], pr.acc != 0u); }
+    if (ps1 < pr.p) { let id = oco0 * pr.p + ps1; out[id] = select(a01, a01 + out[id], pr.acc != 0u); }
+  }
+  if (oco1 < pr.cout) {
+    if (ps0 < pr.p) { let id = oco1 * pr.p + ps0; out[id] = select(a10, a10 + out[id], pr.acc != 0u); }
+    if (ps1 < pr.p) { let id = oco1 * pr.p + ps1; out[id] = select(a11, a11 + out[id], pr.acc != 0u); }
+  }
+}`,
+  normR: `
 struct Params { c:u32, p:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> scale: array<f32>;
@@ -487,11 +565,11 @@ function prepareOps(slot) {
       const out = getTensor(op.out, op.cout, op.p || P);
       const w = getWeight(op.w);
       const ub = uniform([op.cin, op.cout, op.k, op.pad || 0, op.acc ? 1 : 0, op.p || P]);
-      const bg = bindGroup('convT64x32', [
+      const bg = bindGroup('convT32x16', [
         {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:w}},
         {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
       ]);
-      GPU.prepared[slot].push({kind:'convT64x32', bg, x:Math.ceil(op.cout/64), y:Math.ceil((op.p||P)/32)});
+      GPU.prepared[slot].push({kind:'convT32x16', bg, x:Math.ceil(op.cout/32), y:Math.ceil((op.p||P)/16)});
     } else if (op.op === 'norm') {
       const c = op.c, p = op.p || P;
       const inp = getTensor(op.in, c, p);
@@ -600,7 +678,7 @@ async function loadModel() {
   DUMMY_BIAS = device.createBuffer({size:ones.byteLength, usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
   device.queue.writeBuffer(DUMMY_SCALE, 0, ones);
   device.queue.writeBuffer(DUMMY_BIAS, 0, new Float32Array(128));
-  for (const kind of ['convT64x32','norm','normR','act','actR','gpool','vpool','matmul','addvec']) {
+  for (const kind of ['convT64x32','convT32x16','norm','normR','act','actR','gpool','vpool','matmul','addvec']) {
     try {
       const mod = device.createShaderModule({code:SHADERS[kind]});
       const info = await mod.getCompilationInfo();
