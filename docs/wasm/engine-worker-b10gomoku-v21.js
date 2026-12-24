@@ -70,7 +70,7 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const KB='rule5b';
+      const KB='rule5c';
       let cfg=await (await fetch(d.cfg+'?v='+KB)).text();
       // GPU path: single NN server thread so all search threads' queries funnel into one batch
       // (multiple Eigen server threads each call the WebGPU bridge and get serialized, forcing batch=1).

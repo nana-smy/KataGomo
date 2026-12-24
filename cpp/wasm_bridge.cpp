@@ -31,7 +31,7 @@ static unique_ptr<Logger> g_logger;
 static unique_ptr<Rand> g_rand;
 static NNEvaluator* g_nn = nullptr;
 static AsyncBot* g_bot = nullptr;
-static constexpr int64_t WEB_MAX_PLAYOUTS = 300;
+static constexpr int64_t WEB_MAX_PLAYOUTS = 5000;
 static int g_boardSize = 15;
 static int g_basicRule = Rules::BASICRULE_FREESTYLE;
 static vector<Loc> g_curMoves;
