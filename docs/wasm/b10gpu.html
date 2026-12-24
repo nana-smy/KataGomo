@@ -689,7 +689,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     showNumbers: true, showCoords: true, showForbidden: false,
     showClock: true, showLog: false, showAnalysis: true,
     clock: {1: 0, 2: 0}, turnStart: Date.now(), backend: 'EIGEN',
-    threads: 2, style: 'normal', level: 3, editMode: false, workerGen: 0,
+    threads: 16, style: 'normal', level: 3, editMode: false, workerGen: 0,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' }
@@ -1505,7 +1505,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21.js?v=rule6');
+    worker = new Worker('engine-worker-b10gomoku-v21.js?v=rule7');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);
