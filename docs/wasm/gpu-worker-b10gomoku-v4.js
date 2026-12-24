@@ -274,117 +274,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     if (ps0 < pr.p) { let id = oco3 * pr.p + ps0; out[id] = select(a30, a30 + out[id], pr.acc != 0u); }
     if (ps1 < pr.p) { let id = oco3 * pr.p + ps1; out[id] = select(a31, a31 + out[id], pr.acc != 0u); }
   }
-}`,  convF: `
-struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
-@group(0) @binding(0) var<storage, read> inp: array<f32>;
-@group(0) @binding(1) var<storage, read> w: array<f32>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@group(0) @binding(3) var<uniform> pr: Params;
-@group(0) @binding(4) var<storage, read_write> fout: array<f32>;
-@group(0) @binding(5) var<storage, read> nscale: array<f32>;
-@group(0) @binding(6) var<storage, read> nbias: array<f32>;
-fn tanhF(x:f32) -> f32 { let xc = clamp(x, -20.0, 20.0); let e = exp(2.0 * xc); return (e - 1.0) / (e + 1.0); }
-fn mishF(x:f32) -> f32 {
-  var sp = log(1.0 + exp(min(x, 20.0)));
-  if (x > 20.0) { sp = x; }
-  return x * tanhF(sp);
-}
-var<workgroup> As: array<f32, 1024>;
-var<workgroup> Bs: array<f32, 512>;
-@compute @workgroup_size(16,16)
-fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
-  let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
-  let oc0 = wid.x * 64u; let p0 = wid.y * 32u;
-  let K = pr.cin * pr.k * pr.k;
-  var a00 = 0.0;
-  var a01 = 0.0;
-  var a10 = 0.0;
-  var a11 = 0.0;
-  var a20 = 0.0;
-  var a21 = 0.0;
-  var a30 = 0.0;
-  var a31 = 0.0;
-  var k0: u32 = 0u;
-  loop {
-    if (k0 >= K) { break; }
-    for (var t:u32=0u; t<4u; t++) {
-      let ai = lin + t * 256u;
-      let ar = ai / 16u; let ac = ai % 16u;
-      var av: f32 = 0.0;
-      if (oc0 + ar < pr.cout && k0 + ac < K) { av = w[(oc0 + ar) * K + k0 + ac]; }
-      As[ai] = av;
-    }
-    for (var t:u32=0u; t<2u; t++) {
-      let bi = lin + t * 256u;
-      let br = bi / 32u; let bc = bi % 32u;
-      var bv: f32 = 0.0;
-      let kk = k0 + br;
-      if (kk < K && p0 + bc < pr.p) {
-        let ic = kk / (pr.k * pr.k);
-        let rem = kk % (pr.k * pr.k);
-        let ky = rem / pr.k; let kx = rem % pr.k;
-        let pos = p0 + bc;
-        let px = pos % 15u; let py = pos / 15u;
-        let ix = i32(px) + i32(kx) - i32(pr.pad);
-        let iy = i32(py) + i32(ky) - i32(pr.pad);
-        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
-          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
-        }
-      }
-      Bs[bi] = bv;
-    }
-    workgroupBarrier();
-    let ar0 = (tx * 4u + 0u) * 16u;
-    let ar1 = (tx * 4u + 1u) * 16u;
-    let ar2 = (tx * 4u + 2u) * 16u;
-    let ar3 = (tx * 4u + 3u) * 16u;
-    let bc0 = ty * 2u + 0u;
-    let bc1 = ty * 2u + 1u;
-    for (var q:u32=0u; q<16u; q++) {
-      let s0 = As[ar0 + q];
-      let s1 = As[ar1 + q];
-      let s2 = As[ar2 + q];
-      let s3 = As[ar3 + q];
-      a00 = a00 + s0 * Bs[q * 32u + bc0];
-      a01 = a01 + s0 * Bs[q * 32u + bc1];
-      a10 = a10 + s1 * Bs[q * 32u + bc0];
-      a11 = a11 + s1 * Bs[q * 32u + bc1];
-      a20 = a20 + s2 * Bs[q * 32u + bc0];
-      a21 = a21 + s2 * Bs[q * 32u + bc1];
-      a30 = a30 + s3 * Bs[q * 32u + bc0];
-      a31 = a31 + s3 * Bs[q * 32u + bc1];
-    }
-    workgroupBarrier();
-    k0 = k0 + 16u;
-  }
-  let oco0 = oc0 + tx * 4u + 0u;
-  let oco1 = oc0 + tx * 4u + 1u;
-  let oco2 = oc0 + tx * 4u + 2u;
-  let oco3 = oc0 + tx * 4u + 3u;
-  let ps0 = p0 + ty * 2u + 0u;
-  let ps1 = p0 + ty * 2u + 1u;
-  if (oco0 < pr.cout) {
-    let sc0 = nscale[oco0]; let bi0 = nbias[oco0];
-    if (ps0 < pr.p) { let id = oco0 * pr.p + ps0; var v = a00; if (pr.acc != 0u) { v = v + out[id]; } out[id] = v; fout[id] = mishF(v * sc0 + bi0); }
-    if (ps1 < pr.p) { let id = oco0 * pr.p + ps1; var v = a01; if (pr.acc != 0u) { v = v + out[id]; } out[id] = v; fout[id] = mishF(v * sc0 + bi0); }
-  }
-  if (oco1 < pr.cout) {
-    let sc1 = nscale[oco1]; let bi1 = nbias[oco1];
-    if (ps0 < pr.p) { let id = oco1 * pr.p + ps0; var v = a10; if (pr.acc != 0u) { v = v + out[id]; } out[id] = v; fout[id] = mishF(v * sc1 + bi1); }
-    if (ps1 < pr.p) { let id = oco1 * pr.p + ps1; var v = a11; if (pr.acc != 0u) { v = v + out[id]; } out[id] = v; fout[id] = mishF(v * sc1 + bi1); }
-  }
-  if (oco2 < pr.cout) {
-    let sc2 = nscale[oco2]; let bi2 = nbias[oco2];
-    if (ps0 < pr.p) { let id = oco2 * pr.p + ps0; var v = a20; if (pr.acc != 0u) { v = v + out[id]; } out[id] = v; fout[id] = mishF(v * sc2 + bi2); }
-    if (ps1 < pr.p) { let id = oco2 * pr.p + ps1; var v = a21; if (pr.acc != 0u) { v = v + out[id]; } out[id] = v; fout[id] = mishF(v * sc2 + bi2); }
-  }
-  if (oco3 < pr.cout) {
-    let sc3 = nscale[oco3]; let bi3 = nbias[oco3];
-    if (ps0 < pr.p) { let id = oco3 * pr.p + ps0; var v = a30; if (pr.acc != 0u) { v = v + out[id]; } out[id] = v; fout[id] = mishF(v * sc3 + bi3); }
-    if (ps1 < pr.p) { let id = oco3 * pr.p + ps1; var v = a31; if (pr.acc != 0u) { v = v + out[id]; } out[id] = v; fout[id] = mishF(v * sc3 + bi3); }
-  }
-}`,
-  normR: `
+}`,  normR: `
 struct Params { c:u32, p:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> scale: array<f32>;
@@ -530,32 +420,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (c >= pr.c || p >= pr.p) { return; }
   let idx = c * pr.p + p;
   out[idx] = inp[idx] + vec[c];
-}`,
-  addvecN: `
-struct Params { c:u32, p:u32 };
-@group(0) @binding(0) var<storage, read> inp: array<f32>;
-@group(0) @binding(1) var<storage, read> vec: array<f32>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@group(0) @binding(3) var<uniform> pr: Params;
-@group(0) @binding(4) var<storage, read_write> fout: array<f32>;
-@group(0) @binding(5) var<storage, read> nscale: array<f32>;
-@group(0) @binding(6) var<storage, read> nbias: array<f32>;
-fn tanhF(x:f32) -> f32 { let xc = clamp(x, -20.0, 20.0); let e = exp(2.0 * xc); return (e - 1.0) / (e + 1.0); }
-fn mishF(x:f32) -> f32 {
-  var sp = log(1.0 + exp(min(x, 20.0)));
-  if (x > 20.0) { sp = x; }
-  return x * tanhF(sp);
-}
-@compute @workgroup_size(16,16)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let c = gid.x; let p = gid.y;
-  if (c >= pr.c || p >= pr.p) { return; }
-  let idx = c * pr.p + p;
-  let v = inp[idx] + vec[c];
-  out[idx] = v;
-  fout[idx] = mishF(v * nscale[c] + nbias[c]);
 }`
-
 };
 
 function f16ToF32(h) {
@@ -622,26 +487,11 @@ function prepareOps(slot) {
       const out = getTensor(op.out, op.cout, op.p || P);
       const w = getWeight(op.w);
       const ub = uniform([op.cin, op.cout, op.k, op.pad || 0, op.acc ? 1 : 0, op.p || P]);
-      const nx = m.ops[oi + 1];
-      if (nx && nx.op === 'norm' && nx.in === op.out && nx.c === op.cout && (nx.p || P) === (op.p || P)) {
-        // Fused conv + norm(mish): raw/residual out is still written; fused output goes to norm's out.
-        const fout = getTensor(nx.out, nx.c, nx.p || P);
-        const sc = getWeight(nx.scale), bi = getWeight(nx.bias);
-        const bg = bindGroup('convF', [
-          {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:w}},
-          {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}},
-          {binding:4, resource:{buffer:fout}}, {binding:5, resource:{buffer:sc}},
-          {binding:6, resource:{buffer:bi}}
-        ]);
-        GPU.prepared[slot].push({kind:'convF', bg, x:Math.ceil(op.cout/64), y:Math.ceil((op.p||P)/32)});
-        oi++;
-      } else {
-        const bg = bindGroup('convT64x32', [
-          {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:w}},
-          {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
-        ]);
-        GPU.prepared[slot].push({kind:'convT64x32', bg, x:Math.ceil(op.cout/64), y:Math.ceil((op.p||P)/32)});
-      }
+      const bg = bindGroup('convT64x32', [
+        {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:w}},
+        {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
+      ]);
+      GPU.prepared[slot].push({kind:'convT64x32', bg, x:Math.ceil(op.cout/64), y:Math.ceil((op.p||P)/32)});
     } else if (op.op === 'norm') {
       const c = op.c, p = op.p || P;
       const inp = getTensor(op.in, c, p);
@@ -699,25 +549,11 @@ function prepareOps(slot) {
       const out = getTensor(op.out, c, p);
       const vec = GPU.meta.weights[op.vec] ? getWeight(op.vec) : getTensor(op.vec, c, 1);
       const ub = uniform([c, p]);
-      const nx = m.ops[oi + 1];
-      if (nx && nx.op === 'norm' && nx.in === op.out && nx.c === c && (nx.p || P) === p) {
-        const fout = getTensor(nx.out, nx.c, nx.p || P);
-        const sc = getWeight(nx.scale), bi = getWeight(nx.bias);
-        const bg = bindGroup('addvecN', [
-          {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:vec}},
-          {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}},
-          {binding:4, resource:{buffer:fout}}, {binding:5, resource:{buffer:sc}},
-          {binding:6, resource:{buffer:bi}}
-        ]);
-        GPU.prepared[slot].push({kind:'addvecN', bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
-        oi++;
-      } else {
-        const bg = bindGroup('addvec', [
-          {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:vec}},
-          {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
-        ]);
-        GPU.prepared[slot].push({kind:'addvec', bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
-      }
+      const bg = bindGroup('addvec', [
+        {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:vec}},
+        {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
+      ]);
+      GPU.prepared[slot].push({kind:'addvec', bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
     } else {
       throw new Error('unknown op ' + op.op);
     }
@@ -764,7 +600,7 @@ async function loadModel() {
   DUMMY_BIAS = device.createBuffer({size:ones.byteLength, usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
   device.queue.writeBuffer(DUMMY_SCALE, 0, ones);
   device.queue.writeBuffer(DUMMY_BIAS, 0, new Float32Array(128));
-  for (const kind of ['convT64x32','convF','norm','normR','act','actR','gpool','vpool','matmul','addvec','addvecN']) {
+  for (const kind of ['convT64x32','norm','normR','act','actR','gpool','vpool','matmul','addvec']) {
     try {
       const mod = device.createShaderModule({code:SHADERS[kind]});
       const info = await mod.getCompilationInfo();
