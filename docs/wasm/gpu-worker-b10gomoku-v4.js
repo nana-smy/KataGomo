@@ -179,7 +179,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
   }
 }`,
   convT64x32: `
-struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
+struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> w: array<f32>;
 @group(0) @binding(2) var<storage, read_write> out: array<f32>;
@@ -190,6 +190,7 @@ var<workgroup> Bs: array<f32, 512>;
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
   let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
   let oc0 = wid.x * 64u; let p0 = wid.y * 32u;
+  let ib = wid.z * pr.stride; let ob = wid.z * pr.ostride;
   let K = pr.cin * pr.k * pr.k;
   var a00 = 0.0;
   var a01 = 0.0;
@@ -223,7 +224,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
         let ix = i32(px) + i32(kx) - i32(pr.pad);
         let iy = i32(py) + i32(ky) - i32(pr.pad);
         if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
-          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
+          bv = inp[ib + ic * pr.p + u32(iy) * 15u + u32(ix)];
         }
       }
       Bs[bi] = bv;
@@ -259,101 +260,23 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
   let ps0 = p0 + ty * 2u + 0u;
   let ps1 = p0 + ty * 2u + 1u;
   if (oco0 < pr.cout) {
-    if (ps0 < pr.p) { let id = oco0 * pr.p + ps0; out[id] = select(a00, a00 + out[id], pr.acc != 0u); }
-    if (ps1 < pr.p) { let id = oco0 * pr.p + ps1; out[id] = select(a01, a01 + out[id], pr.acc != 0u); }
+    if (ps0 < pr.p) { let id = ob + oco0 * pr.p + ps0; out[id] = select(a00, a00 + out[id], pr.acc != 0u); }
+    if (ps1 < pr.p) { let id = ob + oco0 * pr.p + ps1; out[id] = select(a01, a01 + out[id], pr.acc != 0u); }
   }
   if (oco1 < pr.cout) {
-    if (ps0 < pr.p) { let id = oco1 * pr.p + ps0; out[id] = select(a10, a10 + out[id], pr.acc != 0u); }
-    if (ps1 < pr.p) { let id = oco1 * pr.p + ps1; out[id] = select(a11, a11 + out[id], pr.acc != 0u); }
+    if (ps0 < pr.p) { let id = ob + oco1 * pr.p + ps0; out[id] = select(a10, a10 + out[id], pr.acc != 0u); }
+    if (ps1 < pr.p) { let id = ob + oco1 * pr.p + ps1; out[id] = select(a11, a11 + out[id], pr.acc != 0u); }
   }
   if (oco2 < pr.cout) {
-    if (ps0 < pr.p) { let id = oco2 * pr.p + ps0; out[id] = select(a20, a20 + out[id], pr.acc != 0u); }
-    if (ps1 < pr.p) { let id = oco2 * pr.p + ps1; out[id] = select(a21, a21 + out[id], pr.acc != 0u); }
+    if (ps0 < pr.p) { let id = ob + oco2 * pr.p + ps0; out[id] = select(a20, a20 + out[id], pr.acc != 0u); }
+    if (ps1 < pr.p) { let id = ob + oco2 * pr.p + ps1; out[id] = select(a21, a21 + out[id], pr.acc != 0u); }
   }
   if (oco3 < pr.cout) {
-    if (ps0 < pr.p) { let id = oco3 * pr.p + ps0; out[id] = select(a30, a30 + out[id], pr.acc != 0u); }
-    if (ps1 < pr.p) { let id = oco3 * pr.p + ps1; out[id] = select(a31, a31 + out[id], pr.acc != 0u); }
+    if (ps0 < pr.p) { let id = ob + oco3 * pr.p + ps0; out[id] = select(a30, a30 + out[id], pr.acc != 0u); }
+    if (ps1 < pr.p) { let id = ob + oco3 * pr.p + ps1; out[id] = select(a31, a31 + out[id], pr.acc != 0u); }
   }
-}`,  convT32x16: `
-struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32 };
-@group(0) @binding(0) var<storage, read> inp: array<f32>;
-@group(0) @binding(1) var<storage, read> w: array<f32>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@group(0) @binding(3) var<uniform> pr: Params;
-var<workgroup> As: array<f32, 1024>;
-var<workgroup> Bs: array<f32, 512>;
-@compute @workgroup_size(16,8)
-fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
-  let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
-  let oc0 = wid.x * 32u; let p0 = wid.y * 16u;
-  let K = pr.cin * pr.k * pr.k;
-  var a00 = 0.0;
-  var a01 = 0.0;
-  var a10 = 0.0;
-  var a11 = 0.0;
-  var k0: u32 = 0u;
-  loop {
-    if (k0 >= K) { break; }
-    for (var t:u32=0u; t<8u; t++) {
-      let ai = lin + t * 128u;
-      let ar = ai / 32u; let ac = ai % 32u;
-      var av: f32 = 0.0;
-      let kk = k0 + ar;
-      if (oc0 + ac < pr.cout && kk < K) { av = w[(oc0 + ac) * K + kk]; }
-      As[ai] = av;
-    }
-    for (var t:u32=0u; t<4u; t++) {
-      let bi = lin + t * 128u;
-      let br = bi / 16u; let bc = bi % 16u;
-      var bv: f32 = 0.0;
-      let kk = k0 + br;
-      let pos = p0 + bc;
-      if (kk < K && pos < pr.p) {
-        let ic = kk / (pr.k * pr.k);
-        let rem = kk % (pr.k * pr.k);
-        let ky = rem / pr.k; let kx = rem % pr.k;
-        let px = pos % 15u; let py = pos / 15u;
-        let ix = i32(px) + i32(kx) - i32(pr.pad);
-        let iy = i32(py) + i32(ky) - i32(pr.pad);
-        if (ix >= 0 && iy >= 0 && ix < 15 && iy < 15) {
-          bv = inp[ic * pr.p + u32(iy) * 15u + u32(ix)];
-        }
-      }
-      Bs[bi] = bv;
-    }
-    workgroupBarrier();
-    let ca = tx * 2u;
-    let cb = tx * 2u + 1u;
-    let ra = ty * 2u;
-    let rb = ty * 2u + 1u;
-    for (var q:u32=0u; q<32u; q++) {
-      let s0 = As[q * 32u + ca];
-      let s1 = As[q * 32u + cb];
-      let b0 = Bs[q * 16u + ra];
-      let b1 = Bs[q * 16u + rb];
-      a00 = a00 + s0 * b0;
-      a01 = a01 + s0 * b1;
-      a10 = a10 + s1 * b0;
-      a11 = a11 + s1 * b1;
-    }
-    workgroupBarrier();
-    k0 = k0 + 32u;
-  }
-  let oco0 = oc0 + tx * 2u;
-  let oco1 = oc0 + tx * 2u + 1u;
-  let ps0 = p0 + ty * 2u;
-  let ps1 = p0 + ty * 2u + 1u;
-  if (oco0 < pr.cout) {
-    if (ps0 < pr.p) { let id = oco0 * pr.p + ps0; out[id] = select(a00, a00 + out[id], pr.acc != 0u); }
-    if (ps1 < pr.p) { let id = oco0 * pr.p + ps1; out[id] = select(a01, a01 + out[id], pr.acc != 0u); }
-  }
-  if (oco1 < pr.cout) {
-    if (ps0 < pr.p) { let id = oco1 * pr.p + ps0; out[id] = select(a10, a10 + out[id], pr.acc != 0u); }
-    if (ps1 < pr.p) { let id = oco1 * pr.p + ps1; out[id] = select(a11, a11 + out[id], pr.acc != 0u); }
-  }
-}`,
-  normR: `
-struct Params { c:u32, p:u32 };
+}`,  normR: `
+struct Params { c:u32, p:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> scale: array<f32>;
 @group(0) @binding(2) var<storage, read> bias: array<f32>;
@@ -363,11 +286,12 @@ struct Params { c:u32, p:u32 };
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let c = gid.x; let p = gid.y;
   if (c >= pr.c || p >= pr.p) { return; }
+  let ib = gid.z * pr.stride; let ob = gid.z * pr.ostride;
   let idx = c * pr.p + p;
-  out[idx] = max(inp[idx] * scale[c] + bias[c], 0.0);
+  out[ob + idx] = max(inp[ib + idx] * scale[c] + bias[c], 0.0);
 }`,
   actR: `
-struct Params { c:u32, p:u32 };
+struct Params { c:u32, p:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read_write> out: array<f32>;
 @group(0) @binding(2) var<uniform> pr: Params;
@@ -375,10 +299,11 @@ struct Params { c:u32, p:u32 };
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   if (i >= pr.c * pr.p) { return; }
-  out[i] = max(inp[i], 0.0);
+  let ib = gid.z * pr.stride; let ob = gid.z * pr.ostride;
+  out[ob + i] = max(inp[ib + i], 0.0);
 }`,
   norm: `
-struct Params { c:u32, p:u32 };
+struct Params { c:u32, p:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> scale: array<f32>;
 @group(0) @binding(2) var<storage, read> bias: array<f32>;
@@ -394,11 +319,12 @@ fn mishF(x:f32) -> f32 {
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let c = gid.x; let p = gid.y;
   if (c >= pr.c || p >= pr.p) { return; }
+  let ib = gid.z * pr.stride; let ob = gid.z * pr.ostride;
   let idx = c * pr.p + p;
-  out[idx] = mishF(inp[idx] * scale[c] + bias[c]);
+  out[ob + idx] = mishF(inp[ib + idx] * scale[c] + bias[c]);
 }`,
   act: `
-struct Params { c:u32, p:u32 };
+struct Params { c:u32, p:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read_write> out: array<f32>;
 @group(0) @binding(2) var<uniform> pr: Params;
@@ -412,10 +338,11 @@ fn mishF(x:f32) -> f32 {
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   if (i >= pr.c * pr.p) { return; }
-  out[i] = mishF(inp[i]);
+  let ib = gid.z * pr.stride; let ob = gid.z * pr.ostride;
+  out[ob + i] = mishF(inp[ib + i]);
 }`,
   gpool: `
-struct Params { c:u32, p:u32 };
+struct Params { c:u32, p:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read_write> out: array<f32>;
 @group(0) @binding(2) var<uniform> pr: Params;
@@ -424,8 +351,9 @@ var<workgroup> maxs: array<f32, 256>;
 @compute @workgroup_size(256)
 fn main(@builtin(local_invocation_index) lid: u32, @builtin(workgroup_id) wid: vec3<u32>) {
   let c = wid.x;
+  let ib = wid.z * pr.stride; let ob = wid.z * pr.ostride;
   var s = 0.0; var m = -1e30;
-  if (lid < 225u) { let v = inp[c * 225u + lid]; s = v; m = v; }
+  if (lid < 225u) { let v = inp[ib + c * 225u + lid]; s = v; m = v; }
   sums[lid] = s; maxs[lid] = m;
   workgroupBarrier();
   var stride:u32 = 128u;
@@ -437,13 +365,13 @@ fn main(@builtin(local_invocation_index) lid: u32, @builtin(workgroup_id) wid: v
   }
   if (lid == 0u) {
     let mean = sums[0] / 225.0;
-    out[c] = mean;
-    out[pr.c + c] = mean * 0.1;
-    out[pr.c * 2u + c] = maxs[0];
+    out[ob + c] = mean;
+    out[ob + pr.c + c] = mean * 0.1;
+    out[ob + pr.c * 2u + c] = maxs[0];
   }
 }`,
 vpool: `
-struct Params { c:u32, p:u32 };
+struct Params { c:u32, p:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read_write> out: array<f32>;
 @group(0) @binding(2) var<uniform> pr: Params;
@@ -452,8 +380,9 @@ var<workgroup> maxs: array<f32, 256>;
 @compute @workgroup_size(256)
 fn main(@builtin(local_invocation_index) lid: u32, @builtin(workgroup_id) wid: vec3<u32>) {
 let c = wid.x;
+let ib = wid.z * pr.stride; let ob = wid.z * pr.ostride;
 var s = 0.0; var m = -1e30;
-if (lid < 225u) { let v = inp[c * 225u + lid]; s = v; m = v; }
+if (lid < 225u) { let v = inp[ib + c * 225u + lid]; s = v; m = v; }
 sums[lid] = s; maxs[lid] = m;
 workgroupBarrier();
 var stride:u32 = 128u;
@@ -465,15 +394,15 @@ stride = stride / 2u;
 }
 if (lid == 0u) {
 let mean = sums[0] / 225.0;
-out[c] = mean;
+out[ob + c] = mean;
 // matches Eigen poolRowsValueHead: mean*(sqrtdiv-14)*0.1 and mean*((sqrtdiv-14)^2*0.01-0.1), sqrtdiv=sqrt(225)=15
 let d = 15.0 - 14.0;
-out[pr.c + c] = mean * d * 0.1;
-out[pr.c * 2u + c] = mean * (d * d * 0.01 - 0.1);
+out[ob + pr.c + c] = mean * d * 0.1;
+out[ob + pr.c * 2u + c] = mean * (d * d * 0.01 - 0.1);
 }
 }`,
   matmul: `
-struct Params { ic:u32, oc:u32 };
+struct Params { ic:u32, oc:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> w: array<f32>;
 @group(0) @binding(2) var<storage, read_write> out: array<f32>;
@@ -482,12 +411,13 @@ struct Params { ic:u32, oc:u32 };
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let o = gid.x;
   if (o >= pr.oc) { return; }
+  let ib = gid.z * pr.stride; let ob = gid.z * pr.ostride;
   var s = 0.0;
-  for (var i:u32=0u; i<pr.ic; i++) { s = s + inp[i] * w[o * pr.ic + i]; }
-  out[o] = s;
+  for (var i:u32=0u; i<pr.ic; i++) { s = s + inp[ib + i] * w[o * pr.ic + i]; }
+  out[ob + o] = s;
 }`,
   addvec: `
-struct Params { c:u32, p:u32 };
+struct Params { c:u32, p:u32, stride:u32, vstride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> vec: array<f32>;
 @group(0) @binding(2) var<storage, read_write> out: array<f32>;
@@ -496,8 +426,9 @@ struct Params { c:u32, p:u32 };
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let c = gid.x; let p = gid.y;
   if (c >= pr.c || p >= pr.p) { return; }
+  let ib = gid.z * pr.stride; let vb = gid.z * pr.vstride; let ob = gid.z * pr.ostride;
   let idx = c * pr.p + p;
-  out[idx] = inp[idx] + vec[c];
+  out[ob + idx] = inp[ib + idx] + vec[vb + c];
 }`
 };
 
@@ -530,14 +461,38 @@ function getWeight(id) {
   return buf;
 }
 let PREP_SLOT = 0;
-function getTensor(name, c, p, slot) {
-  const ss = slot === undefined ? PREP_SLOT : slot;
-  const key = ss + ':' + name;
-  if (GPU.tensors.has(key)) return GPU.tensors.get(key);
-  const buf = GPU.device.createBuffer({size: Math.max(4, c * p * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC, label: 't:' + name});
-  GPU.tensors.set(key, buf);
-  GPU.gpuBytes += Math.max(4, c * p * 4);
-  return buf;
+// Arena tensors: one GPU buffer per logical tensor holding SLOTS slices (each slice 256B-aligned).
+// A single compute dispatch with grid.z = batch index reads/writes slice z via wid.z * stride,
+// collapsing "n slots -> n sequential dispatches per op" into one dispatch per op.
+function makeTensor(name, elems) {
+  if (GPU.tensors.has(name)) return GPU.tensors.get(name);
+  elems = Math.max(1, elems);
+  const strideF = Math.ceil(elems * 4 / 256) * 64;
+  const buf = GPU.device.createBuffer({size: strideF * 4 * SLOTS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC, label: 't:' + name});
+  const t = {name, buf, strideF, cap: strideF};
+  GPU.tensors.set(name, t);
+  GPU.gpuBytes += strideF * 4 * SLOTS;
+  return t;
+}
+function getTensor(name, c, p) {
+  const t = GPU.tensors.get(name);
+  if (!t) throw new Error('tensor not preallocated: ' + name);
+  const elems = Math.max(1, c * p);
+  if (elems > t.cap) throw new Error('tensor ' + name + ' capacity ' + t.cap + ' < ' + elems);
+  return t;
+}
+function preallocateTensors() {
+  const m = GPU.meta, need = new Map();
+  const req = (n, e) => { if (n === null || n === undefined) return; need.set(n, Math.max(need.get(n) || 0, Math.max(1, e))); };
+  req('spatial', 22 * P); req('global', (m.global || 39)); req(m.policy, P); req(m.value, 3);
+  for (const op of m.ops) {
+    if (op.op === 'conv') { req(op.in, op.cin * (op.p || P)); req(op.out, op.cout * (op.p || P)); }
+    else if (op.op === 'norm' || op.op === 'act') { req(op.in, op.c * (op.p || P)); req(op.out, op.c * (op.p || P)); }
+    else if (op.op === 'gpool' || op.op === 'vpool') { req(op.in, op.c * (op.p || P)); req(op.out, op.c * 3); }
+    else if (op.op === 'matmul') { req(op.in, op.ic); req(op.out, op.oc); }
+    else if (op.op === 'addvec') { req(op.in, op.c * (op.p || 1)); req(op.out, op.c * (op.p || 1)); if (!m.weights[op.vec]) req(op.vec, op.c); }
+  }
+  for (const [n, e] of need) makeTensor(n, e);
 }
 function uniform(vals) {
   const buf = GPU.device.createBuffer({size: Math.max(16, Math.ceil(vals.length * 4 / 16) * 16), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
@@ -554,9 +509,8 @@ function makePipeline(kind) {
 function bindGroup(kind, entries) {
   return GPU.device.createBindGroup({layout: makePipeline(kind).getBindGroupLayout(0), entries});
 }
-function prepareOps(slot) {
-  PREP_SLOT = slot;
-  GPU.prepared[slot] = [];
+function prepareOps() {
+  GPU.prepared = [];
   const m = GPU.meta;
   for (let oi = 0; oi < m.ops.length; oi++) {
     const op = m.ops[oi];
@@ -564,74 +518,76 @@ function prepareOps(slot) {
       const inp = getTensor(op.in, op.cin, op.p || P);
       const out = getTensor(op.out, op.cout, op.p || P);
       const w = getWeight(op.w);
-      const ub = uniform([op.cin, op.cout, op.k, op.pad || 0, op.acc ? 1 : 0, op.p || P]);
-      const bg = bindGroup('convT32x16', [
-        {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:w}},
-        {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
+      const ub = uniform([op.cin, op.cout, op.k, op.pad || 0, op.acc ? 1 : 0, op.p || P, inp.strideF, out.strideF]);
+      const bg = bindGroup('convT64x32', [
+        {binding:0, resource:{buffer:inp.buf}}, {binding:1, resource:{buffer:w}},
+        {binding:2, resource:{buffer:out.buf}}, {binding:3, resource:{buffer:ub}}
       ]);
-      GPU.prepared[slot].push({kind:'convT32x16', bg, x:Math.ceil(op.cout/32), y:Math.ceil((op.p||P)/16)});
+      GPU.prepared.push({kind:'convT64x32', bg, x:Math.ceil(op.cout/64), y:Math.ceil((op.p||P)/32)});
     } else if (op.op === 'norm') {
       const c = op.c, p = op.p || P;
       const inp = getTensor(op.in, c, p);
       const out = getTensor(op.out, c, p);
       const sc = getWeight(op.scale), bi = getWeight(op.bias);
-      const ub = uniform([c, p]);
+      const ub = uniform([c, p, inp.strideF, out.strideF]);
       const kind = op.relu ? 'normR' : 'norm';
       const bg = bindGroup(kind, [
-        {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:sc}},
-        {binding:2, resource:{buffer:bi}}, {binding:3, resource:{buffer:out}},
+        {binding:0, resource:{buffer:inp.buf}}, {binding:1, resource:{buffer:sc}},
+        {binding:2, resource:{buffer:bi}}, {binding:3, resource:{buffer:out.buf}},
         {binding:4, resource:{buffer:ub}}
       ]);
-      GPU.prepared[slot].push({kind, bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
+      GPU.prepared.push({kind, bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
     } else if (op.op === 'act') {
       const c = op.c, p = op.p || 1;
       const inp = getTensor(op.in, c, p);
       const out = getTensor(op.out, c, p);
-      const ub = uniform([c, p]);
+      const ub = uniform([c, p, inp.strideF, out.strideF]);
       const kind = op.relu ? 'actR' : 'act';
       const bg = bindGroup(kind, [
-        {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:out}}, {binding:2, resource:{buffer:ub}}
+        {binding:0, resource:{buffer:inp.buf}}, {binding:1, resource:{buffer:out.buf}}, {binding:2, resource:{buffer:ub}}
       ]);
-      GPU.prepared[slot].push({kind, bg, x:Math.ceil(c*p/64), y:1});
+      GPU.prepared.push({kind, bg, x:Math.ceil(c*p/64), y:1});
     } else if (op.op === 'gpool') {
       const c = op.c, p = op.p || P;
       const inp = getTensor(op.in, c, p);
       const out = getTensor(op.out, c*3, 1);
-      const ub = uniform([c, p]);
+      const ub = uniform([c, p, inp.strideF, out.strideF]);
       const bg = bindGroup('gpool', [
-        {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:out}}, {binding:2, resource:{buffer:ub}}
+        {binding:0, resource:{buffer:inp.buf}}, {binding:1, resource:{buffer:out.buf}}, {binding:2, resource:{buffer:ub}}
       ]);
-      GPU.prepared[slot].push({kind:'gpool', bg, x:c, y:1});
+      GPU.prepared.push({kind:'gpool', bg, x:c, y:1});
     } else if (op.op === 'vpool') {
       const c = op.c, p = op.p || P;
       const inp = getTensor(op.in, c, p);
       const out = getTensor(op.out, c*3, 1);
-      const ub = uniform([c, p]);
+      const ub = uniform([c, p, inp.strideF, out.strideF]);
       const bg = bindGroup('vpool', [
-        {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:out}}, {binding:2, resource:{buffer:ub}}
+        {binding:0, resource:{buffer:inp.buf}}, {binding:1, resource:{buffer:out.buf}}, {binding:2, resource:{buffer:ub}}
       ]);
-      GPU.prepared[slot].push({kind:'vpool', bg, x:c, y:1});
+      GPU.prepared.push({kind:'vpool', bg, x:c, y:1});
     } else if (op.op === 'matmul') {
       const inp = getTensor(op.in, op.ic, 1);
       const out = getTensor(op.out, op.oc, 1);
       const w = getWeight(op.w);
-      const ub = uniform([op.ic, op.oc]);
+      const ub = uniform([op.ic, op.oc, inp.strideF, out.strideF]);
       const bg = bindGroup('matmul', [
-        {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:w}},
-        {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
+        {binding:0, resource:{buffer:inp.buf}}, {binding:1, resource:{buffer:w}},
+        {binding:2, resource:{buffer:out.buf}}, {binding:3, resource:{buffer:ub}}
       ]);
-      GPU.prepared[slot].push({kind:'matmul', bg, x:Math.ceil(op.oc/64), y:1});
+      GPU.prepared.push({kind:'matmul', bg, x:Math.ceil(op.oc/64), y:1});
     } else if (op.op === 'addvec') {
       const c = op.c, p = op.p || 1;
       const inp = getTensor(op.in, c, p);
       const out = getTensor(op.out, c, p);
-      const vec = GPU.meta.weights[op.vec] ? getWeight(op.vec) : getTensor(op.vec, c, 1);
-      const ub = uniform([c, p]);
+      const isW = !!GPU.meta.weights[op.vec];
+      const vecT = isW ? null : getTensor(op.vec, c, 1);
+      const vecBuf = isW ? getWeight(op.vec) : vecT.buf;
+      const ub = uniform([c, p, inp.strideF, isW ? 0 : vecT.strideF, out.strideF]);
       const bg = bindGroup('addvec', [
-        {binding:0, resource:{buffer:inp}}, {binding:1, resource:{buffer:vec}},
-        {binding:2, resource:{buffer:out}}, {binding:3, resource:{buffer:ub}}
+        {binding:0, resource:{buffer:inp.buf}}, {binding:1, resource:{buffer:vecBuf}},
+        {binding:2, resource:{buffer:out.buf}}, {binding:3, resource:{buffer:ub}}
       ]);
-      GPU.prepared[slot].push({kind:'addvec', bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
+      GPU.prepared.push({kind:'addvec', bg, x:Math.ceil(c/16), y:Math.ceil(p/16)});
     } else {
       throw new Error('unknown op ' + op.op);
     }
@@ -678,7 +634,7 @@ async function loadModel() {
   DUMMY_BIAS = device.createBuffer({size:ones.byteLength, usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
   device.queue.writeBuffer(DUMMY_SCALE, 0, ones);
   device.queue.writeBuffer(DUMMY_BIAS, 0, new Float32Array(128));
-  for (const kind of ['convT64x32','convT32x16','norm','normR','act','actR','gpool','vpool','matmul','addvec']) {
+  for (const kind of ['convT64x32','norm','normR','act','actR','gpool','vpool','matmul','addvec']) {
     try {
       const mod = device.createShaderModule({code:SHADERS[kind]});
       const info = await mod.getCompilationInfo();
@@ -692,17 +648,19 @@ async function loadModel() {
   GPU.staging = [];
   for (let sx = 0; sx < SLOTS; sx++) {
     GPU.staging.push(device.createBuffer({size:P*4+16, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, label:'read:slot'+sx}));
-    prepareOps(sx);
   }
+  preallocateTensors();
+  prepareOps();
   GPU.ready = true;
 }
 
 async function readTensor(name, c, p, slot) {
-  const src = typeof name === 'string' ? getTensor(name, c, p, slot) : name;
-  const bytes = Math.max(4, c * p * 4);
+  const t = getTensor(name, c, p);
+  const bytes = t.strideF * 4;
+  const off = (slot || 0) * bytes;
   const staging = GPU.device.createBuffer({size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, label: 'read:' + name});
   const enc = GPU.device.createCommandEncoder();
-  enc.copyBufferToBuffer(src, 0, staging, 0, bytes);
+  enc.copyBufferToBuffer(t.buf, off, staging, 0, bytes);
   GPU.device.queue.submit([enc.finish()]);
   await staging.mapAsync(GPUMapMode.READ);
   const out = new Float32Array(staging.getMappedRange().slice(0, bytes));
@@ -714,33 +672,7 @@ async function readTensor(name, c, p, slot) {
 function softmaxProb(a){let m=-Infinity;for(const x of a){if(x>m)m=x;}let sum=0;for(let i=0;i<a.length;i++){a[i]=Math.exp(a[i]-m);sum+=a[i];}for(let i=0;i<a.length;i++)a[i]/=sum;}
 function probOut(pol,val){softmaxProb(pol);softmaxProb(val);}
 async function runEval(spatial, global, outPolicy, outValue, slot) {
-  if (slot === undefined) slot = 0;
-  const inp = getTensor('spatial', 22, P, slot);
-  GPU.device.queue.writeBuffer(inp, 0, spatial);
-  const gn = GPU.meta.global || 39;
-  const glob = getTensor('global', gn, 1, slot);
-  GPU.device.queue.writeBuffer(glob, 0, global.subarray(0, gn));
-  const pol = getTensor(GPU.meta.policy, 1, P, slot);
-  const val = getTensor(GPU.meta.value, 3, 1, slot);
-  const enc = GPU.device.createCommandEncoder();
-  const pass = enc.beginComputePass();
-  for (const it of GPU.prepared[slot]) {
-    pass.setPipeline(makePipeline(it.kind));
-    pass.setBindGroup(0, it.bg);
-    pass.dispatchWorkgroups(it.x, it.y, 1);
-  }
-  pass.end();
-  const outBytes = P * 4 + 12;
-  enc.copyBufferToBuffer(pol, 0, GPU.staging[slot], 0, P * 4);
-  enc.copyBufferToBuffer(val, 0, GPU.staging[slot], P * 4, 12);
-  GPU.device.queue.submit([enc.finish()]);
-  await GPU.staging[slot].mapAsync(GPUMapMode.READ, 0, outBytes);
-  const f32 = new Float32Array(GPU.staging[slot].getMappedRange(0, outBytes).slice(0));
-  GPU.staging[slot].unmap();
-  outPolicy.set(f32.subarray(0, P));
-  outValue.set(f32.subarray(P, P + 3));
-  // NOTE: C++ nneval.cpp postprocessing expects RAW logits (it applies exp-softmax itself);
-  // do NOT softmax here or policy becomes near-uniform and value gets double-softmaxed.
+  await runEvalBatch([{spatial, global, outPolicy, outValue, slot: slot === undefined ? 0 : slot}]);
 }
 
 // --- batched forward: group up to BATCH_MAX independent evals into one compute pass ---
@@ -781,32 +713,32 @@ async function runEvalBatch(jobs) {
   if (!GPU.ready) throw new Error('gpu not ready');
   const n = jobs.length;
   const gn = GPU.meta.global || 39;
-  for (const j of jobs) {
-    const inp = getTensor('spatial', 22, P, j.slot);
-    GPU.device.queue.writeBuffer(inp, 0, j.spatial);
-    const glob = getTensor('global', gn, 1, j.slot);
-    GPU.device.queue.writeBuffer(glob, 0, j.global.subarray(0, gn));
+  const spT = getTensor('spatial', 22, P);
+  const glT = getTensor('global', gn, 1);
+  for (let zi = 0; zi < n; zi++) {
+    const j = jobs[zi];
+    GPU.device.queue.writeBuffer(spT.buf, zi * spT.strideF * 4, j.spatial);
+    GPU.device.queue.writeBuffer(glT.buf, zi * glT.strideF * 4, j.global.subarray(0, gn));
   }
-  const ops = GPU.prepared[jobs[0].slot].length;
+  const ops = GPU.prepared;
   const outBytes = P * 4 + 12;
   const enc = GPU.device.createCommandEncoder();
   const pass = enc.beginComputePass();
-  // Group by op index: one pipeline switch, then all batch items dispatch back-to-back.
-  for (let oi = 0; oi < ops; oi++) {
-    const first = GPU.prepared[jobs[0].slot][oi];
-    pass.setPipeline(makePipeline(first.kind));
-    for (const j of jobs) {
-      const it = GPU.prepared[j.slot][oi];
-      pass.setBindGroup(0, it.bg);
-      pass.dispatchWorkgroups(it.x, it.y, 1);
-    }
+  // One dispatch per op covering the whole batch: grid.z = arena slice index.
+  let lastKind = '';
+  for (let oi = 0; oi < ops.length; oi++) {
+    const it = ops[oi];
+    if (it.kind !== lastKind) { pass.setPipeline(makePipeline(it.kind)); lastKind = it.kind; }
+    pass.setBindGroup(0, it.bg);
+    pass.dispatchWorkgroups(it.x, it.y, n);
   }
   pass.end();
-  for (const j of jobs) {
-    const pol = getTensor(GPU.meta.policy, 1, P, j.slot);
-    const val = getTensor(GPU.meta.value, 3, 1, j.slot);
-    enc.copyBufferToBuffer(pol, 0, GPU.staging[j.slot], 0, P * 4);
-    enc.copyBufferToBuffer(val, 0, GPU.staging[j.slot], P * 4, 12);
+  const polT = getTensor(GPU.meta.policy, 1, P);
+  const valT = getTensor(GPU.meta.value, 3, 1);
+  for (let zi = 0; zi < n; zi++) {
+    const j = jobs[zi];
+    enc.copyBufferToBuffer(polT.buf, zi * polT.strideF * 4, GPU.staging[j.slot], 0, P * 4);
+    enc.copyBufferToBuffer(valT.buf, zi * valT.strideF * 4, GPU.staging[j.slot], P * 4, 12);
   }
   GPU.device.queue.submit([enc.finish()]);
   await Promise.all(jobs.map(async j => {
@@ -816,7 +748,7 @@ async function runEvalBatch(jobs) {
     j.outPolicy.set(f32.subarray(0, P));
     j.outValue.set(f32.subarray(P, P + 3));
     try{if(!self.__dpol||self.__dpol<8){self.__dpol=(self.__dpol||0)+1;console.info("[dpol]",j.slot,j.outPolicy[0],j.outPolicy[1],j.outValue[0]);}}catch(e){}
-    // raw logits only; see runEval note about nneval.cpp postprocessing
+    // raw logits only; see nneval.cpp postprocessing
   }));
   GPU.batches = (GPU.batches || 0) + 1;
   GPU.batchJobs = (GPU.batchJobs || 0) + n;
@@ -945,7 +877,7 @@ self.onmessage = async (e) => {
       self.postMessage({type:'weight', id:msg.id, n:d.length, data:Array.from(d.slice(0, 8))});
     } else if (msg.type === 'setread') {
       const b = getTensor(msg.name, msg.c, msg.p, 0);
-      GPU.device.queue.writeBuffer(b, 0, new Float32Array(msg.c*msg.p).fill(7));
+      GPU.device.queue.writeBuffer(b.buf, 0, new Float32Array(msg.c*msg.p).fill(7));
       const arr = await readTensor(msg.name, msg.c, msg.p, 0);
       self.postMessage({type:'tensor', name:msg.name, data:Array.from(arr.slice(0, 8))});
     } else if (msg.type === 'rawconv') {
@@ -955,7 +887,7 @@ self.onmessage = async (e) => {
       const iv = new Float32Array(cin*p); iv.fill(1);
       const wv = new Float32Array(cout*cin*k*k); wv.fill(1);
       GPU.device.queue.writeBuffer(ib,0,iv); GPU.device.queue.writeBuffer(wb,0,wv);
-      const ub = uniform([cin,cout,k,msg.pad||0,0,p]);
+      const ub = uniform([cin,cout,k,msg.pad||0,0,p,0,0]);
       const bg = bindGroup('convT64x32',[{binding:0,resource:{buffer:ib}},{binding:1,resource:{buffer:wb}},{binding:2,resource:{buffer:ob}},{binding:3,resource:{buffer:ub}}]);
       const enc=GPU.device.createCommandEncoder(); const pass=enc.beginComputePass();
       pass.setPipeline(makePipeline('convT64x32')); pass.setBindGroup(0,bg); pass.dispatchWorkgroups(Math.ceil(cout/64),Math.ceil(p/32),1); pass.end();
