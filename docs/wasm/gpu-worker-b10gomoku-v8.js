@@ -379,6 +379,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
       if (ps1 < pr.p) { let id = ob + oco3 * pr.p + ps1; out[id] = select(s0_7, s0_7 + out[id], pr.acc != 0u); }
     }
   }
+}
 `
 ,  normR: `
 struct Params { c:u32, p:u32, stride:u32, ostride:u32 };
