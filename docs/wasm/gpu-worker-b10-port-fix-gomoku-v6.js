@@ -1,4 +1,4 @@
-importScripts('gpu-worker-b10gomoku-v8.js?v=v8a');
+importScripts('gpu-worker-b10gomoku-v8.js?v=v8b');
 self.GPU_IN = 4;
 self.SP_STRIDE = 22*225;
 self.GL_STRIDE = 39;
