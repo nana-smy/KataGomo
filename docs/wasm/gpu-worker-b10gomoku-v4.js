@@ -812,6 +812,7 @@ function prepareOps() {
 
 const P = 225;
 const SLOTS = 32;
+const MAXB = 32;
 const BATCH_MAX = 32;   // large batches amortize the per-batch WebGPU dispatch cost
 const BATCH_WAIT_MS = 2;
 const OUT_BYTES = P * 4 + 12;
@@ -912,11 +913,19 @@ async function requestEval(job) { job.slot = await acquireSlot();
   });
 }
 
+let batchChain = Promise.resolve();
+function runEvalBatchSerial(jobs) {
+  const p = batchChain.then(() => runEvalBatch(jobs, true));
+  batchChain = p.catch(() => {});
+  return p;
+}
+
 async function flushEvalQueue() {
   if (!evalQueue.length) return;
   const jobs = evalQueue.splice(0, BATCH_MAX);
   try {
-    await runEvalBatch(jobs);
+    // One single-readback mapAsync for the whole batch; serialize writes to the shared readBuf.
+    await runEvalBatchSerial(jobs);
     for (const j of jobs) { j.resolve(); releaseSlot(j.slot); }
   } catch (err) {
     for (const j of jobs) { j.reject(err); releaseSlot(j.slot); }
@@ -1015,7 +1024,7 @@ async function runShared(msg) { self.__directPort=1;
   const ctrl = new Int32Array(msg.ctrlSab ? msg.ctrlSab : (WASM_F32 ? WASM_F32.buffer : msg.buffer), msg.ctrl, 1);
   try {
     if (!GPU.ready || !WASM_F32) throw new Error('gpu wasm not ready');
-    const n = Math.max(1, Math.min(16, msg.batch || 1));
+    const n = Math.max(1, Math.min(MAXB, msg.batch || 1));
     const spOff = msg.spatial >> 2;
     const glOff = msg.global >> 2;
     const polOff = msg.policy >> 2;
@@ -1031,6 +1040,9 @@ async function runShared(msg) { self.__directPort=1;
       const outValue = WASM_F32.subarray(valOff + i*3, valOff + (i+1)*3);
       jobs.push(requestEval({spatial, global, outPolicy, outValue}));
     }
+    // The single NN server thread delivers all rows of a batch together; don't wait for the fallback timer.
+    await Promise.resolve();
+    if (evalQueue.length) flushEvalQueue();
     await Promise.all(jobs);
     Atomics.or(ctrl, 0, 1 << ((msg.seq || 0) & 31));
     Atomics.notify(ctrl, 0);
