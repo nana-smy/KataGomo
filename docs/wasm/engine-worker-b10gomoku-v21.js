@@ -41,7 +41,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu && !d.forceCpu){
         try{
-          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v6.js?v=v8b':'gpu-worker.js?v=20261212b10'));
+          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v3.js?v=v5a':'gpu-worker.js?v=20261212b10'));
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),120000);
             gpuWorker.onmessage=(ev)=>{
@@ -83,7 +83,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:94,text:'加载搜索基线模型…'});
       const ruleId = d.rule || 'freestyle';
       gRule=ruleId; gModelPath=mpath;
-      const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[mpath,'/gtp.cfg',board,Math.min(32,Math.max(1,Number(d.threads)||8)),ruleId]);
+      const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[mpath,'/gtp.cfg',board,Math.min(44,Math.max(1,Number(d.threads)||8)),ruleId]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
       let basicRule=-1; try{basicRule=M.ccall('kg_get_basic_rule','number',[],[]);}catch(e){}
       if(GPUReady && gpuWorker) gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer});
@@ -94,7 +94,7 @@ self.onmessage=async(e)=>{
     if(d.type==='retune'){
       if(!ready||!M){postMessage({type:'retune-done',ok:false,error:'not ready',threads:d.threads});return;}
       try{
-        const nt=Math.min(32,Math.max(1,Number(d.threads)||8));
+        const nt=Math.min(44,Math.max(1,Number(d.threads)||8));
         try{M.ccall('kg_free','number',[],[]);}catch(_){}
         const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[gModelPath,'/gtp.cfg',board,nt,gRule]);
         if(rc!==0){postMessage({type:'retune-done',ok:false,error:M.ccall('kg_last_error','string',[],[]),threads:nt});return;}
