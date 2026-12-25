@@ -307,7 +307,7 @@ vector<NNEvaluator*> Setup::initializeNNEvaluators(
     //specified for GPUs.
 #if defined(__EMSCRIPTEN__)
     // WASM builds forward batches to the WebGPU worker; allow larger batches to amortize the sync roundtrip.
-    int nnMaxBatchSize = 16;
+    int nnMaxBatchSize = 32;
 #else
     int nnMaxBatchSize = 4;
 #endif

@@ -135,7 +135,7 @@ int kg_init(const char* modelPath, const char* configPath, int boardSize, int th
     params.maxTimePondering = std::min(params.maxTimePondering, 1.0);
     Setup::initializeSession(*g_cfg);
     const int maxConcurrentEvals = params.numThreads * 2 + 16;
-    const int defaultMaxBatchSize = 16;
+    const int defaultMaxBatchSize = 32;
     g_nn = Setup::initializeNNEvaluator(
       string(modelPath), string(modelPath), "", *g_cfg, *g_logger, *g_rand,
       maxConcurrentEvals, params.numThreads, boardSize, boardSize,

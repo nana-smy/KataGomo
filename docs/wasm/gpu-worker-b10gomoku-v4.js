@@ -811,9 +811,10 @@ function prepareOps() {
 }
 
 const P = 225;
-const SLOTS = 16;
-const BATCH_MAX = 16;   // encode up to 4 evals into one pass/submit
+const SLOTS = 32;
+const BATCH_MAX = 32;   // large batches amortize the per-batch WebGPU dispatch cost
 const BATCH_WAIT_MS = 2;
+const OUT_BYTES = P * 4 + 12;
 let DUMMY_SCALE = null, DUMMY_BIAS = null;
 const GPU = {
   device:null, adapter:null, meta:null, raw:null,
@@ -865,6 +866,7 @@ async function loadModel() {
   for (let sx = 0; sx < SLOTS; sx++) {
     GPU.staging.push(device.createBuffer({size:P*4+16, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, label:'read:slot'+sx}));
   }
+  GPU.readBuf = device.createBuffer({size:OUT_BYTES * SLOTS, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, label:'read:batch'});
   preallocateTensors();
   prepareOps();
   GPU.ready = true;
@@ -925,7 +927,7 @@ async function flushEvalQueue() {
   }
 }
 
-async function runEvalBatch(jobs) {
+async function runEvalBatch(jobs, singleReadback) {
   if (!GPU.ready) throw new Error('gpu not ready');
   const n = jobs.length;
   const gn = GPU.meta.global || 39;
@@ -941,7 +943,7 @@ async function runEvalBatch(jobs) {
     const it = ops[oi];
     if (it.ub) { it.uarr[8] = n; GPU.device.queue.writeBuffer(it.ub, 0, it.uarr); }
   }
-  const outBytes = P * 4 + 12;
+  const outBytes = OUT_BYTES;
   const enc = GPU.device.createCommandEncoder();
   const pass = enc.beginComputePass();
   // One dispatch per op covering the whole batch: grid.z = arena slice index.
@@ -955,21 +957,38 @@ async function runEvalBatch(jobs) {
   pass.end();
   const polT = getTensor(GPU.meta.policy, 1, P);
   const valT = getTensor(GPU.meta.value, 3, 1);
-  for (let zi = 0; zi < n; zi++) {
-    const j = jobs[zi];
-    enc.copyBufferToBuffer(polT.buf, zi * polT.strideF * 4, GPU.staging[j.slot], 0, P * 4);
-    enc.copyBufferToBuffer(valT.buf, zi * valT.strideF * 4, GPU.staging[j.slot], P * 4, 12);
+  if (singleReadback) {
+    for (let zi = 0; zi < n; zi++) {
+      enc.copyBufferToBuffer(polT.buf, zi * polT.strideF * 4, GPU.readBuf, zi * outBytes, P * 4);
+      enc.copyBufferToBuffer(valT.buf, zi * valT.strideF * 4, GPU.readBuf, zi * outBytes + P * 4, 12);
+    }
+  } else {
+    for (let zi = 0; zi < n; zi++) {
+      const j = jobs[zi];
+      enc.copyBufferToBuffer(polT.buf, zi * polT.strideF * 4, GPU.staging[j.slot], 0, P * 4);
+      enc.copyBufferToBuffer(valT.buf, zi * valT.strideF * 4, GPU.staging[j.slot], P * 4, 12);
+    }
   }
   GPU.device.queue.submit([enc.finish()]);
-  await Promise.all(jobs.map(async j => {
-    await GPU.staging[j.slot].mapAsync(GPUMapMode.READ, 0, outBytes);
-    const f32 = new Float32Array(GPU.staging[j.slot].getMappedRange(0, outBytes).slice(0));
-    GPU.staging[j.slot].unmap();
-    j.outPolicy.set(f32.subarray(0, P));
-    j.outValue.set(f32.subarray(P, P + 3));
-    try{if(!self.__dpol||self.__dpol<8){self.__dpol=(self.__dpol||0)+1;console.info("[dpol]",j.slot,j.outPolicy[0],j.outPolicy[1],j.outValue[0]);}}catch(e){}
-    // raw logits only; see nneval.cpp postprocessing
-  }));
+  if (singleReadback) {
+    await GPU.readBuf.mapAsync(GPUMapMode.READ, 0, n * outBytes);
+    const all = new Float32Array(GPU.readBuf.getMappedRange(0, n * outBytes).slice(0));
+    GPU.readBuf.unmap();
+    const strideF = outBytes >> 2;
+    for (let zi = 0; zi < n; zi++) {
+      const j = jobs[zi]; const base = zi * strideF;
+      j.outPolicy.set(all.subarray(base, base + P));
+      j.outValue.set(all.subarray(base + P, base + P + 3));
+    }
+  } else {
+    await Promise.all(jobs.map(async j => {
+      await GPU.staging[j.slot].mapAsync(GPUMapMode.READ, 0, outBytes);
+      const f32 = new Float32Array(GPU.staging[j.slot].getMappedRange(0, outBytes).slice(0));
+      GPU.staging[j.slot].unmap();
+      j.outPolicy.set(f32.subarray(0, P));
+      j.outValue.set(f32.subarray(P, P + 3));
+    }));
+  }
   GPU.batches = (GPU.batches || 0) + 1;
   GPU.batchJobs = (GPU.batchJobs || 0) + n;
   GPU.batchMax = Math.max(GPU.batchMax || 0, n);
@@ -1062,10 +1081,13 @@ self.onmessage = async (e) => {
           slot: i
         });
       }
-      await runEvalBatch(jobs);
+      const dt0 = performance.now();
+      await runEvalBatch(jobs, true);
+      GPU.directMs = (GPU.directMs || 0) + (performance.now() - dt0);
       GPU.directN = (GPU.directN || 0) + 1;
       GPU.directJobs = (GPU.directJobs || 0) + nb;
-      if (GPU.directN === 1 || GPU.directN % 8 === 0) self.postMessage({type:'gpu-debug', text:'direct eval n=' + nb + ' calls=' + GPU.directN + ' jobs=' + GPU.directJobs});
+      GPU.directMax = Math.max(GPU.directMax || 0, nb);
+      if (GPU.directN === 1 || GPU.directN % 8 === 0) self.postMessage({type:'gpu-debug', text:'direct avg ' + (GPU.directMs/GPU.directN).toFixed(1) + 'ms batch ' + (GPU.directJobs/GPU.directN).toFixed(2) + ' max ' + GPU.directMax + ' calls=' + GPU.directN + ' jobs=' + GPU.directJobs});
       Atomics.store(CTRL, 2, 1);
       Atomics.notify(CTRL, 2);
     } else if (msg.type === 'batchbench') {
