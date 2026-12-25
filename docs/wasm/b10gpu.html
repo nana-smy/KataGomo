@@ -697,7 +697,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   };
   let worker = null, metrics = {size: 0, pad: 0, cell: 0};
   let toastTimer = null, clockTimer = null;
-  const TUNE_KEY = 'kgThreadTuneV4';
+  const TUNE_KEY = 'kgThreadTuneV5';
   const TUNE_CANDS = [8, 16, 24, 32];
   function readTune() {
     try {
@@ -1573,7 +1573,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       t.idx++; nextTuneCand(); return;
     }
     setLoad('正在自动调优线程', `测试 ${t.cur} 线程（${t.idx + 1}/${t.cands.length}）…`, 94);
-    worker.postMessage({type: 'hint', req: t.req, moves: 'H8:1', color: 2, seconds: 2});
+    worker.postMessage({type: 'hint', req: t.req, moves: 'H8:1', color: 2, seconds: 4});
   }
   function onTuneResult(d) {
     const t = S.tune; if (!t) return;
@@ -1609,7 +1609,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21.js?v=rule15');
+    worker = new Worker('engine-worker-b10gomoku-v21.js?v=rule16');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);
