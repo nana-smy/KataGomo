@@ -1,4 +1,4 @@
-importScripts('dist/gpu/katago.js?v=rule5');
+importScripts('dist/gpu/katago.js?v=rule6');
 let M=null, ready=false, board=15, gRule='freestyle', gModelPath='/model.bin.gz';
 let LAST_N=1, gpuWorker=null, gpuSAB=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
 const GPU_IN=4, MAXB=32;
@@ -71,7 +71,7 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const KB='rule5f';
+      const KB='rule6';
       let cfg=await (await fetch(d.cfg+'?v='+KB)).text();
       // GPU path: single NN server thread so all search threads' queries funnel into one batch
       // (multiple Eigen server threads each call the WebGPU bridge and get serialized, forcing batch=1).
