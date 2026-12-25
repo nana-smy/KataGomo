@@ -1,7 +1,7 @@
 importScripts('dist/gpu/katago.js?v=rule5');
 let M=null, ready=false, board=15, gRule='freestyle', gModelPath='/model.bin.gz';
 let LAST_N=1, gpuWorker=null, gpuSAB=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
-const GPU_IN=4, MAXB=16;
+const GPU_IN=4, MAXB=32;
 const SP_STRIDE=22*225, GL_STRIDE=39, POL_STRIDE=225, VAL_STRIDE=3;
 const enc=new TextEncoder();
 function cstr(s){const p=M._malloc(s.length*3+8);M.HEAPU8.set([...enc.encode(s),0],p);return p;}
@@ -13,6 +13,7 @@ self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
   }
   try{
     const nb = Math.max(1, Math.min(MAXB, n|0)); LAST_N=nb;
+    self.__gCalls=(self.__gCalls||0)+1; self.__gJobs=(self.__gJobs||0)+nb; self.__gHist=self.__gHist||{}; self.__gHist[nb]=(self.__gHist[nb]||0)+1;
     const sp0=spatialPtr>>2; for(let bi=0;bi<nb;bi++){for(let pp=0;pp<225;pp++){for(let cc=0;cc<22;cc++){F32[GPU_IN+bi*SP_STRIDE+cc*225+pp]=M.HEAPF32[sp0+bi*SP_STRIDE+pp*22+cc];}}}
     try{if(!self.__inpLog){self.__inpLog=1;let s=0;for(let i=0;i<22*225;i++)s+=Math.abs(M.HEAPF32[sp0+i]);self.__inpSum=s;postMessage({type:'debug',text:'inp sum='+s.toFixed(3)+' a='+M.HEAPF32[sp0]+','+M.HEAPF32[sp0+1]+' b='+M.HEAPF32[sp0+22]+','+M.HEAPF32[sp0+23]});}}catch(e){}
     F32.set(M.HEAPF32.subarray(globalPtr>>2,(globalPtr>>2)+GL_STRIDE*nb),GPU_IN+SP_STRIDE*nb);
@@ -40,12 +41,12 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu && !d.forceCpu){
         try{
-          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v2.js?v=v4h':'gpu-worker.js?v=20261212b10'));
+          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v2.js?v=v4i':'gpu-worker.js?v=20261212b10'));
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),120000);
             gpuWorker.onmessage=(ev)=>{
               console.log('[gpu]',ev.data.type,ev.data.text||'');
-              if(ev.data.type==='gpu-debug'){postMessage({type:'progress',pct:95,text:ev.data.text});}else if(ev.data.type==='ready'){self.__gpuInfo='bytes='+ev.data.bytes+' gpuBytes='+ev.data.gpuBytes;clearTimeout(tm);res();}
+              if(ev.data.type==='gpu-debug'){self.__gpuDebugText=ev.data.text;postMessage({type:'progress',pct:95,text:ev.data.text});}else if(ev.data.type==='ready'){self.__gpuInfo='bytes='+ev.data.bytes+' gpuBytes='+ev.data.gpuBytes;clearTimeout(tm);res();}
               else if(ev.data.type==='error'){clearTimeout(tm);rej(new Error(ev.data.error));}
             };
             gpuWorker.onerror=(ev)=>{clearTimeout(tm);rej(new Error(ev.message||'gpu worker error'));};
@@ -70,7 +71,7 @@ self.onmessage=async(e)=>{
         mb=new Uint8Array(got);let o=0;for(const c of chunks){mb.set(c,o);o+=c.length;}
       }
       postMessage({type:'progress',pct:d.modelBuffer?92:88,text:'配置运行时…'});
-      const KB='rule5e';
+      const KB='rule5f';
       let cfg=await (await fetch(d.cfg+'?v='+KB)).text();
       // GPU path: single NN server thread so all search threads' queries funnel into one batch
       // (multiple Eigen server threads each call the WebGPU bridge and get serialized, forcing batch=1).
@@ -82,7 +83,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:94,text:'加载搜索基线模型…'});
       const ruleId = d.rule || 'freestyle';
       gRule=ruleId; gModelPath=mpath;
-      const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[mpath,'/gtp.cfg',board,Math.min(16,Math.max(1,Number(d.threads)||8)),ruleId]);
+      const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[mpath,'/gtp.cfg',board,Math.min(32,Math.max(1,Number(d.threads)||8)),ruleId]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
       let basicRule=-1; try{basicRule=M.ccall('kg_get_basic_rule','number',[],[]);}catch(e){}
       if(GPUReady && gpuWorker) gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer});
@@ -93,7 +94,7 @@ self.onmessage=async(e)=>{
     if(d.type==='retune'){
       if(!ready||!M){postMessage({type:'retune-done',ok:false,error:'not ready',threads:d.threads});return;}
       try{
-        const nt=Math.min(16,Math.max(1,Number(d.threads)||8));
+        const nt=Math.min(32,Math.max(1,Number(d.threads)||8));
         try{M.ccall('kg_free','number',[],[]);}catch(_){}
         const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[gModelPath,'/gtp.cfg',board,nt,gRule]);
         if(rc!==0){postMessage({type:'retune-done',ok:false,error:M.ccall('kg_last_error','string',[],[]),threads:nt});return;}
@@ -119,7 +120,7 @@ self.onmessage=async(e)=>{
       const t0=performance.now();
       const apply=d.type==='genmove'?1:0;
       const raw=M.ccall('kg_genmove','string',['string','number','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3,apply]);
-      try{postMessage({type:'debug',text:'gpuCalls='+(M.kgGpuEvalCalls||0)+' ready='+(GPUReady?1:0)+' fn='+(typeof self.Module.kgGpuEval)+' mfn='+(typeof M.kgGpuEval)+' n='+LAST_N+' info='+(self.__gpuInfo||'')+' sp='+(function(){try{return M.ccall('kg_dbg_spatial_sum','number',[],[]).toFixed(3)}catch(e){return 'err'}})()+' row='+(function(){try{return M.ccall('kg_dbg_row_sum','number',[],[]).toFixed(3)}catch(e){return 'err'}})()+' val='+((self.__gpuVal||[]).map(function(x){return (+x).toFixed(3)}).join(','))});}catch(e){}
+      try{postMessage({type:'debug',text:'gpuCalls='+(self.__gCalls||0)+' jobs='+(self.__gJobs||0)+' avgN='+((self.__gJobs||0)/Math.max(1,self.__gCalls||0)).toFixed(2)+' hist='+JSON.stringify(self.__gHist||{})+' gpuStat='+(self.__gpuDebugText||'')+' ready='+(GPUReady?1:0)+' fn='+(typeof self.Module.kgGpuEval)+' mfn='+(typeof M.kgGpuEval)+' n='+LAST_N+' info='+(self.__gpuInfo||'')+' sp='+(function(){try{return M.ccall('kg_dbg_spatial_sum','number',[],[]).toFixed(3)}catch(e){return 'err'}})()+' row='+(function(){try{return M.ccall('kg_dbg_row_sum','number',[],[]).toFixed(3)}catch(e){return 'err'}})()+' val='+((self.__gpuVal||[]).map(function(x){return (+x).toFixed(3)}).join(','))});}catch(e){}
       if(GPUReady && F32 && CTRL){try{const nb=LAST_N||1; const polOff=GPU_IN+SP_STRIDE*nb+GL_STRIDE*nb; let aa=[]; for(let i=0;i<225;i++)aa.push([F32[polOff+i],i]); aa.sort((a,b)=>b[0]-a[0]); console.info('[pol]',JSON.stringify(aa.slice(0,8)));}catch(e){console.log('[polerr]',String(e));}
       try{postMessage({type:'progress',pct:95,text:'sab3='+Atomics.load(CTRL,3)});}catch(e){}}
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
