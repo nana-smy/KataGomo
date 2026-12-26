@@ -1446,6 +1446,8 @@ async function runEvalBatch(jobs, singleReadback) {
   const ops = GPU.prepared;
   for (let oi = 0; oi < ops.length; oi++) {
     const it = ops[oi];
+    if (it._lastN === n) continue;
+    it._lastN = n;
     if (it.nupd) { for (const e of it.nupd) { e[1][e[2]] = n; GPU.device.queue.writeBuffer(e[0], 0, e[1]); } }
     if (it.ub) { it.uarr[8] = n; GPU.device.queue.writeBuffer(it.ub, 0, it.uarr); }
   }
