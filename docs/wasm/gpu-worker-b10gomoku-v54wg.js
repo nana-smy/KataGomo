@@ -757,7 +757,7 @@ fn inv6(z0:f32, z1:f32, z2:f32, z3:f32, z4:f32, z5:f32) -> vec4<f32> {
     (z1 - z2) + 8.0 * (z3 - z4) + z5);
 }
 fn ldY(f:u32, base:u32, fs:u32) -> f32 { return f32(Y[f * fs + base]); }
-@compute @workgroup_size(192)
+@compute @workgroup_size(256)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
   let c0 = wid.x * 2u;
   let slot = wid.z;
@@ -801,7 +801,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
     }
   }
   workgroupBarrier();
-  for (var i: u32 = lid; i < 450u; i = i + 192u) {
+  for (var i: u32 = lid; i < 450u; i = i + 256u) {
     let cl = i / 225u;
     let pix = i % 225u;
     let c = c0 + cl;
