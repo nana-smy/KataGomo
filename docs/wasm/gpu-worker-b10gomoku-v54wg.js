@@ -720,8 +720,30 @@ struct Params { cin:u32, cout:u32, n:u32 };
 @group(0) @binding(1) var<storage, read> V: array<f16>;
 @group(0) @binding(2) var<storage, read_write> Y: array<f16>;
 @group(0) @binding(3) var<uniform> pr: Params;
-var<workgroup> As: array<vec4<f32>, 256>;
-var<workgroup> Bs: array<vec4<f32>, 256>;
+var<workgroup> As: array<vec4<f32>, 512>;
+var<workgroup> Bs: array<vec4<f32>, 512>;
+fn loadA(k0: u32, oc0: u32, ty: u32, tx: u32, f: u32) -> vec4<f32> {
+  var av: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+  if (k0 + tx < pr.cin) {
+    if (oc0 + ty < pr.cout) { av.x = U[(f * pr.cout + oc0 + ty) * pr.cin + k0 + tx]; }
+    if (oc0 + 16u + ty < pr.cout) { av.y = U[(f * pr.cout + oc0 + 16u + ty) * pr.cin + k0 + tx]; }
+    if (oc0 + 32u + ty < pr.cout) { av.z = U[(f * pr.cout + oc0 + 32u + ty) * pr.cin + k0 + tx]; }
+    if (oc0 + 48u + ty < pr.cout) { av.w = U[(f * pr.cout + oc0 + 48u + ty) * pr.cin + k0 + tx]; }
+  }
+  return av;
+}
+fn loadB(k0: u32, ty: u32, tx: u32, f: u32, sb: u32) -> vec4<f32> {
+  var bv: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+  if (k0 + ty < pr.cin) {
+    let vrow = (f * pr.n * pr.cin + (k0 + ty)) * 16u + tx;
+    let vstr = pr.cin * 16u;
+    if (sb + 0u < pr.n) { bv.x = f32(V[vrow + (sb + 0u) * vstr]); }
+    if (sb + 1u < pr.n) { bv.y = f32(V[vrow + (sb + 1u) * vstr]); }
+    if (sb + 2u < pr.n) { bv.z = f32(V[vrow + (sb + 2u) * vstr]); }
+    if (sb + 3u < pr.n) { bv.w = f32(V[vrow + (sb + 3u) * vstr]); }
+  }
+  return bv;
+}
 @compute @workgroup_size(16,16)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
   let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
@@ -733,38 +755,32 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
   var a1_0: f32 = 0.0; var a1_1: f32 = 0.0; var a1_2: f32 = 0.0; var a1_3: f32 = 0.0;
   var a2_0: f32 = 0.0; var a2_1: f32 = 0.0; var a2_2: f32 = 0.0; var a2_3: f32 = 0.0;
   var a3_0: f32 = 0.0; var a3_1: f32 = 0.0; var a3_2: f32 = 0.0; var a3_3: f32 = 0.0;
+  var an = loadA(0u, oc0, ty, tx, f);
+  var bn = loadB(0u, ty, tx, f, sb);
+  As[lin] = an; Bs[lin] = bn;
+  workgroupBarrier();
   var k0: u32 = 0u;
+  var cur: u32 = 0u;
   loop {
     if (k0 >= pr.cin) { break; }
-    var av: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.0);
-    if (k0 + tx < pr.cin) {
-      if (oc0 + ty < pr.cout) { av.x = U[(f * pr.cout + oc0 + ty) * pr.cin + k0 + tx]; }
-      if (oc0 + 16u + ty < pr.cout) { av.y = U[(f * pr.cout + oc0 + 16u + ty) * pr.cin + k0 + tx]; }
-      if (oc0 + 32u + ty < pr.cout) { av.z = U[(f * pr.cout + oc0 + 32u + ty) * pr.cin + k0 + tx]; }
-      if (oc0 + 48u + ty < pr.cout) { av.w = U[(f * pr.cout + oc0 + 48u + ty) * pr.cin + k0 + tx]; }
-    }
-    As[lin] = av;
-    var bv: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.0);
-    if (k0 + ty < pr.cin) {
-      let vrow = (f * pr.n * pr.cin + (k0 + ty)) * 16u + tx;
-      let vstr = pr.cin * 16u;
-      if (sb + 0u < pr.n) { bv.x = f32(V[vrow + (sb + 0u) * vstr]); }
-      if (sb + 1u < pr.n) { bv.y = f32(V[vrow + (sb + 1u) * vstr]); }
-      if (sb + 2u < pr.n) { bv.z = f32(V[vrow + (sb + 2u) * vstr]); }
-      if (sb + 3u < pr.n) { bv.w = f32(V[vrow + (sb + 3u) * vstr]); }
-    }
-    Bs[lin] = bv;
-    workgroupBarrier();
+    let nxt = k0 + 16u;
+    var an2: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    var bn2: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    if (nxt < pr.cin) { an2 = loadA(nxt, oc0, ty, tx, f); bn2 = loadB(nxt, ty, tx, f, sb); }
+    let base = cur * 256u;
     for (var q:u32=0u; q<16u; q++) {
-      let A = As[ty * 16u + q];
-      let B = Bs[q * 16u + tx];
+      let A = As[base + ty * 16u + q];
+      let B = Bs[base + q * 16u + tx];
       a0_0 = a0_0 + A.x * B.x; a0_1 = a0_1 + A.x * B.y; a0_2 = a0_2 + A.x * B.z; a0_3 = a0_3 + A.x * B.w;
       a1_0 = a1_0 + A.y * B.x; a1_1 = a1_1 + A.y * B.y; a1_2 = a1_2 + A.y * B.z; a1_3 = a1_3 + A.y * B.w;
       a2_0 = a2_0 + A.z * B.x; a2_1 = a2_1 + A.z * B.y; a2_2 = a2_2 + A.z * B.z; a2_3 = a2_3 + A.z * B.w;
       a3_0 = a3_0 + A.w * B.x; a3_1 = a3_1 + A.w * B.y; a3_2 = a3_2 + A.w * B.z; a3_3 = a3_3 + A.w * B.w;
     }
+    let nbase = (1u - cur) * 256u;
+    As[nbase + lin] = an2; Bs[nbase + lin] = bn2;
     workgroupBarrier();
-    k0 = k0 + 16u;
+    cur = 1u - cur;
+    k0 = nxt;
   }
   let tile = tx;
   if (sb + 0u < pr.n) {
