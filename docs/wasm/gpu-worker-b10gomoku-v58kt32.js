@@ -1302,7 +1302,7 @@ async function loadModel() {
   const adapter = await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
   if (!adapter) throw new Error('no WebGPU adapter');
   if (adapter.isFallbackAdapter || /swiftshader|software/i.test(String((adapter.info&&(adapter.info.description||adapter.info.architecture))||''))) throw new Error('software WebGPU adapter; use CPU backend');
-  const device = await adapter.requestDevice({requiredFeatures:['timestamp-query','shader-f16']});
+  const device = await adapter.requestDevice({requiredFeatures:['timestamp-query','shader-f16'], requiredLimits:{maxComputeWorkgroupStorageSize: Math.min(32768, adapter.limits.maxComputeWorkgroupStorageSize)}});
   GPU.adapter = adapter; GPU.device = device;
   const meta = await (await fetch('./dist/model.b10gomoku3.json', {cache:'no-store'})).json();
   GPU.meta = meta;
