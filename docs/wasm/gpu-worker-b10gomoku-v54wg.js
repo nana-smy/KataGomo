@@ -295,8 +295,8 @@ struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32, stride:u32, o
 @group(0) @binding(4) var<storage, read> scale: array<f32>;
 @group(0) @binding(5) var<storage, read> bias: array<f32>;
 @group(0) @binding(6) var<storage, read_write> outNorm: array<f16>;
-var<workgroup> As: array<f32, 1056>;
-var<workgroup> Bs: array<f32, 1024>;
+var<workgroup> As: array<vec4<f32>, 256>;
+var<workgroup> Bs: array<vec4<f32>, 256>;
 fn mishF(x:f32) -> f32 {
   if (x > 15.0) { return x; }
   let t = exp(x);
@@ -323,33 +323,31 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
   var k0: u32 = 0u;
   loop {
     if (k0 >= K) { break; }
-    for (var t:u32=0u; t<4u; t++) {
-      let ai = lin + t * 256u;
-      let ar = ai / 16u; let ac = ai % 16u;
-      var av: f32 = 0.0;
-      if (oc0 + ar < pr.cout && k0 + ac < K) { av = w[(oc0 + ar) * K + k0 + ac]; }
-      As[ac * 66u + ar] = av;
+    var av: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    if (k0 + tx < K) {
+      if (oc0 + ty < pr.cout) { av.x = w[(oc0 + ty) * K + k0 + tx]; }
+      if (oc0 + 16u + ty < pr.cout) { av.y = w[(oc0 + 16u + ty) * K + k0 + tx]; }
+      if (oc0 + 32u + ty < pr.cout) { av.z = w[(oc0 + 32u + ty) * K + k0 + tx]; }
+      if (oc0 + 48u + ty < pr.cout) { av.w = w[(oc0 + 48u + ty) * K + k0 + tx]; }
     }
-    for (var t:u32=0u; t<4u; t++) {
-      let bi = lin + t * 256u;
-      let br = bi / 64u; let bc = bi % 64u;
-      let kk = k0 + br;
-      var bv: f32 = 0.0;
-      if (kk < K && p0 + bc < pr.p) { bv = f32(inp[zz * pr.stride + kk * pr.p + p0 + bc]); }
-      Bs[bi] = bv;
+    As[lin] = av;
+    var bv: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    if (zz < pr.nb && k0 + ty < K) {
+      let bbase = zz * pr.stride + (k0 + ty) * pr.p + p0 + tx;
+      if (p0 + tx < pr.p) { bv.x = f32(inp[bbase]); }
+      if (p0 + 16u + tx < pr.p) { bv.y = f32(inp[bbase + 16u]); }
+      if (p0 + 32u + tx < pr.p) { bv.z = f32(inp[bbase + 32u]); }
+      if (p0 + 48u + tx < pr.p) { bv.w = f32(inp[bbase + 48u]); }
     }
+    Bs[lin] = bv;
     workgroupBarrier();
     for (var q:u32=0u; q<16u; q++) {
-      let A0 = As[q * 66u + 0u + ty];
-      let A1 = As[q * 66u + 16u + ty];
-      let A2 = As[q * 66u + 32u + ty];
-      let A3 = As[q * 66u + 48u + ty];
-      let qb = q * 64u + tx;
-      let b0 = Bs[qb + 0u]; let b1 = Bs[qb + 16u]; let b2 = Bs[qb + 32u]; let b3 = Bs[qb + 48u];
-      a0_0 = a0_0 + A0 * b0; a0_1 = a0_1 + A0 * b1; a0_2 = a0_2 + A0 * b2; a0_3 = a0_3 + A0 * b3;
-      a1_0 = a1_0 + A1 * b0; a1_1 = a1_1 + A1 * b1; a1_2 = a1_2 + A1 * b2; a1_3 = a1_3 + A1 * b3;
-      a2_0 = a2_0 + A2 * b0; a2_1 = a2_1 + A2 * b1; a2_2 = a2_2 + A2 * b2; a2_3 = a2_3 + A2 * b3;
-      a3_0 = a3_0 + A3 * b0; a3_1 = a3_1 + A3 * b1; a3_2 = a3_2 + A3 * b2; a3_3 = a3_3 + A3 * b3;
+      let A = As[ty * 16u + q];
+      let B = Bs[q * 16u + tx];
+      a0_0 = a0_0 + A.x * B.x; a0_1 = a0_1 + A.x * B.y; a0_2 = a0_2 + A.x * B.z; a0_3 = a0_3 + A.x * B.w;
+      a1_0 = a1_0 + A.y * B.x; a1_1 = a1_1 + A.y * B.y; a1_2 = a1_2 + A.y * B.z; a1_3 = a1_3 + A.y * B.w;
+      a2_0 = a2_0 + A.z * B.x; a2_1 = a2_1 + A.z * B.y; a2_2 = a2_2 + A.z * B.z; a2_3 = a2_3 + A.z * B.w;
+      a3_0 = a3_0 + A.w * B.x; a3_1 = a3_1 + A.w * B.y; a3_2 = a3_2 + A.w * B.z; a3_3 = a3_3 + A.w * B.w;
     }
     workgroupBarrier();
     k0 = k0 + 16u;
@@ -385,7 +383,8 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
       if (ps3 < pr.p) { storeVal(oco3, ps3, zz, a3_3); }
     }
   }
-}`
+}
+`
 
 ,  normR: `
 struct Params { c:u32, p:u32, stride:u32, ostride:u32, r0:u32, r1:u32, r2:u32, r3:u32, nb:u32 };
@@ -640,8 +639,8 @@ struct Params { cin:u32, cout:u32, n:u32 };
 @group(0) @binding(1) var<storage, read> V: array<f16>;
 @group(0) @binding(2) var<storage, read_write> Y: array<f16>;
 @group(0) @binding(3) var<uniform> pr: Params;
-var<workgroup> As: array<f32, 1056>;
-var<workgroup> Bs: array<f32, 1024>;
+var<workgroup> As: array<vec4<f32>, 256>;
+var<workgroup> Bs: array<vec4<f32>, 256>;
 @compute @workgroup_size(16,16)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
   let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
@@ -656,33 +655,31 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
   var k0: u32 = 0u;
   loop {
     if (k0 >= pr.cin) { break; }
-    for (var tt:u32=0u; tt<4u; tt++) {
-      let ai = lin + tt * 256u;
-      let ar = ai / 16u; let ac = ai % 16u;
-      var av: f32 = 0.0;
-      if (oc0 + ar < pr.cout && k0 + ac < pr.cin) { av = U[(f * pr.cout + oc0 + ar) * pr.cin + k0 + ac]; }
-      As[ac * 66u + ar] = av;
+    var av: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    if (k0 + tx < pr.cin) {
+      if (oc0 + ty < pr.cout) { av.x = U[(f * pr.cout + oc0 + ty) * pr.cin + k0 + tx]; }
+      if (oc0 + 16u + ty < pr.cout) { av.y = U[(f * pr.cout + oc0 + 16u + ty) * pr.cin + k0 + tx]; }
+      if (oc0 + 32u + ty < pr.cout) { av.z = U[(f * pr.cout + oc0 + 32u + ty) * pr.cin + k0 + tx]; }
+      if (oc0 + 48u + ty < pr.cout) { av.w = U[(f * pr.cout + oc0 + 48u + ty) * pr.cin + k0 + tx]; }
     }
-    for (var tt:u32=0u; tt<4u; tt++) {
-      let bi = lin + tt * 256u;
-      let tile = bi % 16u; let sl = (bi / 16u) % 4u; let q = bi / 64u;
-      let si = sb + sl;
-      var bv: f32 = 0.0;
-      if (si < pr.n && k0 + q < pr.cin) { bv = f32(V[(f * pr.cin + k0 + q) * pr.n * 16u + si * 16u + tile]); }
-      Bs[bi] = bv;
+    As[lin] = av;
+    var bv: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    if (k0 + ty < pr.cin) {
+      let bbase = (f * pr.cin + k0 + ty) * pr.n * 16u;
+      if (sb + 0u < pr.n) { bv.x = f32(V[bbase + (sb + 0u) * 16u + tx]); }
+      if (sb + 1u < pr.n) { bv.y = f32(V[bbase + (sb + 1u) * 16u + tx]); }
+      if (sb + 2u < pr.n) { bv.z = f32(V[bbase + (sb + 2u) * 16u + tx]); }
+      if (sb + 3u < pr.n) { bv.w = f32(V[bbase + (sb + 3u) * 16u + tx]); }
     }
+    Bs[lin] = bv;
     workgroupBarrier();
     for (var q:u32=0u; q<16u; q++) {
-      let A0 = As[q * 66u + 0u + ty];
-      let A1 = As[q * 66u + 16u + ty];
-      let A2 = As[q * 66u + 32u + ty];
-      let A3 = As[q * 66u + 48u + ty];
-      let qb = q * 64u + tx;
-      let b0 = Bs[qb + 0u]; let b1 = Bs[qb + 16u]; let b2 = Bs[qb + 32u]; let b3 = Bs[qb + 48u];
-      a0_0 = a0_0 + A0 * b0; a0_1 = a0_1 + A0 * b1; a0_2 = a0_2 + A0 * b2; a0_3 = a0_3 + A0 * b3;
-      a1_0 = a1_0 + A1 * b0; a1_1 = a1_1 + A1 * b1; a1_2 = a1_2 + A1 * b2; a1_3 = a1_3 + A1 * b3;
-      a2_0 = a2_0 + A2 * b0; a2_1 = a2_1 + A2 * b1; a2_2 = a2_2 + A2 * b2; a2_3 = a2_3 + A2 * b3;
-      a3_0 = a3_0 + A3 * b0; a3_1 = a3_1 + A3 * b1; a3_2 = a3_2 + A3 * b2; a3_3 = a3_3 + A3 * b3;
+      let A = As[ty * 16u + q];
+      let B = Bs[q * 16u + tx];
+      a0_0 = a0_0 + A.x * B.x; a0_1 = a0_1 + A.x * B.y; a0_2 = a0_2 + A.x * B.z; a0_3 = a0_3 + A.x * B.w;
+      a1_0 = a1_0 + A.y * B.x; a1_1 = a1_1 + A.y * B.y; a1_2 = a1_2 + A.y * B.z; a1_3 = a1_3 + A.y * B.w;
+      a2_0 = a2_0 + A.z * B.x; a2_1 = a2_1 + A.z * B.y; a2_2 = a2_2 + A.z * B.z; a2_3 = a2_3 + A.z * B.w;
+      a3_0 = a3_0 + A.w * B.x; a3_1 = a3_1 + A.w * B.y; a3_2 = a3_2 + A.w * B.z; a3_3 = a3_3 + A.w * B.w;
     }
     workgroupBarrier();
     k0 = k0 + 16u;
@@ -732,7 +729,8 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     let oco3 = oc0 + 48u + ty;
     if (oco3 < pr.cout) { Y[((f * pr.cout + oco3) * pr.n + si) * 16u + tile] = f16(a3_3); }
   }
-}`;
+}
+`;
 
 SHADERS.winOut = `
 enable f16;
