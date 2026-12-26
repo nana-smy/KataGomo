@@ -823,6 +823,8 @@ struct Params { cout:u32, n:u32, acc:u32, ostride:u32, fused:u32, r0:u32 };
 @group(0) @binding(3) var<storage, read> scale: array<f32>;
 @group(0) @binding(4) var<storage, read> bias: array<f32>;
 @group(0) @binding(5) var<uniform> pr: Params;
+var<workgroup> sh: array<f32, 768>;
+var<workgroup> sY: array<f32, 512>;
 fn mishF(x:f32) -> f32 {
   if (x > 15.0) { return x; }
   let t = exp(x);
@@ -836,139 +838,64 @@ fn inv6(z0:f32, z1:f32, z2:f32, z3:f32, z4:f32, z5:f32) -> vec4<f32> {
     (z1 + z2) + 4.0 * (z3 + z4),
     (z1 - z2) + 8.0 * (z3 - z4) + z5);
 }
-@compute @workgroup_size(64)
+fn ldY(f:u32, base:u32, fs:u32) -> f32 { return f32(Y[f * fs + base]); }
+@compute @workgroup_size(192)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
+  let c0 = wid.x * 2u;
   let slot = wid.z;
-  let lin = wid.x * 64u + lid;
-  let c = lin / 16u;
-  if (c >= pr.cout) { return; }
-  let tile = lin % 16u;
-  let base = (slot * pr.cout + c) * 16u + tile;
-  let fs = pr.n * pr.cout * 16u;
-  let t0 = inv6(f32(Y[(0 * fs + base)]), f32(Y[(1 * fs + base)]), f32(Y[(2 * fs + base)]), f32(Y[(3 * fs + base)]), f32(Y[(4 * fs + base)]), f32(Y[(5 * fs + base)]));
-  let t1 = inv6(f32(Y[(6 * fs + base)]), f32(Y[(7 * fs + base)]), f32(Y[(8 * fs + base)]), f32(Y[(9 * fs + base)]), f32(Y[(10 * fs + base)]), f32(Y[(11 * fs + base)]));
-  let t2 = inv6(f32(Y[(12 * fs + base)]), f32(Y[(13 * fs + base)]), f32(Y[(14 * fs + base)]), f32(Y[(15 * fs + base)]), f32(Y[(16 * fs + base)]), f32(Y[(17 * fs + base)]));
-  let t3 = inv6(f32(Y[(18 * fs + base)]), f32(Y[(19 * fs + base)]), f32(Y[(20 * fs + base)]), f32(Y[(21 * fs + base)]), f32(Y[(22 * fs + base)]), f32(Y[(23 * fs + base)]));
-  let t4 = inv6(f32(Y[(24 * fs + base)]), f32(Y[(25 * fs + base)]), f32(Y[(26 * fs + base)]), f32(Y[(27 * fs + base)]), f32(Y[(28 * fs + base)]), f32(Y[(29 * fs + base)]));
-  let t5 = inv6(f32(Y[(30 * fs + base)]), f32(Y[(31 * fs + base)]), f32(Y[(32 * fs + base)]), f32(Y[(33 * fs + base)]), f32(Y[(34 * fs + base)]), f32(Y[(35 * fs + base)]));
-  let o0 = inv6(t0.x, t1.x, t2.x, t3.x, t4.x, t5.x);
-  let o1 = inv6(t0.y, t1.y, t2.y, t3.y, t4.y, t5.y);
-  let o2 = inv6(t0.z, t1.z, t2.z, t3.z, t4.z, t5.z);
-  let o3 = inv6(t0.w, t1.w, t2.w, t3.w, t4.w, t5.w);
-  let tx = tile % 4u; let ty = tile / 4u;
-  let cid = slot * pr.ostride + c * 225u;
-  let sc = scale[c]; let bi = bias[c];
-  if (ty * 4u + 0 < 15u && tx * 4u + 0 < 15u) {
-    let id = cid + (ty * 4u + 0) * 15u + tx * 4u + 0;
-    var raw = o0.x;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
+  if (lid < 192u) {
+    let fr = lid / 32u; let tc = lid % 32u;
+    let cl = tc / 16u; let tile = tc % 16u;
+    let c = c0 + cl;
+    if (c < pr.cout) {
+      let base = (slot * pr.cout + c) * 16u + tile;
+      let fs = pr.n * pr.cout * 16u;
+      let f0 = fr * 6u;
+      let r = inv6(ldY(f0+0u,base,fs), ldY(f0+1u,base,fs), ldY(f0+2u,base,fs), ldY(f0+3u,base,fs), ldY(f0+4u,base,fs), ldY(f0+5u,base,fs));
+      let sb = tc * 24u + fr * 4u;
+      sh[sb+0u] = r.x; sh[sb+1u] = r.y; sh[sb+2u] = r.z; sh[sb+3u] = r.w;
+    }
   }
-  if (ty * 4u + 1 < 15u && tx * 4u + 0 < 15u) {
-    let id = cid + (ty * 4u + 1) * 15u + tx * 4u + 0;
-    var raw = o0.y;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
+  workgroupBarrier();
+  if (lid < 128u) {
+    let oy = lid / 32u; let tc = lid % 32u;
+    let cl = tc / 16u; let tile = tc % 16u;
+    let c = c0 + cl;
+    if (c < pr.cout) {
+      let sb = tc * 24u;
+      let r0 = vec4<f32>(sh[sb+0u], sh[sb+1u], sh[sb+2u], sh[sb+3u]);
+      let r1 = vec4<f32>(sh[sb+4u], sh[sb+5u], sh[sb+6u], sh[sb+7u]);
+      let r2 = vec4<f32>(sh[sb+8u], sh[sb+9u], sh[sb+10u], sh[sb+11u]);
+      let r3 = vec4<f32>(sh[sb+12u], sh[sb+13u], sh[sb+14u], sh[sb+15u]);
+      let r4 = vec4<f32>(sh[sb+16u], sh[sb+17u], sh[sb+18u], sh[sb+19u]);
+      let r5 = vec4<f32>(sh[sb+20u], sh[sb+21u], sh[sb+22u], sh[sb+23u]);
+      var yr: vec4<f32>;
+      if (oy == 0u) { yr = r0 + r1 + r2 + r3 + r4; }
+      else if (oy == 1u) { yr = (r1 - r2) + 2.0 * (r3 - r4); }
+      else if (oy == 2u) { yr = (r1 + r2) + 4.0 * (r3 + r4); }
+      else { yr = (r1 - r2) + 8.0 * (r3 - r4) + r5; }
+      let oyg = (tile / 4u) * 4u + oy;
+      if (oyg < 15u) {
+        let ox0 = (tile % 4u) * 4u;
+        let sb2 = cl * 256u + oyg * 16u + ox0;
+        sY[sb2 + 0u] = yr.x; sY[sb2 + 1u] = yr.y; sY[sb2 + 2u] = yr.z; sY[sb2 + 3u] = yr.w;
+      }
+    }
   }
-  if (ty * 4u + 2 < 15u && tx * 4u + 0 < 15u) {
-    let id = cid + (ty * 4u + 2) * 15u + tx * 4u + 0;
-    var raw = o0.z;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 3 < 15u && tx * 4u + 0 < 15u) {
-    let id = cid + (ty * 4u + 3) * 15u + tx * 4u + 0;
-    var raw = o0.w;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 0 < 15u && tx * 4u + 1 < 15u) {
-    let id = cid + (ty * 4u + 0) * 15u + tx * 4u + 1;
-    var raw = o1.x;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 1 < 15u && tx * 4u + 1 < 15u) {
-    let id = cid + (ty * 4u + 1) * 15u + tx * 4u + 1;
-    var raw = o1.y;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 2 < 15u && tx * 4u + 1 < 15u) {
-    let id = cid + (ty * 4u + 2) * 15u + tx * 4u + 1;
-    var raw = o1.z;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 3 < 15u && tx * 4u + 1 < 15u) {
-    let id = cid + (ty * 4u + 3) * 15u + tx * 4u + 1;
-    var raw = o1.w;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 0 < 15u && tx * 4u + 2 < 15u) {
-    let id = cid + (ty * 4u + 0) * 15u + tx * 4u + 2;
-    var raw = o2.x;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 1 < 15u && tx * 4u + 2 < 15u) {
-    let id = cid + (ty * 4u + 1) * 15u + tx * 4u + 2;
-    var raw = o2.y;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 2 < 15u && tx * 4u + 2 < 15u) {
-    let id = cid + (ty * 4u + 2) * 15u + tx * 4u + 2;
-    var raw = o2.z;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 3 < 15u && tx * 4u + 2 < 15u) {
-    let id = cid + (ty * 4u + 3) * 15u + tx * 4u + 2;
-    var raw = o2.w;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 0 < 15u && tx * 4u + 3 < 15u) {
-    let id = cid + (ty * 4u + 0) * 15u + tx * 4u + 3;
-    var raw = o3.x;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 1 < 15u && tx * 4u + 3 < 15u) {
-    let id = cid + (ty * 4u + 1) * 15u + tx * 4u + 3;
-    var raw = o3.y;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 2 < 15u && tx * 4u + 3 < 15u) {
-    let id = cid + (ty * 4u + 2) * 15u + tx * 4u + 3;
-    var raw = o3.z;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
-  }
-  if (ty * 4u + 3 < 15u && tx * 4u + 3 < 15u) {
-    let id = cid + (ty * 4u + 3) * 15u + tx * 4u + 3;
-    var raw = o3.w;
-    if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
-    if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
-    if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); }
+  workgroupBarrier();
+  for (var i: u32 = lid; i < 450u; i = i + 192u) {
+    let cl = i / 225u;
+    let pix = i % 225u;
+    let c = c0 + cl;
+    if (c < pr.cout) {
+      let py = pix / 15u; let px = pix % 15u;
+      let val = sY[cl * 256u + py * 16u + px];
+      let id = slot * pr.ostride + c * 225u + pix;
+      var raw = val;
+      if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
+      if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
+      if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * scale[c] + bias[c])); }
+    }
   }
 }`;
 
@@ -1294,7 +1221,7 @@ function prepareOps() {
           {binding:3, resource:{buffer:scBuf}}, {binding:4, resource:{buffer:biBuf}},
           {binding:5, resource:{buffer:ubO}}
         ]);
-        GPU.prepared.push({kind:'winOut', bg:bgO, x:Math.ceil(op.cout*16/64), y:1, nupd:[[ubO, uO, 1]]});
+        GPU.prepared.push({kind:'winOut', bg:bgO, x:Math.ceil(op.cout/2), y:1, nupd:[[ubO, uO, 1]]});
         continue;
       }
       const w = getWeight(op.w);
