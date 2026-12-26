@@ -1089,20 +1089,31 @@ async function runEvalBatch(jobs, singleReadback) {
   const enc = GPU.device.createCommandEncoder();
   const bIdx = GPU.batches || 0;
   const doProf = !!(GPU.prof && !GPU.prof.done && bIdx >= 10 && bIdx < 14);
+  let qi = 0;
+  if (doProf) {
+    for (let oi = 0; oi < ops.length; oi++) {
+      const it = ops[oi];
+      enc.writeTimestamp(GPU.qs, qi++);
+      const p = enc.beginComputePass();
+      p.setPipeline(makePipeline(it.kind));
+      p.setBindGroup(0, it.bg);
+      p.dispatchWorkgroups(it.x, it.y, it.z4 ? Math.ceil(n / 4) : n);
+      p.end();
+      enc.writeTimestamp(GPU.qs, qi++);
+    }
+    enc.resolveQuerySet(GPU.qs, 0, qi, GPU.qr, 0);
+  } else {
   const pass = enc.beginComputePass();
   // One dispatch per op covering the whole batch: grid.z = arena slice index.
   let lastKind = '';
-  let qi = 0;
   for (let oi = 0; oi < ops.length; oi++) {
     const it = ops[oi];
-    if (doProf) { pass.writeTimestamp(GPU.qs, qi++); }
     if (it.kind !== lastKind) { pass.setPipeline(makePipeline(it.kind)); lastKind = it.kind; }
     pass.setBindGroup(0, it.bg);
     pass.dispatchWorkgroups(it.x, it.y, it.z4 ? Math.ceil(n / 4) : n);
   }
-  if (doProf) { pass.writeTimestamp(GPU.qs, qi++); }
   pass.end();
-  if (doProf) { enc.resolveQuerySet(GPU.qs, 0, qi, GPU.qr, 0); }
+  }
   const polT = getTensor(GPU.meta.policy, 1, P);
   const valT = getTensor(GPU.meta.value, 3, 1);
   if (singleReadback) {
@@ -1125,7 +1136,7 @@ async function runEvalBatch(jobs, singleReadback) {
     const pf = GPU.prof;
     pf.batches++; pf.jobsN += n;
     for (let oi = 0; oi < ops.length; oi++) {
-      const dt = Number(ts[oi + 1] - ts[oi]);
+      const dt = Number(ts[oi * 2 + 1] - ts[oi * 2]);
       const k = ops[oi].kind;
       pf.sums[k] = (pf.sums[k] || 0) + dt;
     }
