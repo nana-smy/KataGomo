@@ -580,7 +580,7 @@ struct V6 { a: vec3<f32>, b: vec3<f32> };
 @group(0) @binding(0) var<storage, read> inp: array<f16>;
 @group(0) @binding(1) var<storage, read_write> vout: array<f16>;
 @group(0) @binding(2) var<uniform> pr: Params;
-var<workgroup> sh: array<f32, 1152>;
+var<workgroup> sh: array<f32, 2304>;
 fn xf6(z0:f32, z1:f32, z2:f32, z3:f32, z4:f32, z5:f32) -> V6 {
   return V6(
     vec3<f32>(4.0*z0 - 5.0*z2 + z4, -4.0*z1 - 4.0*z2 + z3 + z4, 4.0*z1 - 4.0*z2 - z3 + z4),
@@ -588,14 +588,15 @@ fn xf6(z0:f32, z1:f32, z2:f32, z3:f32, z4:f32, z5:f32) -> V6 {
 }
 @compute @workgroup_size(192)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
-  let slot = wid.z;
-  if (lid < 192u) {
-    let row = lid / 32u; let tc = lid % 32u;
-    let lin = wid.x * 32u + tc;
-    let c = lin / 16u; let tile = lin % 16u;
+  let row = lid / 32u; let tc = lid % 32u;
+  let lin = wid.x * 32u + tc;
+  let c = lin / 16u; let tile = lin % 16u;
+  let x0 = i32((tile % 4u) * 4u) - 1;
+  let iy = i32((tile / 4u) * 4u + row) - 1;
+  for (var s:u32=0u; s<2u; s++) {
+    let slot = wid.z * 2u + s;
+    if (slot >= pr.n) { break; }
     if (c < pr.cin) {
-      let x0 = i32((tile % 4u) * 4u) - 1;
-      let iy = i32((tile / 4u) * 4u + row) - 1;
       var z0: f32 = 0.0; var z1: f32 = 0.0; var z2: f32 = 0.0; var z3: f32 = 0.0; var z4: f32 = 0.0; var z5: f32 = 0.0;
       if (iy >= 0 && iy < 15) {
         let rowoff = slot * pr.stride + c * 225u + u32(iy) * 15u;
@@ -607,30 +608,30 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
         if (x0 + 5 >= 0 && x0 + 5 < 15) { z5 = f32(inp[rowoff + u32(x0 + 5)]); }
       }
       let t = xf6(z0, z1, z2, z3, z4, z5);
-      let sb = tc * 36u + row * 6u;
+      let sb = s * 1152u + tc * 36u + row * 6u;
       sh[sb + 0u] = t.a.x; sh[sb + 1u] = t.a.y; sh[sb + 2u] = t.a.z;
       sh[sb + 3u] = t.b.x; sh[sb + 4u] = t.b.y; sh[sb + 5u] = t.b.z;
     }
   }
   workgroupBarrier();
-  if (lid < 192u) {
-    let fc = lid / 32u; let tc = lid % 32u;
-    let lin = wid.x * 32u + tc;
-    let c = lin / 16u; let tile = lin % 16u;
+  for (var s:u32=0u; s<2u; s++) {
+    let slot = wid.z * 2u + s;
+    if (slot >= pr.n) { break; }
     if (c < pr.cin) {
-      let sb = tc * 36u + fc;
+      let sb = s * 1152u + tc * 36u + row;
       let t = xf6(sh[sb + 0u], sh[sb + 6u], sh[sb + 12u], sh[sb + 18u], sh[sb + 24u], sh[sb + 30u]);
       let obase = (c * pr.n + slot) * 16u + tile;
       let fs = pr.cin * pr.n * 16u;
-      vout[(0u * 6u + fc) * fs + obase] = f16(t.a.x);
-      vout[(1u * 6u + fc) * fs + obase] = f16(t.a.y);
-      vout[(2u * 6u + fc) * fs + obase] = f16(t.a.z);
-      vout[(3u * 6u + fc) * fs + obase] = f16(t.b.x);
-      vout[(4u * 6u + fc) * fs + obase] = f16(t.b.y);
-      vout[(5u * 6u + fc) * fs + obase] = f16(t.b.z);
+      vout[(0u * 6u + row) * fs + obase] = f16(t.a.x);
+      vout[(1u * 6u + row) * fs + obase] = f16(t.a.y);
+      vout[(2u * 6u + row) * fs + obase] = f16(t.a.z);
+      vout[(3u * 6u + row) * fs + obase] = f16(t.b.x);
+      vout[(4u * 6u + row) * fs + obase] = f16(t.b.y);
+      vout[(5u * 6u + row) * fs + obase] = f16(t.b.z);
     }
   }
-}`;
+}
+`;
 
 SHADERS.winGemm = `
 enable f16;
@@ -1116,7 +1117,7 @@ function prepareOps() {
         const bgI = bindGroup('winIn', [
           {binding:0, resource:{buffer:inp.buf}}, {binding:1, resource:{buffer:SCRV}}, {binding:2, resource:{buffer:ubI}}
         ]);
-        GPU.prepared.push({kind:'winIn', bg:bgI, x:Math.ceil(op.cin*16/32), y:1, nupd:[[ubI, uI, 2]]});
+        GPU.prepared.push({kind:'winIn', bg:bgI, x:Math.ceil(op.cin*16/32), y:1, z4:true, zdiv:2, nupd:[[ubI, uI, 2]]});
         const uG = new Uint32Array([op.cin, op.cout, 0]);
         const ubG = GPU.device.createBuffer({size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
         GPU.device.queue.writeBuffer(ubG, 0, uG);
