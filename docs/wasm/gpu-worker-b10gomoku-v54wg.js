@@ -755,13 +755,19 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     }
     Bs[lin] = bv;
     workgroupBarrier();
-    for (var q:u32=0u; q<16u; q++) {
+    for (var q:u32=0u; q<16u; q+=2u) {
       let A = As[ty * 16u + q];
       let B = Bs[q * 16u + tx];
+      let A2 = As[ty * 16u + q + 1u];
+      let B2 = Bs[(q + 1u) * 16u + tx];
       a0_0 = a0_0 + A.x * B.x; a0_1 = a0_1 + A.x * B.y; a0_2 = a0_2 + A.x * B.z; a0_3 = a0_3 + A.x * B.w;
       a1_0 = a1_0 + A.y * B.x; a1_1 = a1_1 + A.y * B.y; a1_2 = a1_2 + A.y * B.z; a1_3 = a1_3 + A.y * B.w;
       a2_0 = a2_0 + A.z * B.x; a2_1 = a2_1 + A.z * B.y; a2_2 = a2_2 + A.z * B.z; a2_3 = a2_3 + A.z * B.w;
       a3_0 = a3_0 + A.w * B.x; a3_1 = a3_1 + A.w * B.y; a3_2 = a3_2 + A.w * B.z; a3_3 = a3_3 + A.w * B.w;
+      a0_0 = a0_0 + A2.x * B2.x; a0_1 = a0_1 + A2.x * B2.y; a0_2 = a0_2 + A2.x * B2.z; a0_3 = a0_3 + A2.x * B2.w;
+      a1_0 = a1_0 + A2.y * B2.x; a1_1 = a1_1 + A2.y * B2.y; a1_2 = a1_2 + A2.y * B2.z; a1_3 = a1_3 + A2.y * B2.w;
+      a2_0 = a2_0 + A2.z * B2.x; a2_1 = a2_1 + A2.z * B2.y; a2_2 = a2_2 + A2.z * B2.z; a2_3 = a2_3 + A2.z * B2.w;
+      a3_0 = a3_0 + A2.w * B2.x; a3_1 = a3_1 + A2.w * B2.y; a3_2 = a3_2 + A2.w * B2.z; a3_3 = a3_3 + A2.w * B2.w;
     }
     workgroupBarrier();
     k0 = k0 + 16u;
