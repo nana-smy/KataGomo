@@ -1392,7 +1392,7 @@ async function profilerBench() {
     const n = 56;
     for (const it of GPU.prepared) { if (it.nupd) for (const e of it.nupd) { e[1][e[2]] = n; GPU.device.queue.writeBuffer(e[0], 0, e[1]); } if (it.ub) { it.uarr[8] = n; GPU.device.queue.writeBuffer(it.ub, 0, it.uarr); } }
     const order = ['winIn','winGemm','winOut','convB','convB32','norm','act','pool','matmul','addvec'];
-    const gk = k => (k==='winIn'||k==='winGemm'||k==='winOut'||k==='convB'||k==='convB32'||k==='matmul'||k==='addvec') ? k : (k==='norm'||k==='normR') ? 'norm' : (k==='act'||k==='actR') ? 'act' : (k==='gpool'||k==='vpool') ? 'pool' : 'other';
+    const gk = k => (k==='winIn'||k==='winGemm'||k==='winOut'||k==='matmul'||k==='addvec') ? k : (k==='convB'||k==='convB3'||k==='convBPol'||k==='convB32') ? 'convB' : (k==='norm'||k==='normR') ? 'norm' : (k==='act'||k==='actR') ? 'act' : (k==='gpool'||k==='vpool') ? 'pool' : 'other';
     const groups = {}; for (const k of order) groups[k] = [];
     for (const it of GPU.prepared) groups[gk(it.kind)].push(it);
     const QN = order.length * 2;
