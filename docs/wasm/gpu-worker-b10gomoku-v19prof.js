@@ -937,6 +937,55 @@ function prepareOps() {
   }
 }
 
+
+async function runMicroBench(device) {
+  try {
+    const N = 56;
+    for (const it of GPU.prepared) { if (it.ub) { it.uarr[8] = N; device.queue.writeBuffer(it.ub, 0, it.uarr); } }
+    const pick = (k, pred) => GPU.prepared.find(it => it.kind === k && (!pred || pred(it)));
+    const list = [
+      ['convB32', pick('convB32', it => it.x === 2), 34],
+      ['convB', pick('convB'), 24],
+      ['norm', pick('norm', it => it.x === 4), 67],
+      ['gpool', pick('gpool'), 4],
+      ['matmul', pick('matmul'), 7],
+      ['addvec', pick('addvec'), 5]
+    ];
+    const R = 80;
+    const parts = [];
+    let totalUs = 0;
+    for (const [name, it, cnt] of list) {
+      if (!it) continue;
+      const z = it.z4 ? Math.ceil(N / 4) : N;
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginComputePass();
+      pass.setPipeline(makePipeline(it.kind));
+      pass.setBindGroup(0, it.bg);
+      for (let r = 0; r < R; r++) pass.dispatchWorkgroups(it.x, it.y, z);
+      pass.end();
+      device.queue.submit([enc.finish()]);
+      await device.queue.onSubmittedWorkDone();
+      const t0 = performance.now();
+      const enc2 = device.createCommandEncoder();
+      const p2 = enc2.beginComputePass();
+      p2.setPipeline(makePipeline(it.kind));
+      p2.setBindGroup(0, it.bg);
+      for (let r = 0; r < R; r++) p2.dispatchWorkgroups(it.x, it.y, z);
+      p2.end();
+      device.queue.submit([enc2.finish()]);
+      await device.queue.onSubmittedWorkDone();
+      const ms = performance.now() - t0;
+      const usPerOp = ms * 1000 / R;
+      const usPerEval = usPerOp / N;
+      totalUs += usPerEval * cnt;
+      parts.push(name + ':' + usPerOp.toFixed(1) + 'us/op,' + usPerEval.toFixed(2) + 'us/eval x' + cnt + '=' + (usPerEval*cnt).toFixed(1));
+    }
+    self.postMessage({type:'gpu-debug', text:'BENCH ' + parts.join(' | ') + ' | EST_TOTAL=' + totalUs.toFixed(1) + 'us/eval (n=' + N + ')'});
+  } catch (e) {
+    self.postMessage({type:'gpu-debug', text:'BENCH error ' + String(e && e.message || e)});
+  }
+}
+
 const P = 225;
 const SLOTS = 64;
 const MAXB = 64;
@@ -953,9 +1002,8 @@ async function loadModel() {
   const adapter = await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
   if (!adapter) throw new Error('no WebGPU adapter');
   if (adapter.isFallbackAdapter || /swiftshader|software/i.test(String((adapter.info&&(adapter.info.description||adapter.info.architecture))||''))) throw new Error('software WebGPU adapter; use CPU backend');
-  const hasTs = !!(adapter.features && adapter.features.has('timestamp-query'));
-  const device = hasTs ? await adapter.requestDevice({requiredFeatures:['timestamp-query']}) : await adapter.requestDevice();
-  GPU.adapter = adapter; GPU.device = device; GPU.hasTs = hasTs;
+  const device = await adapter.requestDevice();
+  GPU.adapter = adapter; GPU.device = device;
   const meta = await (await fetch('./dist/model.b10gomoku3.json', {cache:'no-store'})).json();
   GPU.meta = meta;
   const GH = 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/';
@@ -998,12 +1046,8 @@ async function loadModel() {
   GPU.readBuf = device.createBuffer({size:OUT_BYTES * SLOTS, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, label:'read:batch'});
   preallocateTensors();
   prepareOps();
-  if (hasTs) {
-    GPU.qs = device.createQuerySet({type:'timestamp', count:512});
-    GPU.qr = device.createBuffer({size:512*8, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
-    GPU.prof = {batches:0, sums:{}, jobsN:0, done:false};
-  }
   GPU.ready = true;
+  await runMicroBench(device);
 }
 
 async function readTensor(name, c, p, slot) {
@@ -1087,22 +1131,6 @@ async function runEvalBatch(jobs, singleReadback) {
   }
   const outBytes = OUT_BYTES;
   const enc = GPU.device.createCommandEncoder();
-  const bIdx = GPU.batches || 0;
-  const doProf = !!(GPU.prof && !GPU.prof.done && bIdx >= 10 && bIdx < 14);
-  let qi = 0;
-  if (doProf) {
-    for (let oi = 0; oi < ops.length; oi++) {
-      const it = ops[oi];
-      enc.writeTimestamp(GPU.qs, qi++);
-      const p = enc.beginComputePass();
-      p.setPipeline(makePipeline(it.kind));
-      p.setBindGroup(0, it.bg);
-      p.dispatchWorkgroups(it.x, it.y, it.z4 ? Math.ceil(n / 4) : n);
-      p.end();
-      enc.writeTimestamp(GPU.qs, qi++);
-    }
-    enc.resolveQuerySet(GPU.qs, 0, qi, GPU.qr, 0);
-  } else {
   const pass = enc.beginComputePass();
   // One dispatch per op covering the whole batch: grid.z = arena slice index.
   let lastKind = '';
@@ -1113,7 +1141,6 @@ async function runEvalBatch(jobs, singleReadback) {
     pass.dispatchWorkgroups(it.x, it.y, it.z4 ? Math.ceil(n / 4) : n);
   }
   pass.end();
-  }
   const polT = getTensor(GPU.meta.policy, 1, P);
   const valT = getTensor(GPU.meta.value, 3, 1);
   if (singleReadback) {
@@ -1129,25 +1156,6 @@ async function runEvalBatch(jobs, singleReadback) {
     }
   }
   GPU.device.queue.submit([enc.finish()]);
-  if (doProf) {
-    await GPU.qr.mapAsync(GPUMapMode.READ, 0, qi * 8);
-    const ts = new BigUint64Array(GPU.qr.getMappedRange(0, qi * 8).slice(0));
-    GPU.qr.unmap();
-    const pf = GPU.prof;
-    pf.batches++; pf.jobsN += n;
-    for (let oi = 0; oi < ops.length; oi++) {
-      const dt = Number(ts[oi * 2 + 1] - ts[oi * 2]);
-      const k = ops[oi].kind;
-      pf.sums[k] = (pf.sums[k] || 0) + dt;
-    }
-    if (pf.batches >= 4) {
-      pf.done = true;
-      const total = Object.values(pf.sums).reduce((a, b) => a + b, 0);
-      const arr = Object.entries(pf.sums).map(([k, v]) => [k, v / pf.jobsN / 1000, 100 * v / Math.max(1, total)]).sort((a, b) => b[1] - a[1]);
-      const text = 'PROF ' + arr.map(([k, us, pct]) => k + ':' + us.toFixed(1) + 'us(' + pct.toFixed(1) + '%)').join(' ') + ' TOTAL:' + (total / pf.jobsN / 1000).toFixed(1) + 'us/eval jobs=' + pf.jobsN + ' n0=' + n;
-      self.postMessage({type:'gpu-debug', text});
-    }
-  }
   if (singleReadback) {
     await GPU.readBuf.mapAsync(GPUMapMode.READ, 0, n * outBytes);
     const all = new Float32Array(GPU.readBuf.getMappedRange(0, n * outBytes).slice(0));
