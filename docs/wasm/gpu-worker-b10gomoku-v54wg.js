@@ -385,7 +385,6 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
       if (ps3 < pr.p) { storeVal(oco3, ps3, zz, a3_3); }
     }
   }
-}
 }`
 
 ,  normR: `
@@ -818,7 +817,6 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
       if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * scale[c] + bias[c])); }
     }
   }
-}
 }`;
 
 SHADERS.convB3 = SHADERS.convB.split('pr.k').join('3u');
