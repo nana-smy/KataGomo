@@ -310,9 +310,9 @@ fn storeVal(oco:u32, ps:u32, zz:u32, val:f32) {
   if (pr.skipRaw == 0u) { out[id] = f16(raw); }
   if (pr.fused != 0u) { outNorm[zz * pr.nstride + oco * pr.p + ps] = f16(mishF(raw * scale[oco] + bias[oco])); }
 }
-@compute @workgroup_size(16,8)
+@compute @workgroup_size(8,16)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
-  let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
+  let tx = lid.x; let ty = lid.y; let lin = ty * 8u + tx;
   let oc0 = wid.x * 64u; let p0 = wid.y * 64u;
   let zz = wid.z;
   let K = pr.cin;
