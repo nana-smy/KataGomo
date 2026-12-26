@@ -580,7 +580,7 @@ struct V6 { a: vec3<f32>, b: vec3<f32> };
 @group(0) @binding(0) var<storage, read> inp: array<f16>;
 @group(0) @binding(1) var<storage, read_write> vout: array<f16>;
 @group(0) @binding(2) var<uniform> pr: Params;
-var<workgroup> sh: array<f32, 1152>;
+var<workgroup> sh: array<f32, 1184>;
 fn xf6(z0:f32, z1:f32, z2:f32, z3:f32, z4:f32, z5:f32) -> V6 {
   return V6(
     vec3<f32>(4.0*z0 - 5.0*z2 + z4, -4.0*z1 - 4.0*z2 + z3 + z4, 4.0*z1 - 4.0*z2 - z3 + z4),
@@ -607,7 +607,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
         if (x0 + 5 >= 0 && x0 + 5 < 15) { z5 = f32(inp[rowoff + u32(x0 + 5)]); }
       }
       let t = xf6(z0, z1, z2, z3, z4, z5);
-      let sb = tc * 36u + row * 6u;
+      let sb = tc * 37u + row * 6u;
       sh[sb + 0u] = t.a.x; sh[sb + 1u] = t.a.y; sh[sb + 2u] = t.a.z;
       sh[sb + 3u] = t.b.x; sh[sb + 4u] = t.b.y; sh[sb + 5u] = t.b.z;
     }
@@ -618,7 +618,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
     let lin = wid.x * 32u + tc;
     let c = lin / 16u; let tile = lin % 16u;
     if (c < pr.cin) {
-      let sb = tc * 36u + fc;
+      let sb = tc * 37u + fc;
       let t = xf6(sh[sb + 0u], sh[sb + 6u], sh[sb + 12u], sh[sb + 18u], sh[sb + 24u], sh[sb + 30u]);
       let obase = (c * pr.n + slot) * 16u + tile;
       let fs = pr.cin * pr.n * 16u;
@@ -741,8 +741,8 @@ struct Params { cout:u32, n:u32, acc:u32, ostride:u32, fused:u32, r0:u32 };
 @group(0) @binding(3) var<storage, read> scale: array<f32>;
 @group(0) @binding(4) var<storage, read> bias: array<f32>;
 @group(0) @binding(5) var<uniform> pr: Params;
-var<workgroup> sh: array<f32, 768>;
-var<workgroup> sY: array<f32, 512>;
+var<workgroup> sh: array<f32, 800>;
+var<workgroup> sY: array<f32, 544>;
 fn mishF(x:f32) -> f32 {
   if (x > 15.0) { return x; }
   let t = exp(x);
@@ -770,7 +770,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
       let fs = pr.cout * pr.n * 16u;
       let f0 = fr * 6u;
       let r = inv6(ldY(f0+0u,base,fs), ldY(f0+1u,base,fs), ldY(f0+2u,base,fs), ldY(f0+3u,base,fs), ldY(f0+4u,base,fs), ldY(f0+5u,base,fs));
-      let sb = tc * 24u + fr * 4u;
+      let sb = tc * 25u + fr * 4u;
       sh[sb+0u] = r.x; sh[sb+1u] = r.y; sh[sb+2u] = r.z; sh[sb+3u] = r.w;
     }
   }
@@ -780,7 +780,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
     let cl = tc / 16u; let tile = tc % 16u;
     let c = c0 + cl;
     if (c < pr.cout) {
-      let sb = tc * 24u;
+      let sb = tc * 25u;
       let r0 = vec4<f32>(sh[sb+0u], sh[sb+1u], sh[sb+2u], sh[sb+3u]);
       let r1 = vec4<f32>(sh[sb+4u], sh[sb+5u], sh[sb+6u], sh[sb+7u]);
       let r2 = vec4<f32>(sh[sb+8u], sh[sb+9u], sh[sb+10u], sh[sb+11u]);
@@ -795,7 +795,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
       let oyg = (tile / 4u) * 4u + oy;
       if (oyg < 15u) {
         let ox0 = (tile % 4u) * 4u;
-        let sb2 = cl * 256u + oyg * 16u + ox0;
+        let sb2 = cl * 272u + oyg * 17u + ox0;
         sY[sb2 + 0u] = yr.x; sY[sb2 + 1u] = yr.y; sY[sb2 + 2u] = yr.z; sY[sb2 + 3u] = yr.w;
       }
     }
@@ -807,7 +807,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
     let c = c0 + cl;
     if (c < pr.cout) {
       let py = pix / 15u; let px = pix % 15u;
-      let val = sY[cl * 256u + py * 16u + px];
+      let val = sY[cl * 272u + py * 17u + px];
       let id = slot * pr.ostride + c * 225u + pix;
       var raw = val;
       if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
