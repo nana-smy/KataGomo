@@ -565,6 +565,7 @@ out[ob + pr.c * 2u + c] = mean * (d * d * 0.01 - 0.1);
 }
 }`,
   matmul: `
+enable f16;
 struct Params { ic:u32, oc:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> w: array<f16>;
