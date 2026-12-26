@@ -286,6 +286,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     if (ps1 < pr.p) { let id = ob + oco3 * pr.p + ps1; out[id] = select(a31, a31 + out[id], pr.acc != 0u); }
   }
 }`,  convB: `
+enable f16;
 struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32, stride:u32, ostride:u32, nb:u32, nstride:u32, fused:u32, skipRaw:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f16>;
 @group(0) @binding(1) var<storage, read> w: array<f32>;
@@ -502,6 +503,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   out[ob + i] = mishF(inp[ib + i]);
 }`,
   gpool: `
+enable f16;
 struct Params { c:u32, p:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f16>;
 @group(0) @binding(1) var<storage, read_write> out: array<f32>;
@@ -531,6 +533,7 @@ fn main(@builtin(local_invocation_index) lid: u32, @builtin(workgroup_id) wid: v
   }
 }`,
 vpool: `
+enable f16;
 struct Params { c:u32, p:u32, stride:u32, ostride:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f16>;
 @group(0) @binding(1) var<storage, read_write> out: array<f32>;
@@ -603,7 +606,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }`
 
 };
-SHADERS.addvecH = SHADERS.addvec
+SHADERS.addvecH = '\nenable f16;\n' + SHADERS.addvec
   .replace('@group(0) @binding(0) var<storage, read> inp: array<f32>;', '@group(0) @binding(0) var<storage, read> inp: array<f16>;')
   .replace('@group(0) @binding(2) var<storage, read_write> out: array<f32>;', '@group(0) @binding(2) var<storage, read_write> out: array<f16>;')
   .replace('@group(0) @binding(6) var<storage, read_write> outNorm: array<f32>;', '@group(0) @binding(6) var<storage, read_write> outNorm: array<f16>;')
@@ -611,6 +614,7 @@ SHADERS.addvecH = SHADERS.addvec
   .replace('out[ob + idx] = val;', 'out[ob + idx] = f16(val);')
   .replace('outNorm[gid.z * pr.nstride + idx] = mishF(val * scale[c] + bias[c]);', 'outNorm[gid.z * pr.nstride + idx] = f16(mishF(val * scale[c] + bias[c]));');
 SHADERS.winIn = `
+enable f16;
 enable f16;
 struct Params { cin:u32, stride:u32, n:u32 };
 struct V6 { a: vec3<f32>, b: vec3<f32> };
@@ -772,6 +776,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
 
 SHADERS.winOut = `
 enable f16;
+enable f16;
 struct Params { cout:u32, n:u32, acc:u32, ostride:u32, fused:u32, r0:u32 };
 @group(0) @binding(0) var<storage, read> Y: array<f16>;
 @group(0) @binding(1) var<storage, read_write> outRaw: array<f16>;
@@ -850,6 +855,7 @@ SHADERS.convBPol = SHADERS.convB
   .replace('out[id] = f16(raw)', 'out[id] = raw');
 
 SHADERS.convB32 = `
+enable f16;
 struct Params { cin:u32, cout:u32, k:u32, pad:u32, acc:u32, p:u32, stride:u32, ostride:u32, nb:u32 };
 @group(0) @binding(0) var<storage, read> inp: array<f32>;
 @group(0) @binding(1) var<storage, read> w: array<f32>;
