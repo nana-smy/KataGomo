@@ -313,13 +313,13 @@ fn storeVal(oco:u32, ps:u32, zz:u32, val:f32) {
 @compute @workgroup_size(16,16)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
   let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
-  let oc0 = wid.x * 64u; let p0 = wid.y * 32u;
-  let sb = wid.z * 2u;
+  let oc0 = wid.x * 64u; let p0 = wid.y * 64u;
+  let zz = wid.z;
   let K = pr.cin;
-  var a0_0_0: f32 = 0.0; var a0_0_1: f32 = 0.0; var a0_1_0: f32 = 0.0; var a0_1_1: f32 = 0.0;
-  var a1_0_0: f32 = 0.0; var a1_0_1: f32 = 0.0; var a1_1_0: f32 = 0.0; var a1_1_1: f32 = 0.0;
-  var a2_0_0: f32 = 0.0; var a2_0_1: f32 = 0.0; var a2_1_0: f32 = 0.0; var a2_1_1: f32 = 0.0;
-  var a3_0_0: f32 = 0.0; var a3_0_1: f32 = 0.0; var a3_1_0: f32 = 0.0; var a3_1_1: f32 = 0.0;
+  var a0_0: f32 = 0.0; var a0_1: f32 = 0.0; var a0_2: f32 = 0.0; var a0_3: f32 = 0.0;
+  var a1_0: f32 = 0.0; var a1_1: f32 = 0.0; var a1_2: f32 = 0.0; var a1_3: f32 = 0.0;
+  var a2_0: f32 = 0.0; var a2_1: f32 = 0.0; var a2_2: f32 = 0.0; var a2_3: f32 = 0.0;
+  var a3_0: f32 = 0.0; var a3_1: f32 = 0.0; var a3_2: f32 = 0.0; var a3_3: f32 = 0.0;
   var k0: u32 = 0u;
   loop {
     if (k0 >= K) { break; }
@@ -330,100 +330,62 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
       if (oc0 + ar < pr.cout && k0 + ac < K) { av = w[(oc0 + ar) * K + k0 + ac]; }
       As[ac * 66u + ar] = av;
     }
-    for (var t:u32=0u; t<2u; t++) {
+    for (var t:u32=0u; t<4u; t++) {
       let bi = lin + t * 256u;
-      let br = bi / 32u; let bc = bi % 32u;
+      let br = bi / 64u; let bc = bi % 64u;
       let kk = k0 + br;
-      let pos = p0 + bc;
-      var valid = false; var off: u32 = 0u;
-      if (kk < K && pos < pr.p) { valid = true; off = kk * pr.p + pos; }
-      for (var sl:u32=0u; sl<2u; sl++) {
-        let zz = sb + sl;
-        var bv: f32 = 0.0;
-        if (valid && zz < pr.nb) { bv = f32(inp[zz * pr.stride + off]); }
-        Bs[sl * 512u + bi] = bv;
-      }
+      var bv: f32 = 0.0;
+      if (kk < K && p0 + bc < pr.p) { bv = f32(inp[zz * pr.stride + kk * pr.p + p0 + bc]); }
+      Bs[bi] = bv;
     }
     workgroupBarrier();
-    let bc0 = ty * 2u + 0u; let bc1 = ty * 2u + 1u;
-    if (p0 + bc0 < pr.p) {
     for (var q:u32=0u; q<16u; q++) {
-      let A0 = As[q * 66u + 0u + tx];
-      let A1 = As[q * 66u + 16u + tx];
-      let A2 = As[q * 66u + 32u + tx];
-      let A3 = As[q * 66u + 48u + tx];
-      let b0_0 = Bs[0u * 512u + q * 32u + bc0];
-      let b0_1 = Bs[0u * 512u + q * 32u + bc1];
-      let b1_0 = Bs[1u * 512u + q * 32u + bc0];
-      let b1_1 = Bs[1u * 512u + q * 32u + bc1];
-      a0_0_0 = a0_0_0 + A0 * b0_0;
-      a0_0_1 = a0_0_1 + A0 * b0_1;
-      a0_1_0 = a0_1_0 + A0 * b1_0;
-      a0_1_1 = a0_1_1 + A0 * b1_1;
-      a1_0_0 = a1_0_0 + A1 * b0_0;
-      a1_0_1 = a1_0_1 + A1 * b0_1;
-      a1_1_0 = a1_1_0 + A1 * b1_0;
-      a1_1_1 = a1_1_1 + A1 * b1_1;
-      a2_0_0 = a2_0_0 + A2 * b0_0;
-      a2_0_1 = a2_0_1 + A2 * b0_1;
-      a2_1_0 = a2_1_0 + A2 * b1_0;
-      a2_1_1 = a2_1_1 + A2 * b1_1;
-      a3_0_0 = a3_0_0 + A3 * b0_0;
-      a3_0_1 = a3_0_1 + A3 * b0_1;
-      a3_1_0 = a3_1_0 + A3 * b1_0;
-      a3_1_1 = a3_1_1 + A3 * b1_1;
-    }
+      let A0 = As[q * 66u + 0u + ty];
+      let A1 = As[q * 66u + 16u + ty];
+      let A2 = As[q * 66u + 32u + ty];
+      let A3 = As[q * 66u + 48u + ty];
+      let qb = q * 64u + tx;
+      let b0 = Bs[qb + 0u]; let b1 = Bs[qb + 16u]; let b2 = Bs[qb + 32u]; let b3 = Bs[qb + 48u];
+      a0_0 = a0_0 + A0 * b0; a0_1 = a0_1 + A0 * b1; a0_2 = a0_2 + A0 * b2; a0_3 = a0_3 + A0 * b3;
+      a1_0 = a1_0 + A1 * b0; a1_1 = a1_1 + A1 * b1; a1_2 = a1_2 + A1 * b2; a1_3 = a1_3 + A1 * b3;
+      a2_0 = a2_0 + A2 * b0; a2_1 = a2_1 + A2 * b1; a2_2 = a2_2 + A2 * b2; a2_3 = a2_3 + A2 * b3;
+      a3_0 = a3_0 + A3 * b0; a3_1 = a3_1 + A3 * b1; a3_2 = a3_2 + A3 * b2; a3_3 = a3_3 + A3 * b3;
     }
     workgroupBarrier();
     k0 = k0 + 16u;
   }
-  let ps0 = p0 + ty * 2u + 0u; let ps1 = p0 + ty * 2u + 1u;
-  if (sb + 0u < pr.nb) {
-    let zz = sb + 0u;
-    let oco0 = oc0 + 0u + tx;
+  if (zz < pr.nb) {
+    let ps0 = p0 + 0u + tx; let ps1 = p0 + 16u + tx; let ps2 = p0 + 32u + tx; let ps3 = p0 + 48u + tx;
+    let oco0 = oc0 + 0u + ty;
     if (oco0 < pr.cout) {
-      if (ps0 < pr.p) { storeVal(oco0, ps0, zz, a0_0_0); }
-      if (ps1 < pr.p) { storeVal(oco0, ps1, zz, a0_0_1); }
+      if (ps0 < pr.p) { storeVal(oco0, ps0, zz, a0_0); }
+      if (ps1 < pr.p) { storeVal(oco0, ps1, zz, a0_1); }
+      if (ps2 < pr.p) { storeVal(oco0, ps2, zz, a0_2); }
+      if (ps3 < pr.p) { storeVal(oco0, ps3, zz, a0_3); }
     }
-    let oco1 = oc0 + 16u + tx;
+    let oco1 = oc0 + 16u + ty;
     if (oco1 < pr.cout) {
-      if (ps0 < pr.p) { storeVal(oco1, ps0, zz, a1_0_0); }
-      if (ps1 < pr.p) { storeVal(oco1, ps1, zz, a1_0_1); }
+      if (ps0 < pr.p) { storeVal(oco1, ps0, zz, a1_0); }
+      if (ps1 < pr.p) { storeVal(oco1, ps1, zz, a1_1); }
+      if (ps2 < pr.p) { storeVal(oco1, ps2, zz, a1_2); }
+      if (ps3 < pr.p) { storeVal(oco1, ps3, zz, a1_3); }
     }
-    let oco2 = oc0 + 32u + tx;
+    let oco2 = oc0 + 32u + ty;
     if (oco2 < pr.cout) {
-      if (ps0 < pr.p) { storeVal(oco2, ps0, zz, a2_0_0); }
-      if (ps1 < pr.p) { storeVal(oco2, ps1, zz, a2_0_1); }
+      if (ps0 < pr.p) { storeVal(oco2, ps0, zz, a2_0); }
+      if (ps1 < pr.p) { storeVal(oco2, ps1, zz, a2_1); }
+      if (ps2 < pr.p) { storeVal(oco2, ps2, zz, a2_2); }
+      if (ps3 < pr.p) { storeVal(oco2, ps3, zz, a2_3); }
     }
-    let oco3 = oc0 + 48u + tx;
+    let oco3 = oc0 + 48u + ty;
     if (oco3 < pr.cout) {
-      if (ps0 < pr.p) { storeVal(oco3, ps0, zz, a3_0_0); }
-      if (ps1 < pr.p) { storeVal(oco3, ps1, zz, a3_0_1); }
+      if (ps0 < pr.p) { storeVal(oco3, ps0, zz, a3_0); }
+      if (ps1 < pr.p) { storeVal(oco3, ps1, zz, a3_1); }
+      if (ps2 < pr.p) { storeVal(oco3, ps2, zz, a3_2); }
+      if (ps3 < pr.p) { storeVal(oco3, ps3, zz, a3_3); }
     }
   }
-  if (sb + 1u < pr.nb) {
-    let zz = sb + 1u;
-    let oco0 = oc0 + 0u + tx;
-    if (oco0 < pr.cout) {
-      if (ps0 < pr.p) { storeVal(oco0, ps0, zz, a0_1_0); }
-      if (ps1 < pr.p) { storeVal(oco0, ps1, zz, a0_1_1); }
-    }
-    let oco1 = oc0 + 16u + tx;
-    if (oco1 < pr.cout) {
-      if (ps0 < pr.p) { storeVal(oco1, ps0, zz, a1_1_0); }
-      if (ps1 < pr.p) { storeVal(oco1, ps1, zz, a1_1_1); }
-    }
-    let oco2 = oc0 + 32u + tx;
-    if (oco2 < pr.cout) {
-      if (ps0 < pr.p) { storeVal(oco2, ps0, zz, a2_1_0); }
-      if (ps1 < pr.p) { storeVal(oco2, ps1, zz, a2_1_1); }
-    }
-    let oco3 = oc0 + 48u + tx;
-    if (oco3 < pr.cout) {
-      if (ps0 < pr.p) { storeVal(oco3, ps0, zz, a3_1_0); }
-      if (ps1 < pr.p) { storeVal(oco3, ps1, zz, a3_1_1); }
-    }
-  }
+}
 }`
 
 ,  normR: `
@@ -783,6 +745,7 @@ struct Params { cout:u32, n:u32, acc:u32, ostride:u32, fused:u32, r0:u32 };
 @group(0) @binding(4) var<storage, read> bias: array<f32>;
 @group(0) @binding(5) var<uniform> pr: Params;
 var<workgroup> sh: array<f32, 768>;
+var<workgroup> sY: array<f32, 512>;
 fn mishF(x:f32) -> f32 {
   if (x > 15.0) { return x; }
   let t = exp(x);
@@ -835,15 +798,27 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
       let oyg = (tile / 4u) * 4u + oy;
       if (oyg < 15u) {
         let ox0 = (tile % 4u) * 4u;
-        let ob = slot * pr.ostride + c * 225u + oyg * 15u;
-        let sc = scale[c]; let bi = bias[c];
-        if (ox0 + 0u < 15u) { let id = ob + ox0 + 0u; var raw = yr.x; if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); } if (pr.r0 == 0u) { outRaw[id] = f16(raw); } if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); } }
-        if (ox0 + 1u < 15u) { let id = ob + ox0 + 1u; var raw = yr.y; if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); } if (pr.r0 == 0u) { outRaw[id] = f16(raw); } if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); } }
-        if (ox0 + 2u < 15u) { let id = ob + ox0 + 2u; var raw = yr.z; if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); } if (pr.r0 == 0u) { outRaw[id] = f16(raw); } if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); } }
-        if (ox0 + 3u < 15u) { let id = ob + ox0 + 3u; var raw = yr.w; if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); } if (pr.r0 == 0u) { outRaw[id] = f16(raw); } if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * sc + bi)); } }
+        let sb2 = cl * 256u + oyg * 16u + ox0;
+        sY[sb2 + 0u] = yr.x; sY[sb2 + 1u] = yr.y; sY[sb2 + 2u] = yr.z; sY[sb2 + 3u] = yr.w;
       }
     }
   }
+  workgroupBarrier();
+  for (var i: u32 = lid; i < 450u; i = i + 192u) {
+    let cl = i / 225u;
+    let pix = i % 225u;
+    let c = c0 + cl;
+    if (c < pr.cout) {
+      let py = pix / 15u; let px = pix % 15u;
+      let val = sY[cl * 256u + py * 16u + px];
+      let id = slot * pr.ostride + c * 225u + pix;
+      var raw = val;
+      if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
+      if (pr.r0 == 0u) { outRaw[id] = f16(raw); }
+      if (pr.fused != 0u) { outNorm[id] = f16(mishF(raw * scale[c] + bias[c])); }
+    }
+  }
+}
 }`;
 
 SHADERS.convB3 = SHADERS.convB.split('pr.k').join('3u');
@@ -1201,7 +1176,7 @@ function prepareOps() {
           {binding:4, resource:{buffer:scBuf}}, {binding:5, resource:{buffer:biBuf}},
           {binding:6, resource:{buffer:nOutBuf}}
         ]);
-        GPU.prepared.push({kind:kkind, bg, x:Math.ceil(op.cout/64), y:Math.ceil((op.p||P)/32), z4:true, zdiv:2, ub, uarr});
+        GPU.prepared.push({kind:kkind, bg, x:Math.ceil(op.cout/64), y:Math.ceil((op.p||P)/64), ub, uarr});
       }
     } else if (op.op === 'norm') {
       const c = op.c, p = op.p || P;
@@ -1362,7 +1337,7 @@ async function profilerBench() {
     const n = 56;
     for (const it of GPU.prepared) { if (it.nupd) for (const e of it.nupd) { e[1][e[2]] = n; GPU.device.queue.writeBuffer(e[0], 0, e[1]); } if (it.ub) { it.uarr[8] = n; GPU.device.queue.writeBuffer(it.ub, 0, it.uarr); } }
     const order = ['winIn','winGemm','winOut','convB','convB32','norm','act','pool','matmul','addvec'];
-    const gk = k => (k==='winIn'||k==='winGemm'||k==='winOut'||k==='convB'||k==='convB32'||k==='matmul'||k==='addvec') ? k : (k==='norm'||k==='normR') ? 'norm' : (k==='act'||k==='actR') ? 'act' : (k==='gpool'||k==='vpool') ? 'pool' : 'other';
+    const gk = k => (k==='winIn'||k==='winGemm'||k==='winOut'||k==='convB'||k==='convB32'||k==='matmul') ? k : (k==='addvec'||k==='addvecH') ? 'addvec' : (k==='convBPol'||k==='convB3') ? 'convB' : (k==='norm'||k==='normR') ? 'norm' : (k==='act'||k==='actR') ? 'act' : (k==='gpool'||k==='vpool') ? 'pool' : 'other';
     const groups = {}; for (const k of order) groups[k] = [];
     for (const it of GPU.prepared) groups[gk(it.kind)].push(it);
     const QN = order.length * 2;
