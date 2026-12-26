@@ -615,7 +615,6 @@ SHADERS.addvecH = '\nenable f16;\n' + SHADERS.addvec
   .replace('outNorm[gid.z * pr.nstride + idx] = mishF(val * scale[c] + bias[c]);', 'outNorm[gid.z * pr.nstride + idx] = f16(mishF(val * scale[c] + bias[c]));');
 SHADERS.winIn = `
 enable f16;
-enable f16;
 struct Params { cin:u32, stride:u32, n:u32 };
 struct V6 { a: vec3<f32>, b: vec3<f32> };
 @group(0) @binding(0) var<storage, read> inp: array<f16>;
@@ -775,7 +774,6 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
 }`;
 
 SHADERS.winOut = `
-enable f16;
 enable f16;
 struct Params { cout:u32, n:u32, acc:u32, ostride:u32, fused:u32, r0:u32 };
 @group(0) @binding(0) var<storage, read> Y: array<f16>;
