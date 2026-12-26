@@ -722,9 +722,9 @@ struct Params { cin:u32, cout:u32, n:u32 };
 @group(0) @binding(3) var<uniform> pr: Params;
 var<workgroup> As: array<vec4<f32>, 256>;
 var<workgroup> Bs: array<vec4<f32>, 256>;
-@compute @workgroup_size(16,8)
+@compute @workgroup_size(8,16)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
-  let tx = lid.x; let ty = lid.y; let lin = ty * 16u + tx;
+  let tx = lid.x; let ty = lid.y; let lin = ty * 8u + tx;
   let oc0 = wid.x * 64u;
   let ng = (pr.n + 3u) / 4u;
   let f = wid.z / ng;
