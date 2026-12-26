@@ -580,56 +580,137 @@ struct V6 { a: vec3<f32>, b: vec3<f32> };
 @group(0) @binding(0) var<storage, read> inp: array<f16>;
 @group(0) @binding(1) var<storage, read_write> vout: array<f16>;
 @group(0) @binding(2) var<uniform> pr: Params;
-var<workgroup> sh: array<f32, 1152>;
 fn xf6(z0:f32, z1:f32, z2:f32, z3:f32, z4:f32, z5:f32) -> V6 {
   return V6(
     vec3<f32>(4.0*z0 - 5.0*z2 + z4, -4.0*z1 - 4.0*z2 + z3 + z4, 4.0*z1 - 4.0*z2 - z3 + z4),
     vec3<f32>(-2.0*z1 - z2 + 2.0*z3 + z4, 2.0*z1 - z2 - 2.0*z3 + z4, 4.0*z1 - 5.0*z3 + z5));
 }
-@compute @workgroup_size(192)
+@compute @workgroup_size(64)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
   let slot = wid.z;
-  if (lid < 192u) {
-    let row = lid / 32u; let tc = lid % 32u;
-    let lin = wid.x * 32u + tc;
-    let c = lin / 16u; let tile = lin % 16u;
-    if (c < pr.cin) {
-      let x0 = i32((tile % 4u) * 4u) - 1;
-      let iy = i32((tile / 4u) * 4u + row) - 1;
-      var z0: f32 = 0.0; var z1: f32 = 0.0; var z2: f32 = 0.0; var z3: f32 = 0.0; var z4: f32 = 0.0; var z5: f32 = 0.0;
-      if (iy >= 0 && iy < 15) {
-        let rowoff = slot * pr.stride + c * 225u + u32(iy) * 15u;
-        if (x0 >= 0 && x0 < 15) { z0 = f32(inp[rowoff + u32(x0)]); }
-        if (x0 + 1 >= 0 && x0 + 1 < 15) { z1 = f32(inp[rowoff + u32(x0 + 1)]); }
-        if (x0 + 2 >= 0 && x0 + 2 < 15) { z2 = f32(inp[rowoff + u32(x0 + 2)]); }
-        if (x0 + 3 >= 0 && x0 + 3 < 15) { z3 = f32(inp[rowoff + u32(x0 + 3)]); }
-        if (x0 + 4 >= 0 && x0 + 4 < 15) { z4 = f32(inp[rowoff + u32(x0 + 4)]); }
-        if (x0 + 5 >= 0 && x0 + 5 < 15) { z5 = f32(inp[rowoff + u32(x0 + 5)]); }
-      }
-      let t = xf6(z0, z1, z2, z3, z4, z5);
-      let sb = tc * 36u + row * 6u;
-      sh[sb + 0u] = t.a.x; sh[sb + 1u] = t.a.y; sh[sb + 2u] = t.a.z;
-      sh[sb + 3u] = t.b.x; sh[sb + 4u] = t.b.y; sh[sb + 5u] = t.b.z;
-    }
+  let lin = wid.x * 64u + lid;
+  let c = lin / 16u;
+  if (c >= pr.cin) { return; }
+  let tile = lin % 16u;
+  let x0 = i32(tile % 4u) * 4 - 1;
+  let ybase = i32(tile / 4u) * 4 - 1;
+  let rowbase = slot * pr.stride + c * 225u;
+  let iy0 = ybase + 0;
+  var z0_0: f32 = 0.0; var z0_1: f32 = 0.0; var z0_2: f32 = 0.0; var z0_3: f32 = 0.0; var z0_4: f32 = 0.0; var z0_5: f32 = 0.0;
+  if (iy0 >= 0 && iy0 < 15) {
+    let rb0 = rowbase + u32(iy0) * 15u;
+    if (x0 + 0 >= 0 && x0 + 0 < 15) { z0_0 = f32(inp[rb0 + u32(x0 + 0)]); }
+    if (x0 + 1 >= 0 && x0 + 1 < 15) { z0_1 = f32(inp[rb0 + u32(x0 + 1)]); }
+    if (x0 + 2 >= 0 && x0 + 2 < 15) { z0_2 = f32(inp[rb0 + u32(x0 + 2)]); }
+    if (x0 + 3 >= 0 && x0 + 3 < 15) { z0_3 = f32(inp[rb0 + u32(x0 + 3)]); }
+    if (x0 + 4 >= 0 && x0 + 4 < 15) { z0_4 = f32(inp[rb0 + u32(x0 + 4)]); }
+    if (x0 + 5 >= 0 && x0 + 5 < 15) { z0_5 = f32(inp[rb0 + u32(x0 + 5)]); }
   }
-  workgroupBarrier();
-  if (lid < 192u) {
-    let fc = lid / 32u; let tc = lid % 32u;
-    let lin = wid.x * 32u + tc;
-    let c = lin / 16u; let tile = lin % 16u;
-    if (c < pr.cin) {
-      let sb = tc * 36u + fc;
-      let t = xf6(sh[sb + 0u], sh[sb + 6u], sh[sb + 12u], sh[sb + 18u], sh[sb + 24u], sh[sb + 30u]);
-      let obase = (slot * pr.cin + c) * 16u + tile;
-      let fs = pr.n * pr.cin * 16u;
-      vout[(0u * 6u + fc) * fs + obase] = f16(t.a.x);
-      vout[(1u * 6u + fc) * fs + obase] = f16(t.a.y);
-      vout[(2u * 6u + fc) * fs + obase] = f16(t.a.z);
-      vout[(3u * 6u + fc) * fs + obase] = f16(t.b.x);
-      vout[(4u * 6u + fc) * fs + obase] = f16(t.b.y);
-      vout[(5u * 6u + fc) * fs + obase] = f16(t.b.z);
-    }
+  let w0 = xf6(z0_0, z0_1, z0_2, z0_3, z0_4, z0_5);
+  let iy1 = ybase + 1;
+  var z1_0: f32 = 0.0; var z1_1: f32 = 0.0; var z1_2: f32 = 0.0; var z1_3: f32 = 0.0; var z1_4: f32 = 0.0; var z1_5: f32 = 0.0;
+  if (iy1 >= 0 && iy1 < 15) {
+    let rb1 = rowbase + u32(iy1) * 15u;
+    if (x0 + 0 >= 0 && x0 + 0 < 15) { z1_0 = f32(inp[rb1 + u32(x0 + 0)]); }
+    if (x0 + 1 >= 0 && x0 + 1 < 15) { z1_1 = f32(inp[rb1 + u32(x0 + 1)]); }
+    if (x0 + 2 >= 0 && x0 + 2 < 15) { z1_2 = f32(inp[rb1 + u32(x0 + 2)]); }
+    if (x0 + 3 >= 0 && x0 + 3 < 15) { z1_3 = f32(inp[rb1 + u32(x0 + 3)]); }
+    if (x0 + 4 >= 0 && x0 + 4 < 15) { z1_4 = f32(inp[rb1 + u32(x0 + 4)]); }
+    if (x0 + 5 >= 0 && x0 + 5 < 15) { z1_5 = f32(inp[rb1 + u32(x0 + 5)]); }
   }
+  let w1 = xf6(z1_0, z1_1, z1_2, z1_3, z1_4, z1_5);
+  let iy2 = ybase + 2;
+  var z2_0: f32 = 0.0; var z2_1: f32 = 0.0; var z2_2: f32 = 0.0; var z2_3: f32 = 0.0; var z2_4: f32 = 0.0; var z2_5: f32 = 0.0;
+  if (iy2 >= 0 && iy2 < 15) {
+    let rb2 = rowbase + u32(iy2) * 15u;
+    if (x0 + 0 >= 0 && x0 + 0 < 15) { z2_0 = f32(inp[rb2 + u32(x0 + 0)]); }
+    if (x0 + 1 >= 0 && x0 + 1 < 15) { z2_1 = f32(inp[rb2 + u32(x0 + 1)]); }
+    if (x0 + 2 >= 0 && x0 + 2 < 15) { z2_2 = f32(inp[rb2 + u32(x0 + 2)]); }
+    if (x0 + 3 >= 0 && x0 + 3 < 15) { z2_3 = f32(inp[rb2 + u32(x0 + 3)]); }
+    if (x0 + 4 >= 0 && x0 + 4 < 15) { z2_4 = f32(inp[rb2 + u32(x0 + 4)]); }
+    if (x0 + 5 >= 0 && x0 + 5 < 15) { z2_5 = f32(inp[rb2 + u32(x0 + 5)]); }
+  }
+  let w2 = xf6(z2_0, z2_1, z2_2, z2_3, z2_4, z2_5);
+  let iy3 = ybase + 3;
+  var z3_0: f32 = 0.0; var z3_1: f32 = 0.0; var z3_2: f32 = 0.0; var z3_3: f32 = 0.0; var z3_4: f32 = 0.0; var z3_5: f32 = 0.0;
+  if (iy3 >= 0 && iy3 < 15) {
+    let rb3 = rowbase + u32(iy3) * 15u;
+    if (x0 + 0 >= 0 && x0 + 0 < 15) { z3_0 = f32(inp[rb3 + u32(x0 + 0)]); }
+    if (x0 + 1 >= 0 && x0 + 1 < 15) { z3_1 = f32(inp[rb3 + u32(x0 + 1)]); }
+    if (x0 + 2 >= 0 && x0 + 2 < 15) { z3_2 = f32(inp[rb3 + u32(x0 + 2)]); }
+    if (x0 + 3 >= 0 && x0 + 3 < 15) { z3_3 = f32(inp[rb3 + u32(x0 + 3)]); }
+    if (x0 + 4 >= 0 && x0 + 4 < 15) { z3_4 = f32(inp[rb3 + u32(x0 + 4)]); }
+    if (x0 + 5 >= 0 && x0 + 5 < 15) { z3_5 = f32(inp[rb3 + u32(x0 + 5)]); }
+  }
+  let w3 = xf6(z3_0, z3_1, z3_2, z3_3, z3_4, z3_5);
+  let iy4 = ybase + 4;
+  var z4_0: f32 = 0.0; var z4_1: f32 = 0.0; var z4_2: f32 = 0.0; var z4_3: f32 = 0.0; var z4_4: f32 = 0.0; var z4_5: f32 = 0.0;
+  if (iy4 >= 0 && iy4 < 15) {
+    let rb4 = rowbase + u32(iy4) * 15u;
+    if (x0 + 0 >= 0 && x0 + 0 < 15) { z4_0 = f32(inp[rb4 + u32(x0 + 0)]); }
+    if (x0 + 1 >= 0 && x0 + 1 < 15) { z4_1 = f32(inp[rb4 + u32(x0 + 1)]); }
+    if (x0 + 2 >= 0 && x0 + 2 < 15) { z4_2 = f32(inp[rb4 + u32(x0 + 2)]); }
+    if (x0 + 3 >= 0 && x0 + 3 < 15) { z4_3 = f32(inp[rb4 + u32(x0 + 3)]); }
+    if (x0 + 4 >= 0 && x0 + 4 < 15) { z4_4 = f32(inp[rb4 + u32(x0 + 4)]); }
+    if (x0 + 5 >= 0 && x0 + 5 < 15) { z4_5 = f32(inp[rb4 + u32(x0 + 5)]); }
+  }
+  let w4 = xf6(z4_0, z4_1, z4_2, z4_3, z4_4, z4_5);
+  let iy5 = ybase + 5;
+  var z5_0: f32 = 0.0; var z5_1: f32 = 0.0; var z5_2: f32 = 0.0; var z5_3: f32 = 0.0; var z5_4: f32 = 0.0; var z5_5: f32 = 0.0;
+  if (iy5 >= 0 && iy5 < 15) {
+    let rb5 = rowbase + u32(iy5) * 15u;
+    if (x0 + 0 >= 0 && x0 + 0 < 15) { z5_0 = f32(inp[rb5 + u32(x0 + 0)]); }
+    if (x0 + 1 >= 0 && x0 + 1 < 15) { z5_1 = f32(inp[rb5 + u32(x0 + 1)]); }
+    if (x0 + 2 >= 0 && x0 + 2 < 15) { z5_2 = f32(inp[rb5 + u32(x0 + 2)]); }
+    if (x0 + 3 >= 0 && x0 + 3 < 15) { z5_3 = f32(inp[rb5 + u32(x0 + 3)]); }
+    if (x0 + 4 >= 0 && x0 + 4 < 15) { z5_4 = f32(inp[rb5 + u32(x0 + 4)]); }
+    if (x0 + 5 >= 0 && x0 + 5 < 15) { z5_5 = f32(inp[rb5 + u32(x0 + 5)]); }
+  }
+  let w5 = xf6(z5_0, z5_1, z5_2, z5_3, z5_4, z5_5);
+  let q0 = xf6(w0.a.x, w1.a.x, w2.a.x, w3.a.x, w4.a.x, w5.a.x);
+  let q1 = xf6(w0.a.y, w1.a.y, w2.a.y, w3.a.y, w4.a.y, w5.a.y);
+  let q2 = xf6(w0.a.z, w1.a.z, w2.a.z, w3.a.z, w4.a.z, w5.a.z);
+  let q3 = xf6(w0.b.x, w1.b.x, w2.b.x, w3.b.x, w4.b.x, w5.b.x);
+  let q4 = xf6(w0.b.y, w1.b.y, w2.b.y, w3.b.y, w4.b.y, w5.b.y);
+  let q5 = xf6(w0.b.z, w1.b.z, w2.b.z, w3.b.z, w4.b.z, w5.b.z);
+  let obase = (slot * pr.cin + c) * 16u + tile;
+  let fs = pr.n * pr.cin * 16u;
+  vout[(0 + 0) * fs + obase] = f16(q0.a.x);
+  vout[(6 + 0) * fs + obase] = f16(q0.a.y);
+  vout[(12 + 0) * fs + obase] = f16(q0.a.z);
+  vout[(18 + 0) * fs + obase] = f16(q0.b.x);
+  vout[(24 + 0) * fs + obase] = f16(q0.b.y);
+  vout[(30 + 0) * fs + obase] = f16(q0.b.z);
+  vout[(0 + 1) * fs + obase] = f16(q1.a.x);
+  vout[(6 + 1) * fs + obase] = f16(q1.a.y);
+  vout[(12 + 1) * fs + obase] = f16(q1.a.z);
+  vout[(18 + 1) * fs + obase] = f16(q1.b.x);
+  vout[(24 + 1) * fs + obase] = f16(q1.b.y);
+  vout[(30 + 1) * fs + obase] = f16(q1.b.z);
+  vout[(0 + 2) * fs + obase] = f16(q2.a.x);
+  vout[(6 + 2) * fs + obase] = f16(q2.a.y);
+  vout[(12 + 2) * fs + obase] = f16(q2.a.z);
+  vout[(18 + 2) * fs + obase] = f16(q2.b.x);
+  vout[(24 + 2) * fs + obase] = f16(q2.b.y);
+  vout[(30 + 2) * fs + obase] = f16(q2.b.z);
+  vout[(0 + 3) * fs + obase] = f16(q3.a.x);
+  vout[(6 + 3) * fs + obase] = f16(q3.a.y);
+  vout[(12 + 3) * fs + obase] = f16(q3.a.z);
+  vout[(18 + 3) * fs + obase] = f16(q3.b.x);
+  vout[(24 + 3) * fs + obase] = f16(q3.b.y);
+  vout[(30 + 3) * fs + obase] = f16(q3.b.z);
+  vout[(0 + 4) * fs + obase] = f16(q4.a.x);
+  vout[(6 + 4) * fs + obase] = f16(q4.a.y);
+  vout[(12 + 4) * fs + obase] = f16(q4.a.z);
+  vout[(18 + 4) * fs + obase] = f16(q4.b.x);
+  vout[(24 + 4) * fs + obase] = f16(q4.b.y);
+  vout[(30 + 4) * fs + obase] = f16(q4.b.z);
+  vout[(0 + 5) * fs + obase] = f16(q5.a.x);
+  vout[(6 + 5) * fs + obase] = f16(q5.a.y);
+  vout[(12 + 5) * fs + obase] = f16(q5.a.z);
+  vout[(18 + 5) * fs + obase] = f16(q5.b.x);
+  vout[(24 + 5) * fs + obase] = f16(q5.b.y);
+  vout[(30 + 5) * fs + obase] = f16(q5.b.z);
 }`;
 
 SHADERS.winGemm = `
@@ -1117,7 +1198,7 @@ function prepareOps() {
         const bgI = bindGroup('winIn', [
           {binding:0, resource:{buffer:inp.buf}}, {binding:1, resource:{buffer:SCRV}}, {binding:2, resource:{buffer:ubI}}
         ]);
-        GPU.prepared.push({kind:'winIn', bg:bgI, x:Math.ceil(op.cin*16/32), y:1, nupd:[[ubI, uI, 2]]});
+        GPU.prepared.push({kind:'winIn', bg:bgI, x:Math.ceil(op.cin*16/64), y:1, nupd:[[ubI, uI, 2]]});
         const uG = new Uint32Array([op.cin, op.cout, 0]);
         const ubG = GPU.device.createBuffer({size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
         GPU.device.queue.writeBuffer(ubG, 0, uG);
