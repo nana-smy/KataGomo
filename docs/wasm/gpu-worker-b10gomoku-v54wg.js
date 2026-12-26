@@ -580,6 +580,7 @@ struct V6 { a: vec3<f32>, b: vec3<f32> };
 @group(0) @binding(0) var<storage, read> inp: array<f16>;
 @group(0) @binding(1) var<storage, read_write> vout: array<f16>;
 @group(0) @binding(2) var<uniform> pr: Params;
+var<workgroup> sp: array<vec4<f32>, 180>;
 var<workgroup> sh: array<f32, 1152>;
 fn xf6(z0:f32, z1:f32, z2:f32, z3:f32, z4:f32, z5:f32) -> V6 {
   return V6(
@@ -589,24 +590,37 @@ fn xf6(z0:f32, z1:f32, z2:f32, z3:f32, z4:f32, z5:f32) -> V6 {
 @compute @workgroup_size(192)
 fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
   let slot = wid.z;
+  let c0 = wid.x * 2u;
+  if (lid < 180u) {
+    let cl = lid / 90u;
+    let rem = lid % 90u;
+    let py = rem / 5u;
+    let px0 = (rem % 5u) * 4u;
+    let c = c0 + cl;
+    var v = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    if (c < pr.cin && py >= 1u && py <= 15u) {
+      let ro = slot * pr.stride + c * 225u + (py - 1u) * 15u;
+      if (px0 == 0u) {
+        v.y = f32(inp[ro]); v.z = f32(inp[ro + 1u]); v.w = f32(inp[ro + 2u]);
+      } else if (px0 < 16u) {
+        let xb = px0 - 1u;
+        v.x = f32(inp[ro + xb]); v.y = f32(inp[ro + xb + 1u]); v.z = f32(inp[ro + xb + 2u]); v.w = f32(inp[ro + xb + 3u]);
+      }
+    }
+    sp[lid] = v;
+  }
+  workgroupBarrier();
   if (lid < 192u) {
     let row = lid / 32u; let tc = lid % 32u;
     let lin = wid.x * 32u + tc;
     let c = lin / 16u; let tile = lin % 16u;
     if (c < pr.cin) {
-      let x0 = i32((tile % 4u) * 4u) - 1;
-      let iy = i32((tile / 4u) * 4u + row) - 1;
-      var z0: f32 = 0.0; var z1: f32 = 0.0; var z2: f32 = 0.0; var z3: f32 = 0.0; var z4: f32 = 0.0; var z5: f32 = 0.0;
-      if (iy >= 0 && iy < 15) {
-        let rowoff = slot * pr.stride + c * 225u + u32(iy) * 15u;
-        if (x0 >= 0 && x0 < 15) { z0 = f32(inp[rowoff + u32(x0)]); }
-        if (x0 + 1 >= 0 && x0 + 1 < 15) { z1 = f32(inp[rowoff + u32(x0 + 1)]); }
-        if (x0 + 2 >= 0 && x0 + 2 < 15) { z2 = f32(inp[rowoff + u32(x0 + 2)]); }
-        if (x0 + 3 >= 0 && x0 + 3 < 15) { z3 = f32(inp[rowoff + u32(x0 + 3)]); }
-        if (x0 + 4 >= 0 && x0 + 4 < 15) { z4 = f32(inp[rowoff + u32(x0 + 4)]); }
-        if (x0 + 5 >= 0 && x0 + 5 < 15) { z5 = f32(inp[rowoff + u32(x0 + 5)]); }
-      }
-      let t = xf6(z0, z1, z2, z3, z4, z5);
+      let cl = tc / 16u;
+      let tx = tile % 4u; let ty = tile / 4u;
+      let base4 = cl * 90u + (ty * 4u + row) * 5u + tx;
+      let q0 = sp[base4];
+      let q1 = sp[base4 + 1u];
+      let t = xf6(q0.x, q0.y, q0.z, q0.w, q1.x, q1.y);
       let sb = tc * 36u + row * 6u;
       sh[sb + 0u] = t.a.x; sh[sb + 1u] = t.a.y; sh[sb + 2u] = t.a.z;
       sh[sb + 3u] = t.b.x; sh[sb + 4u] = t.b.y; sh[sb + 5u] = t.b.z;
