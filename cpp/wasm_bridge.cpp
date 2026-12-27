@@ -258,7 +258,10 @@ const char* kg_analyze(const char* movesCsv, int pla, double seconds, int count)
     if(Search* searchLimits = const_cast<Search*>(g_bot->getSearch())) {
       searchLimits->searchParams.maxPlayouts = WEB_MAX_PLAYOUTS;
     }
-    TimeControls tc = TimeControls::absoluteTime(seconds > 0 ? seconds : 3.0);
+    // 分析模式使用固定 maxTime 上限；absoluteTime 在 Gomocup 时间管理分支里会按步数折减，
+    // 开局阶段会把可用时限压到 0，导致分析只跑几十个 visits 就结束。
+    const double sec = seconds > 0 ? seconds : 3.0;
+    TimeControls tc = TimeControls::fischerCappedTime(sec + 1.0, sec, sec + 1.0, sec + 1.0);
     g_bot->genMoveSynchronous(p, tc, 1.0);
 
     const Search* search = g_bot->getSearch();
