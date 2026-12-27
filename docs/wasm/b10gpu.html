@@ -1905,7 +1905,24 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   // ---------- SGF ----------
   function toSGF() {
     const rb = S.moves.map(m => ';' + (m.c === 1 ? 'B' : 'W') + '[' + String.fromCharCode(97 + m.x) + String.fromCharCode(97 + m.y) + ']').join('');
-    return '(;GM[1]FF[4]CA[UTF-8]AP[KataGomo-WASM]SZ[' + N + ']RU[' + ruleName() + ']PB[Human]PW[KataGomo]KM[0]' + rb + ')';
+    const pb = S.human === 1 ? 'Human' : 'KataGomo';
+    const pw = S.human === 2 ? 'Human' : 'KataGomo';
+    return '(;GM[1]FF[4]CA[UTF-8]AP[KataGomo-WASM]SZ[' + N + ']RU[' + ruleName() + ']PB[' + pb + ']PW[' + pw + ']KM[0]' + rb + ')';
+  }
+  function copySGF(text) {
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.focus(); ta.select();
+        const ok = document.execCommand && document.execCommand('copy');
+        ta.remove();
+        toast(ok ? 'SGF 已复制' : '复制失败，请使用保存窗口中的文本');
+      } catch (_) { toast('复制失败，请使用保存窗口中的文本'); }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast('SGF 已复制')).catch(fallback);
+    } else fallback();
   }
   function loadSGF(text) {
     const oldRule = S.rule;
@@ -2079,10 +2096,11 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         if (f) f.onchange = () => { const file = f.files[0]; if (!file) return; const rd = new FileReader(); rd.onload = () => { $('loadText').value = rd.result; }; rd.readAsText(file); };
       }, 0); break;
       case 'save': openModal('保存棋谱', saveHTML()); break;
-      case 'copy': navigator.clipboard && navigator.clipboard.writeText(toSGF()).then(() => toast('SGF 已复制')).catch(() => toast('复制失败')); break;
+      case 'copy': copySGF(toSGF()); break;
       case 'rule': openModal('规则设置', rulesHTML()); break;
       case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 b10c128n 网络支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">需要 19 路模型，暂不可用</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'edit': {
+        stopReplay(true);
         S.editMode = !S.editMode;
         if (S.editMode && S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); }
         $('menuNote').textContent = S.editMode ? '摆棋模式 · 点击落子' : ruleName() + ' · ' + N + '×' + N;
@@ -2096,8 +2114,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'ai-black': S.human = 2; S.ai = 1; newGame(); toast('AI 执黑，你执白'); break;
       case 'ai-white': S.human = 1; S.ai = 2; newGame(); toast('AI 执白，你执黑'); break;
       case 'swap': S.human = 3 - S.human; S.ai = 3 - S.ai; newGame(); toast('已交换执子'); break;
-      case 'resign': if (S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); } S.gameOver = true; setStatus('已认输'); updateAll(); toast('已认输'); break;
-      case 'draw': if (S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); } S.gameOver = true; setStatus('已提和'); updateAll(); toast('已提和'); break;
+      case 'resign': stopReplay(true); if (S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); } S.gameOver = true; setStatus('已认输'); updateAll(); toast('已认输'); break;
+      case 'draw': stopReplay(true); if (S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); } S.gameOver = true; setStatus('已提和'); updateAll(); toast('已提和'); break;
       case 'toggle-numbers': S.showNumbers = !S.showNumbers; draw(); toast(S.showNumbers ? '显示手数' : '隐藏手数'); break;
       case 'toggle-coords': S.showCoords = !S.showCoords; draw(); toast(S.showCoords ? '显示坐标' : '隐藏坐标'); break;
       case 'toggle-forbidden': S.showForbidden = !S.showForbidden; draw(); toast(S.showForbidden ? '显示禁手' : '隐藏禁手'); break;
@@ -2135,7 +2153,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'soosorv-white': applySoosorvSecondColor(2); break;
       case 'soosorv-submit': soosorvSubmitCandidates(); break;
       case 'do-load': { const text = $('loadText').value; if (text && loadSGF(text)) { closeModal(); toast('棋谱已载入'); } break; }
-      case 'copy-sgf': navigator.clipboard && navigator.clipboard.writeText($('saveText').value).then(() => toast('SGF 已复制')).catch(() => toast('复制失败')); break;
+      case 'copy-sgf': copySGF($('saveText').value); break;
       case 'download-sgf': downloadSGF(); break;
     }
   }
