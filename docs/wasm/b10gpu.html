@@ -2580,9 +2580,21 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
 
   // ---------- modals ----------
-  function openModal(title, html) {
+  function openModal(title, html, headAct) {
     $('modalTitle').textContent = title;
     $('modalBody').innerHTML = html;
+    const hb = document.querySelector('#modal .modal-head button');
+    if (hb) {
+      if (headAct) {
+        hb.textContent = headAct === 'apply-settings' ? '应用设置' : headAct === 'apply-rule' ? '应用规则' : '完成';
+        hb.removeAttribute('data-close');
+        hb.dataset.act = headAct;
+      } else {
+        hb.textContent = '关闭';
+        delete hb.dataset.act;
+        hb.setAttribute('data-close', '');
+      }
+    }
     $('modal').hidden = false;
   }
   function closeModal() { $('modal').hidden = true; }
@@ -2841,7 +2853,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         if (loadPositionCode(raw)) closeModal();
         break;
       }
-      case 'rule': openModal('规则设置', rulesHTML()); break;
+      case 'rule': openModal('规则设置', rulesHTML(), 'apply-rule'); break;
       case 'openingbook': openModal('开局库', openingBookHTML()); break;
       case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 b10c128n 网络支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">需要 19 路模型，暂不可用</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'edit': {
@@ -2893,7 +2905,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'toggle-log': S.showLog = !S.showLog; writeSettings(); syncPreferenceUI(); break;
       case 'toggle-analysis': S.showAnalysis = !S.showAnalysis; writeSettings(); updateEngineCard(); break;
       case 'lang': toast('当前界面语言：简体中文'); break;
-      case 'settings': openModal('引擎设置', settingsHTML()); break;
+      case 'settings': openModal('引擎设置', settingsHTML(), 'apply-settings'); break;
       case 'resource': {
         const tune = readTune();
         const ts = tune && tune.scores ? Object.keys(tune.scores).map(k => k + ' 线程 ' + tune.scores[k] + '/s').join('，') : '';
@@ -3062,6 +3074,11 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       return;
     }
     if (!e.target.closest('.menubar')) document.querySelectorAll('.menu').forEach(m => m.classList.remove('open'));
+  });
+  document.addEventListener('change', e => {
+    if (e.target && e.target.name === 'rule') {
+      document.querySelectorAll('#modalBody .rule-opt').forEach(l => l.classList.toggle('on', l.contains(e.target)));
+    }
   });
   document.addEventListener('click', e => {
     const close = e.target.closest('[data-close]');
