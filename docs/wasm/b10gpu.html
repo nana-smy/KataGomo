@@ -2616,8 +2616,6 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function openModal(title, html, headAct) {
     $('modalTitle').textContent = title;
     $('modalBody').innerHTML = html;
-    const mc = $('modal').querySelector('.modal-card');
-    if (mc) mc.scrollTop = 0;
     const hb = document.querySelector('#modal .modal-head button');
     if (hb) {
       if (headAct) {
@@ -2631,6 +2629,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       }
     }
     $('modal').hidden = false;
+    const mc = $('modal').querySelector('.modal-card');
+    if (mc) mc.scrollTop = 0;
   }
   function closeModal() { $('modal').hidden = true; }
   function cmdLog(line) {
