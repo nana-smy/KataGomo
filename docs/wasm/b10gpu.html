@@ -1319,7 +1319,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const req = -(++S.reviewSeq);
     S.reviewReq = req; S.reviewIndex = idx;
     const moves = S.moves.slice(0, idx + 1).map(q => coord(q.x, q.y) + ':' + q.c).join(',');
-    worker.postMessage({type: 'hint', req, moves, color: ((idx + 1) % 2 === 0 ? 2 : 1), seconds: 0.15});
+    worker.postMessage({type: 'hint', req, moves, color: ((idx + 1) % 2 === 0 ? 1 : 2), seconds: 0.15});
     if (S.reviewGuard) clearTimeout(S.reviewGuard);
     S.reviewGuard = setTimeout(() => {
       if (S.reviewReq === req) { S.reviewReq = 0; S.reviewIndex = -1; S.reviewGuard = null; scheduleReview(250); }
@@ -1476,6 +1476,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       visits: Number.isFinite(visits) ? visits : 0, elapsed: ms, side, candidates: list
     };
     S.forceResult = Number.isFinite(Number(d.vcfResult)) ? { result: Number(d.vcfResult), steps: Number(d.vcfSteps) || 0 } : null;
+    const lastM = S.moves[S.moves.length - 1];
+    if (S.cursor === S.moves.length && lastM && (lastM.win == null || !Number.isFinite(Number(lastM.win))) && Number.isFinite(win)) lastM.win = win;
     S.bestline = list.length ? list.map((c, i) => (i + 1) + '.' + coord(c.x, c.y)).join(' → ') : '无可用候选';
     S.bestlineMoves = [];
     $('winrate').textContent = fmtPct(S.analysis.win);
