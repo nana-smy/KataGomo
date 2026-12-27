@@ -1622,7 +1622,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function applyMove(x, y, c, fromAI) {
     S.pendingMove = null; S.previewMove = null; S.forceResult = null;
     if (x < 0 || y < 0 || x >= N || y >= N) return null;
-    if (S.cursor !== S.moves.length) { S.moves = S.moves.slice(0, S.cursor); S.redo = []; }
+    if (S.cursor !== S.moves.length) S.moves = S.moves.slice(0, S.cursor);
+    S.redo = [];
     if (S.gameOver && !S.editMode) return null;
     const side = (c === 1 || c === 2) ? c : currentSide();
     c = side;
@@ -1898,16 +1899,19 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (S.moves.length === 0) { const m = applyMove(7, 7, S.ai, true); if (m) { S.evalLast = 0.5; maybeAI(); } return; }
     askEngine('move');
   }
-  function askEngine(kind) {
+  function askEngine(kind, forceColor) {
     if (S.editMode) { toast('摆棋模式不进行 AI 搜索'); return; }
     if (!S.ready || S.thinking || S.gameOver || !worker) return;
-    if (kind === 'move' && S.moves.length === 0) { applyMove(7, 7, S.ai, true); S.evalLast = 0.5; return; }
+    const searchColor = kind === 'hint' ? S.turn : (forceColor || S.ai);
+    if (kind === 'move' && S.moves.length === 0) { applyMove(7, 7, searchColor, true); S.evalLast = 0.5; updateAll(); return; }
     const req = ++S.req;
     S.thinking = true; S.hint = null;
+    S.forceEngineMove = kind === 'move' && !!forceColor;
+    S.pendingMoveColor = kind === 'hint' ? 0 : searchColor;
     $('thinking').classList.add('show');
     $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…';
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
-    worker.postMessage({type: kind === 'hint' ? 'hint' : 'genmove', req, moves, color: kind === 'hint' ? S.turn : S.ai, seconds: S.seconds});
+    worker.postMessage({type: kind === 'hint' ? 'hint' : 'genmove', req, moves, color: searchColor, seconds: S.seconds});
     updateEngineCard();
   }
 
@@ -1933,6 +1937,9 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     }
     if (d.req !== S.req || !S.thinking) return;
     S.thinking = false;
+    const forcedMove = !!S.forceEngineMove;
+    const moveColor = S.pendingMoveColor || S.ai;
+    S.forceEngineMove = false; S.pendingMoveColor = 0;
     if (Number.isFinite(d.basicRule)) S.engineBasicRule = d.basicRule;
     $('thinking').classList.remove('show');
     const ms = d.elapsed || 0;
@@ -1997,10 +2004,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       prevM.win = win; prevM.visits = visits; prevM.time = ms;
       if (d.pv && d.pv.length) prevM.pv = d.pv.slice(0, 8);
     }
-    const made = applyMove(m.x, m.y, S.ai, true);
+    const made = applyMove(m.x, m.y, forcedMove ? moveColor : S.ai, true);
     if (made) {
       updateAll();
-      maybeAI();
+      if (!forcedMove) maybeAI();
       scheduleReview(160);
     }
   }
@@ -2609,6 +2616,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function openModal(title, html, headAct) {
     $('modalTitle').textContent = title;
     $('modalBody').innerHTML = html;
+    const mc = $('modal').querySelector('.modal-card');
+    if (mc) mc.scrollTop = 0;
     const hb = document.querySelector('#modal .modal-head button');
     if (hb) {
       if (headAct) {
@@ -2686,7 +2695,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
           if (!S.editMode) maybeAI();
           break;
         }
-        case 'genmove': case 'ai': if (S.thinking) { bad('引擎正在思考'); break; } aiMove(); ok('已请求引擎落子'); break;
+        case 'genmove': case 'ai': {
+          if (S.thinking) { bad('引擎正在思考'); break; }
+          if (!S.ready || S.gameOver || S.editMode || S.cursor !== S.moves.length) { bad('当前无法让引擎落子'); break; }
+          if (S.turn === S.ai) { aiMove(); ok('已请求引擎落子'); }
+          else { askEngine('move', S.turn); ok('已请求引擎代走' + (S.turn === 1 ? '黑' : '白')); }
+          break;
+        }
         case 'time': {
           const n = Number(arg);
           if (!Number.isFinite(n) || n < 0.5 || n > 120) { bad('限时范围 0.5–120 秒'); break; }
@@ -3177,6 +3192,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     seek(Math.max(0, Math.min(S.moves.length, idx)));
   });
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('modal').hidden) { e.preventDefault(); closeModal(); return; }
     if (e.target.matches('input,textarea,select')) {
       if (e.target.id === 'cmdInput' && e.key === 'Enter') { e.preventDefault(); runConsoleCommand(); }
       return;
