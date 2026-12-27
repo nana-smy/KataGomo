@@ -508,6 +508,9 @@ body.debug .debug-bar{display:flex}
 .study-row b{font:700 12px ui-monospace,Menlo,monospace}
 .study-row .study-eval{color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .study-row .study-meta{color:var(--text-3);font-size:10px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.cmd-out{width:100%;height:200px;resize:vertical;border:1px solid var(--line);border-radius:14px;background:var(--card-soft);color:var(--text-2);padding:10px;font:11px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;margin-bottom:8px}
+.cmd-row{display:flex;gap:6px;margin-bottom:8px}
+.cmd-row input{flex:1;min-width:0;height:34px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);padding:0 10px;font:12px ui-monospace,Menlo,monospace}
 </style>
 <script>
 if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator){
@@ -586,6 +589,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       <div class="menu-pop">
         <button data-act="about">关于 KataGomo WASM</button>
         <button data-act="protocol">规则与协议</button>
+        <button data-act="console">命令控制台 <kbd>`</kbd></button>
       </div>
     </div>
     <span class="menu-note" id="menuNote">FREESTYLE · 15×15</span>
@@ -737,7 +741,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     analysis: null, analysisReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' }
   };
-  let worker = null, metrics = {size: 0, pad: 0, cell: 0};
+  let worker = null, metrics = {size: 0, pad: 0, cell: 0}, cmdLines = [];
   let toastTimer = null, clockTimer = null, replayTimer = null;
   const TUNE_KEY = 'kgThreadTuneV7';
   let TUNE_CANDS = profileForSlots(64).cands.slice();
@@ -1826,7 +1830,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule87');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule88');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);
@@ -2174,6 +2178,101 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     $('modal').hidden = false;
   }
   function closeModal() { $('modal').hidden = true; }
+  function cmdLog(line) {
+    cmdLines.push(line);
+    if (cmdLines.length > 240) cmdLines.shift();
+    const o = $('cmdOut');
+    if (o) { o.value = cmdLines.join('\n'); o.scrollTop = o.scrollHeight; }
+  }
+  function consoleHTML() {
+    return '<textarea class="cmd-out" id="cmdOut" readonly></textarea>' +
+      '<div class="cmd-row"><input id="cmdInput" autocomplete="off" spellcheck="false" placeholder="输入 help 查看命令，例如 play H8 / genmove / time 10"></div>' +
+      '<div class="modal-actions"><button class="btn wide" data-act="close">关闭</button><button class="btn primary wide" data-act="cmd-run">执行</button></div>';
+  }
+  function runConsoleCommand(raw) {
+    const input = $('cmdInput');
+    const text = String(raw != null ? raw : (input ? input.value : '')).trim();
+    if (!text) return;
+    cmdLog('> ' + text);
+    if (input) input.value = '';
+    const parts = text.split(/\s+/);
+    const op = parts[0].toLowerCase();
+    const arg = parts.slice(1).join(' ').trim();
+    const ok = m => cmdLog('  ' + m);
+    const bad = m => cmdLog('  ✗ ' + m);
+    try {
+      switch (op) {
+        case 'help': cmdLog('  help                            显示本帮助\n' +
+          '  status                          输出当前规则/手数/行棋方/限时/分析参数\n' +
+          '  new | undo | redo | resign | draw | swap\n' +
+          '  play H8  (或 move H8)           在当前局面落子\n' +
+          '  genmove (或 ai)                 让引擎在当前局面落子\n' +
+          '  hint                            请求 AI 提示（不落子）\n' +
+          '  analyze | stop                  开始/停止多候选分析；无分析时 stop 停止回放\n' +
+          '  time 10                         设置每步限时（0.5–120 秒）\n' +
+          '  rule freestyle|standard|renju|swap2|soosorv\n' +
+          '  show numbers|coords|forbidden|clock|log|analysis   切换对应显示\n' +
+          '  edit                            进入/退出摆棋模式\n' +
+          '  sgf | copy                      输出/复制当前 SGF\n' +
+          '  clear | close                   清空控制台输出/关闭窗口'); break;
+        case 'clear': { cmdLines = []; const o = $('cmdOut'); if (o) o.value = ''; break; }
+        case 'status': ok('规则 ' + ruleName() + ' · ' + N + '×' + N + ' · ' + S.moves.length + ' 手 · 行棋 ' + (S.turn === 1 ? '黑' : '白') +
+          ' · 人执' + (S.human === 1 ? '黑' : '白') + ' · 每步限时 ' + S.seconds + 's · 分析 ' + S.analyzeSeconds + 's/' + S.analyzeCount + '候选' +
+          ' · visits ' + ($('visits').textContent || '—') + ' · 白胜率 ' + ($('winrate').textContent || '—')); break;
+        case 'new': act('new'); ok('已新建棋局'); break;
+        case 'undo': act('undo'); ok('已请求悔棋'); break;
+        case 'redo': act('redo'); ok('已请求重做'); break;
+        case 'resign': act('resign'); ok('已认输'); break;
+        case 'draw': act('draw'); ok('已提和'); break;
+        case 'swap': act('swap'); ok('已交换执子并开新局'); break;
+        case 'edit': act('edit'); ok(S.editMode ? '已进入摆棋模式' : '已退出摆棋模式'); break;
+        case 'hint': act('hint'); ok('已请求 AI 提示'); break;
+        case 'analyze': startStudy(); ok('已开始多候选分析'); break;
+        case 'stop': if (S.analysisReq) stopStudy(); else stopReplay(); ok('已停止当前分析/回放'); break;
+        case 'play': case 'move': {
+          const pt = parse(arg);
+          if (!pt) { bad('坐标无效，示例：play H8'); break; }
+          const side = S.editMode ? (S.editColor === '1' ? 1 : S.editColor === '2' ? 2 : currentSide()) : S.turn;
+          const made = applyMove(pt.x, pt.y, side, false);
+          if (!made) { bad('该点无法落子'); break; }
+          ok('已落子 ' + coord(pt.x, pt.y) + ' · ' + (side === 1 ? '黑' : '白'));
+          if (!S.editMode) maybeAI();
+          break;
+        }
+        case 'genmove': case 'ai': if (S.thinking) { bad('引擎正在思考'); break; } aiMove(); ok('已请求引擎落子'); break;
+        case 'time': {
+          const n = Number(arg);
+          if (!Number.isFinite(n) || n < 0.5 || n > 120) { bad('限时范围 0.5–120 秒'); break; }
+          S.seconds = n; updateAll(); ok('每步限时设为 ' + n + ' 秒');
+          break;
+        }
+        case 'rule': {
+          const r = arg.toLowerCase();
+          if (!['freestyle', 'standard', 'renju', 'swap2', 'soosorv'].includes(r)) { bad('规则可选：freestyle / standard / renju / swap2 / soosorv'); break; }
+          const oldRule = S.rule;
+          S.rule = r;
+          $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
+          newGame();
+          if (oldRule !== r) initWorker();
+          ok('规则设为 ' + ruleName());
+          break;
+        }
+        case 'show': {
+          const map = {numbers: 'toggle-numbers', coords: 'toggle-coords', forbidden: 'toggle-forbidden', clock: 'toggle-clock', log: 'toggle-log', analysis: 'toggle-analysis'};
+          const k = (arg || '').toLowerCase();
+          if (!map[k]) { bad('用法：show numbers|coords|forbidden|clock|log|analysis'); break; }
+          act(map[k]); ok('已切换显示：' + k);
+          break;
+        }
+        case 'sgf': cmdLog(toSGF()); break;
+        case 'copy': copySGF(toSGF()); ok('已复制 SGF'); break;
+        case 'close': closeModal(); break;
+        default: bad('未知命令：' + op + '，输入 help 查看命令');
+      }
+    } catch (err) {
+      bad(String(err && err.message || err));
+    }
+  }
   function modalSeg(key, opts) {
     return '<div class="seg" data-seg="' + key + '">' + opts.map(o =>
       '<button type="button" data-val="' + o[0] + '" class="' + (String(S[key]) === String(o[0]) ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>';
@@ -2293,6 +2392,14 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'study': startStudy(); break;
       case 'study-stop': stopStudy(); break;
       case 'about': openModal('关于', aboutHTML()); break;
+      case 'console': {
+        openModal('命令控制台', consoleHTML());
+        const o = $('cmdOut');
+        if (o) { o.value = cmdLines.join('\n'); o.scrollTop = o.scrollHeight; }
+        setTimeout(() => { const i = $('cmdInput'); if (i) i.focus(); }, 0);
+        break;
+      }
+      case 'cmd-run': runConsoleCommand(); break;
       case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Soosorv-8 已接通两次选色、第四手、1–8 个第五手候选声明、重复/对称旋转同型候选校验与选点流程；26 种开局已在前端按 D4 对称识别，引擎级开局约束仍待补齐。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'human-black': S.human = 1; S.ai = 2; newGame(); toast('你执黑，AI 执白'); break;
       case 'human-white': S.human = 2; S.ai = 1; newGame(); toast('你执白，AI 执黑'); break;
@@ -2315,7 +2422,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
-      case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>A</b> 开始/停止多候选分析<br><b>空格</b> 停止/继续回放</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
+      case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>A</b> 开始/停止多候选分析<br><b>空格</b> 停止/继续回放<br><b>`</b> 打开命令控制台</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'hint': askEngine('hint'); break;
       case 'undo': undo(); break;
       case 'redo': redo(); break;
@@ -2422,8 +2529,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     seek(Math.max(0, Math.min(S.moves.length, idx)));
   });
   document.addEventListener('keydown', e => {
-    if (e.target.matches('input,textarea,select')) return;
+    if (e.target.matches('input,textarea,select')) {
+      if (e.target.id === 'cmdInput' && e.key === 'Enter') { e.preventDefault(); runConsoleCommand(); }
+      return;
+    }
     if (!$('modal').hidden) return;
+    if (e.key === '`' || e.key === '~') { e.preventDefault(); act('console'); return; }
     if (e.key === 'ArrowLeft') { e.preventDefault(); seek(S.cursor - 1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); seek(S.cursor + 1); }
     else if (e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space') { e.preventDefault(); toggleReplay(); }

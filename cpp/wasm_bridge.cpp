@@ -31,7 +31,16 @@ static unique_ptr<Logger> g_logger;
 static unique_ptr<Rand> g_rand;
 static NNEvaluator* g_nn = nullptr;
 static AsyncBot* g_bot = nullptr;
-static constexpr int64_t WEB_MAX_PLAYOUTS = 5000;
+static constexpr int64_t WEB_MAX_PLAYOUTS = 120000;
+// 搜索节点预算随限时放宽：低限时保持原 5000 节点下限，长限时不再被 5000 节点提前截断。
+// 桌面 56 线程约 3k visits/s；该预算只作安全上限，实际仍由时限控制，移动端低算力也不会超时。
+static int64_t webPlayoutBudget(double seconds) {
+  if(!(seconds > 0)) seconds = 3.0;
+  int64_t budget = static_cast<int64_t>(seconds * 8000.0);
+  if(budget < 5000) budget = 5000;
+  if(budget > WEB_MAX_PLAYOUTS) budget = WEB_MAX_PLAYOUTS;
+  return budget;
+}
 static int g_boardSize = 15;
 static int g_basicRule = Rules::BASICRULE_FREESTYLE;
 static vector<Loc> g_curMoves;
@@ -194,10 +203,13 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
       return g_result;
     }
     Player p = g_curToPlay;
+    const double sec = seconds > 0 ? seconds : 3.0;
     if(Search* searchLimits = const_cast<Search*>(g_bot->getSearch())) {
-      searchLimits->searchParams.maxPlayouts = WEB_MAX_PLAYOUTS;
+      searchLimits->searchParams.maxPlayouts = webPlayoutBudget(sec);
     }
-    TimeControls tc = TimeControls::absoluteTime(seconds > 0 ? seconds : 3.0);
+    // absoluteTime 会落入 Gomocup 时间管理分支：开局剩余空点很多、可分配时限被折到 0，
+    // 导致 AI 实战每步几乎不思考。这里改为带加秒的 Fischer 上限，确保每步用满设定的限时。
+    TimeControls tc = TimeControls::fischerCappedTime(sec + 1.0, sec, sec + 1.0, sec + 1.0);
     Loc move = g_bot->genMoveSynchronous(p, tc, 1.0);
     const Search* search = g_bot->getSearch();
     int64_t rootVisits = search ? search->getRootVisits() : 0;
@@ -255,12 +267,12 @@ const char* kg_analyze(const char* movesCsv, int pla, double seconds, int count)
     int analyzeCount = count;
     if(analyzeCount < 1) analyzeCount = 1;
     if(analyzeCount > 16) analyzeCount = 16;
-    if(Search* searchLimits = const_cast<Search*>(g_bot->getSearch())) {
-      searchLimits->searchParams.maxPlayouts = WEB_MAX_PLAYOUTS;
-    }
     // 分析模式使用固定 maxTime 上限；absoluteTime 在 Gomocup 时间管理分支里会按步数折减，
     // 开局阶段会把可用时限压到 0，导致分析只跑几十个 visits 就结束。
     const double sec = seconds > 0 ? seconds : 3.0;
+    if(Search* searchLimits = const_cast<Search*>(g_bot->getSearch())) {
+      searchLimits->searchParams.maxPlayouts = webPlayoutBudget(sec);
+    }
     TimeControls tc = TimeControls::fischerCappedTime(sec + 1.0, sec, sec + 1.0, sec + 1.0);
     g_bot->genMoveSynchronous(p, tc, 1.0);
 
