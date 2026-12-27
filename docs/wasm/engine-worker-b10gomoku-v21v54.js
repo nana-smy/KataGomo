@@ -1,8 +1,12 @@
 importScripts('dist/gpu/katago.js?v=rule6');
 let M=null, ready=false, board=15, gRule='freestyle', gModelPath='/model.bin.gz';
 let LAST_N=1, gpuWorker=null, gpuSAB=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
-const IS_MOBILE_DEV=/Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent||'');
-const GPU_IN=4, SLOTS=IS_MOBILE_DEV?16:64, MAXB=SLOTS;
+const GPU_IN=4;
+// v81: 槽位默认由本地启发式（Eigen/无GPU路径），GPU 路径以 gpu-worker 回传的 slots 为准
+let TOUCH_POINTS=-1;
+function detectMobileHint(){const ua=navigator.userAgent||'';if(/Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua))return true;const tp=TOUCH_POINTS>=0?TOUCH_POINTS:(navigator.maxTouchPoints||0);if(/Macintosh/i.test(ua)&&tp>1)return true;return false;}
+function fallbackSlots(){if(detectMobileHint())return 16;const dm=Number(navigator.deviceMemory)||0;if(dm>0&&dm<=2)return 16;if(dm>0&&dm<=4)return 32;return 64;}
+let SLOTS=fallbackSlots(), MAXB=SLOTS;
 const SP_STRIDE=22*225, GL_STRIDE=39, POL_STRIDE=225, VAL_STRIDE=3;
 const enc=new TextEncoder();
 function cstr(s){const p=M._malloc(s.length*3+8);M.HEAPU8.set([...enc.encode(s),0],p);return p;}
@@ -39,20 +43,24 @@ self.onmessage=async(e)=>{
   try{
     if(d.type==='init'){
       board=d.board||15;
+      if(d.touchPoints!==undefined){TOUCH_POINTS=Number(d.touchPoints)||0;if(!GPUReady){} }
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu && !d.forceCpu){
         try{
-          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v9v54.js?v=v82a':'gpu-worker.js?v=20261212b10'));
+          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v9v54.js?v=v83a':'gpu-worker.js?v=20261212b10'));
+          let gpuSlots=0, gpuProfile=null;
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),120000);
             gpuWorker.onmessage=(ev)=>{
               console.log('[gpu]',ev.data.type,ev.data.text||'');
-              if(ev.data.type==='gpu-debug'){self.__gpuDebugText=ev.data.text;postMessage({type:'progress',pct:95,text:ev.data.text});}else if(ev.data.type==='ready'){self.__gpuInfo='bytes='+ev.data.bytes+' gpuBytes='+ev.data.gpuBytes;clearTimeout(tm);res();}
+              if(ev.data.type==='gpu-debug'){self.__gpuDebugText=ev.data.text;postMessage({type:'progress',pct:95,text:ev.data.text});}else if(ev.data.type==='ready'){self.__gpuInfo='bytes='+ev.data.bytes+' gpuBytes='+ev.data.gpuBytes+(ev.data.slots?' slots='+ev.data.slots:'');gpuSlots=Number(ev.data.slots)||0;gpuProfile=ev.data.profile||null;clearTimeout(tm);res();}
               else if(ev.data.type==='error'){clearTimeout(tm);rej(new Error(ev.data.error));}
             };
             gpuWorker.onerror=(ev)=>{clearTimeout(tm);rej(new Error(ev.message||'gpu worker error'));};
-            gpuWorker.postMessage({type:'init'});
+            gpuWorker.postMessage({type:'init', touchPoints: TOUCH_POINTS>=0?TOUCH_POINTS:(Number(navigator.maxTouchPoints)||0)});
           });
+          if(gpuSlots>0){SLOTS=Math.max(1,Math.min(64,gpuSlots));MAXB=SLOTS;}
+          self.__gpuSlots=SLOTS; self.__gpuProfile=gpuProfile;
           const sab=gpuSAB=new SharedArrayBuffer((4+MAXB*(SP_STRIDE+GL_STRIDE+POL_STRIDE+VAL_STRIDE))*4+16);
           CTRL=new Int32Array(sab,0,4);F32=new Float32Array(sab,0);
           gpuWorker.postMessage({type:'sab',sab});
@@ -77,6 +85,7 @@ self.onmessage=async(e)=>{
       // GPU path: single NN server thread so all search threads' queries funnel into one batch
       // (multiple Eigen server threads each call the WebGPU bridge and get serialized, forcing batch=1).
       if(GPUReady) cfg += '\nnumEigenThreadsPerModel = 1\n';
+      if(!GPUReady){SLOTS=fallbackSlots();MAXB=SLOTS;}
       M=await createKataGo({kgGpuSAB:gpuSAB,kgGpuCtrl:8,mainScriptUrlOrBlob:new URL('dist/gpu/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL((f==='katago.wasm'?'dist/gpu/':'dist/')+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.kgGpuEval=self.kgGpuEval; M.kgGpuEvalCalls=self.kgGpuEvalCalls; const mpath=d.modelIsText?'/model.txt.gz':'/model.bin.gz';
       M.__kgGpuSAB=gpuSAB; M.kgGpuCtrl=8; M.__kgGpuWorker=gpuWorker; self.__kgGpuSAB=gpuSAB; self.__kgGpuWorker=gpuWorker;try{postMessage({type:'progress',pct:95,text:'mainSAB='+(M.__kgGpuSAB?1:0)+' ctor='+(typeof createKataGo)});}catch(e){}
@@ -90,7 +99,7 @@ self.onmessage=async(e)=>{
       if(GPUReady && gpuWorker) gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer});
       self.Module=M; self.Module.kgGpuEval=self.kgGpuEval; M.kgGpuEval=self.kgGpuEval;
     try{postMessage({type:'debug',text:'modFn='+(typeof self.Module.kgGpuEval)+' mFn='+(typeof M.kgGpuEval)+' basicRule='+basicRule});}catch(e){}
-      setInterval(()=>{try{postMessage({type:'progress',pct:95,text:'ack='+(M.__kgSabAck||0)});}catch(e){}},500);ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':(d.nnWorker==='gpu-b10'?'WEBGPU-B10':'WEBGPU')):'EIGEN', rule:ruleId, basicRule});return;
+      setInterval(()=>{try{postMessage({type:'progress',pct:95,text:'ack='+(M.__kgSabAck||0)});}catch(e){}},500);ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':(d.nnWorker==='gpu-b10'?'WEBGPU-B10':'WEBGPU')):'EIGEN', rule:ruleId, basicRule, slots:SLOTS, profile:self.__gpuProfile||null});return;
     }
     if(d.type==='retune'){
       if(!ready||!M){postMessage({type:'retune-done',ok:false,error:'not ready',threads:d.threads});return;}
