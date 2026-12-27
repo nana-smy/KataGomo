@@ -1993,7 +1993,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.tuning = false; S.forceRetune = false;
     $('threads').textContent = S.threads;
     const isGpu = S.backend === 'ONNX' || S.backend.indexOf('WEBGPU') === 0;
-    $('nnBadge').textContent = S.backend === 'ONNX' ? 'NANO' : (S.backend.indexOf('WEBGPU') === 0 ? 'WEBGPU' : (S.nnFallback ? 'EIGEN' : 'EIGEN'));
+    $('nnBadge').textContent = S.backend === 'ONNX' ? 'NANO' : (S.backend.indexOf('WEBGPU') === 0 ? 'WEBGPU' : 'EIGEN');
     $('nnBadge').setAttribute('title', isGpu ? '神经网络后端：' + S.backend : (S.nnFallback ? '未启用 WebGPU：' + S.nnFallback : '神经网络后端：' + S.backend));
     $('nnBadge').classList.toggle('live', isGpu);
     $('engineBadgeText').textContent = '引擎就绪';
@@ -2066,6 +2066,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     worker.postMessage({type: 'retune', threads: best});
   }
   async function initWorker() {
+    S.nnFallback = '';
     const gen = ++S.workerGen;
     if (worker) { try { worker.terminate(); } catch (_) {} }
     S.req++;
