@@ -499,6 +499,18 @@ body.debug .debug-bar{display:flex}
   .board-head .eyebrow{display:none}
   .board-head h2{font-size:20px}
 }
+@media (max-height:600px){
+  .app{padding-top:6px;padding-bottom:16px}
+  .appbar{padding:0 4px 6px;align-items:center}
+  .brand h1{font-size:20px}
+  .pill-live{height:26px;padding:0 10px;font-size:11px}
+  .menubar{margin-bottom:6px;padding:2px;border-radius:14px}
+  .menu>button{padding:5px 9px;font-size:12px}
+  .board-card{padding-top:8px}
+  .board-head{padding:0 2px 4px}
+  .board-head h2{font-size:18px}
+  .turn-sub{font-size:12px}
+}
 @media (max-width:639px){.modal-card{animation:none!important;transform:none!important}}
 
 .edit-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px;padding:8px 10px;border-radius:14px;background:var(--card-soft);font-size:12px;color:var(--text-3)}
@@ -936,9 +948,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   // ---------- drawing ----------
   function resize() {
     const wrap = board.parentElement;
-    // 棋盘尺寸同时受容器宽度与当前视口高度约束，窗口化/矮屏也能完整显示整个棋盘
+    // 棋盘尺寸同时受容器宽度与当前视口高度约束，尽量放大且保证完整露出
     const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-    const maxByVh = Math.max(220, Math.floor(vh - 190));
+    const scTop = window.scrollY || document.documentElement.scrollTop || 0;
+    const wrapTop = wrap.getBoundingClientRect().top + scTop;
+    const maxByVh = Math.max(220, Math.floor(vh - wrapTop - 12));
     wrap.style.maxWidth = maxByVh + 'px';
     const r = wrap.getBoundingClientRect();
     const availW = Math.max(0, r.width);
