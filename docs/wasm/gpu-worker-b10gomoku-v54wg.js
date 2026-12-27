@@ -729,14 +729,22 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
   let ng = (pr.n + 3u) / 4u;
   let f = wid.z / ng;
   let sb = (wid.z % ng) * 4u;
-  var c0_0: vec2<f16> = vec2<f16>(0.0, 0.0);
-  var c0_1: vec2<f16> = vec2<f16>(0.0, 0.0);
-  var c1_0: vec2<f16> = vec2<f16>(0.0, 0.0);
-  var c1_1: vec2<f16> = vec2<f16>(0.0, 0.0);
-  var c2_0: vec2<f16> = vec2<f16>(0.0, 0.0);
-  var c2_1: vec2<f16> = vec2<f16>(0.0, 0.0);
-  var c3_0: vec2<f16> = vec2<f16>(0.0, 0.0);
-  var c3_1: vec2<f16> = vec2<f16>(0.0, 0.0);
+  var a0_0: f32 = 0.0;
+  var a0_1: f32 = 0.0;
+  var a0_2: f32 = 0.0;
+  var a0_3: f32 = 0.0;
+  var a1_0: f32 = 0.0;
+  var a1_1: f32 = 0.0;
+  var a1_2: f32 = 0.0;
+  var a1_3: f32 = 0.0;
+  var a2_0: f32 = 0.0;
+  var a2_1: f32 = 0.0;
+  var a2_2: f32 = 0.0;
+  var a2_3: f32 = 0.0;
+  var a3_0: f32 = 0.0;
+  var a3_1: f32 = 0.0;
+  var a3_2: f32 = 0.0;
+  var a3_3: f32 = 0.0;
   var k0: u32 = 0u;
   loop {
     if (k0 >= pr.cin) { break; }
@@ -762,16 +770,11 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     for (var q:u32=0u; q<16u; q++) {
       let A = As[ty * 16u + q];
       let B = Bs[q * 16u + tx];
-      let b01 = vec2<f16>(B.x, B.y);
-      let b23 = vec2<f16>(B.z, B.w);
-      let ax = vec2<f16>(A.x, A.x);
-      let ay = vec2<f16>(A.y, A.y);
-      let az = vec2<f16>(A.z, A.z);
-      let aw = vec2<f16>(A.w, A.w);
-      c0_0 = c0_0 + ax * b01; c0_1 = c0_1 + ax * b23;
-      c1_0 = c1_0 + ay * b01; c1_1 = c1_1 + ay * b23;
-      c2_0 = c2_0 + az * b01; c2_1 = c2_1 + az * b23;
-      c3_0 = c3_0 + aw * b01; c3_1 = c3_1 + aw * b23;
+      let af = vec4<f32>(A); let bf = vec4<f32>(B);
+      a0_0 = a0_0 + af.x * bf.x; a0_1 = a0_1 + af.x * bf.y; a0_2 = a0_2 + af.x * bf.z; a0_3 = a0_3 + af.x * bf.w;
+      a1_0 = a1_0 + af.y * bf.x; a1_1 = a1_1 + af.y * bf.y; a1_2 = a1_2 + af.y * bf.z; a1_3 = a1_3 + af.y * bf.w;
+      a2_0 = a2_0 + af.z * bf.x; a2_1 = a2_1 + af.z * bf.y; a2_2 = a2_2 + af.z * bf.z; a2_3 = a2_3 + af.z * bf.w;
+      a3_0 = a3_0 + af.w * bf.x; a3_1 = a3_1 + af.w * bf.y; a3_2 = a3_2 + af.w * bf.z; a3_3 = a3_3 + af.w * bf.w;
     }
     workgroupBarrier();
     k0 = k0 + 16u;
@@ -783,22 +786,22 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     let oco2 = oc0 + 32u + ty;
     let oco3 = oc0 + 48u + ty;
     let tile = tx;
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_0.x; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_0.y; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_1.x; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_1.y; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_0.x; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_0.y; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_1.x; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_1.y; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_0.x; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_0.y; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_1.x; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_1.y; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_0.x; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_0.y; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_1.x; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_1.y; }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_0); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_1); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_2); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_3); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_0); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_1); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_2); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_3); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_0); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_1); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_2); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_3); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_0); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_1); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_2); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_3); }
   }
   if (sb + 1u < pr.n) {
     let si = sb + 1u;
@@ -807,22 +810,22 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     let oco2 = oc0 + 32u + ty;
     let oco3 = oc0 + 48u + ty;
     let tile = tx;
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_0.x; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_0.y; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_1.x; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_1.y; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_0.x; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_0.y; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_1.x; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_1.y; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_0.x; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_0.y; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_1.x; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_1.y; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_0.x; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_0.y; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_1.x; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_1.y; }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_0); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_1); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_2); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_3); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_0); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_1); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_2); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_3); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_0); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_1); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_2); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_3); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_0); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_1); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_2); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_3); }
   }
   if (sb + 2u < pr.n) {
     let si = sb + 2u;
@@ -831,22 +834,22 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     let oco2 = oc0 + 32u + ty;
     let oco3 = oc0 + 48u + ty;
     let tile = tx;
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_0.x; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_0.y; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_1.x; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_1.y; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_0.x; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_0.y; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_1.x; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_1.y; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_0.x; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_0.y; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_1.x; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_1.y; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_0.x; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_0.y; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_1.x; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_1.y; }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_0); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_1); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_2); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_3); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_0); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_1); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_2); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_3); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_0); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_1); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_2); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_3); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_0); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_1); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_2); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_3); }
   }
   if (sb + 3u < pr.n) {
     let si = sb + 3u;
@@ -855,22 +858,22 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
     let oco2 = oc0 + 32u + ty;
     let oco3 = oc0 + 48u + ty;
     let tile = tx;
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_0.x; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_0.y; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_1.x; }
-    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = c0_1.y; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_0.x; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_0.y; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_1.x; }
-    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = c1_1.y; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_0.x; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_0.y; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_1.x; }
-    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = c2_1.y; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_0.x; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_0.y; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_1.x; }
-    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = c3_1.y; }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_0); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_1); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_2); }
+    if (oco0 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco0) * 16u + tile)] = f16(a0_3); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_0); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_1); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_2); }
+    if (oco1 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco1) * 16u + tile)] = f16(a1_3); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_0); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_1); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_2); }
+    if (oco2 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco2) * 16u + tile)] = f16(a2_3); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_0); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_1); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_2); }
+    if (oco3 < pr.cout) { Y[(((f * pr.n + si) * pr.cout + oco3) * 16u + tile)] = f16(a3_3); }
   }
 }
 `;
