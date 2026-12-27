@@ -277,9 +277,6 @@ body.debug .debug-bar{display:flex}
 /* ============ 响应式 ============ */
 @media (max-width:960px){
   .layout{grid-template-columns:1fr}
-  .board-card{order:1}
-  .side{order:2}
-  .side .engine{order:-1}
   .app{padding:20px 16px 36px}
   .board-wrap{max-width:100%}
   .sheet-scroll{max-height:240px}
@@ -657,7 +654,9 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
           <button type="button" data-act="edit-flipv">上下翻转</button>
         </div>
       </section>
+    </div>
 
+    <aside class="side">
       <section class="card chart-card" aria-label="胜率曲线">
         <div class="chart-head">
           <div><span class="eyebrow">智子式复盘</span><h3>胜率曲线</h3></div>
@@ -666,9 +665,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         <div class="chart-wrap"><canvas id="winChart"></canvas><div class="chart-tip" id="chartTip"></div></div>
         <div class="chart-foot"><span>点击曲线可跳到对应手数</span><span id="chartRange">第 0 手 / 共 0 手</span></div>
       </section>
-    </div>
 
-    <aside class="side">
       <section class="card players" id="playersCard" aria-label="对局双方">
         <h3 class="card-title">对局双方<span class="hint">菜单「执子」可切换</span></h3>
         <div class="prow active" id="rowBlack">
