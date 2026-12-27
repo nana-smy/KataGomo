@@ -473,8 +473,7 @@ body.debug .debug-bar{display:flex}
   .menubar{overflow:visible;flex-wrap:wrap;gap:2px;padding:3px;margin-bottom:12px}
   .menu>button{padding:8px 10px;font-size:12px}
   .menu-note{display:none}
-  .menu-pop{left:auto;right:0}
-  .menu:first-child .menu-pop{left:0;right:auto}
+  .menu-pop{left:0;right:auto;max-width:calc(100vw - 24px)}
   .board-toolbar{flex-wrap:wrap}
   .chart-wrap{height:150px}
   #winChart{height:150px}
@@ -3031,6 +3030,17 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     if (!slideTouch) return;
     slideTouch = null; S.pendingMove = null; suppressClickUntil = Date.now() + 500; draw();
   });
+  function positionMenuPop(wrap) {
+    const pop = wrap.querySelector('.menu-pop');
+    if (!pop) return;
+    pop.style.left = '0px';
+    const vw = document.documentElement.clientWidth;
+    let r = pop.getBoundingClientRect();
+    let dx = 0;
+    if (r.right > vw - 8) dx = (vw - 8) - r.right;
+    if (r.left + dx < 8) dx += 8 - (r.left + dx);
+    if (dx) pop.style.left = (pop.offsetLeft + dx) + 'px';
+  }
   document.addEventListener('click', e => {
     const segBtn = e.target.closest('.seg button');
     if (segBtn) {
@@ -3040,8 +3050,9 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const menuBtn = e.target.closest('[data-menu]');
     if (menuBtn) {
       const wrap = menuBtn.closest('.menu');
-      document.querySelectorAll('.menu').forEach(m => { if (m !== wrap) m.classList.remove('open'); });
+      document.querySelectorAll('.menu').forEach(m => { if (m !== wrap) { m.classList.remove('open'); const p = m.querySelector('.menu-pop'); if (p) p.style.left = ''; } });
       wrap.classList.toggle('open');
+      if (wrap.classList.contains('open')) positionMenuPop(wrap);
       return;
     }
     const action = e.target.closest('[data-act]');
@@ -3138,7 +3149,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     else if (e.key.toLowerCase() === 'p') toggleReplay();
     else if (e.key === 'Enter') askEngine('hint');
   });
-  window.addEventListener('resize', scheduleResize);
+  window.addEventListener('resize', () => {
+    scheduleResize();
+    document.querySelectorAll('.menu.open').forEach(positionMenuPop);
+  });
   if (window.ResizeObserver) {
     const ro = new ResizeObserver(scheduleResize);
     ro.observe(document.querySelector('.board-wrap'));
