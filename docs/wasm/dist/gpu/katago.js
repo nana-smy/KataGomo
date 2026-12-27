@@ -15,13 +15,16 @@ function GROWABLE_HEAP_I8(){if(wasmMemory.buffer!=HEAP8.buffer){updateMemoryView
   if(SAB0){try{const C0=new Int32Array(SAB0);Atomics.add(C0,3,1)}catch(e){}}
   if(PORT && typeof HEAPF32!=="undefined"){
     const C=new Int32Array((self.__kgGpuSAB)||(Module.__kgGpuSAB));
-    if(Atomics.load(C,2)===-1)Atomics.store(C,2,0);
     const seq=Atomics.add(C,1,1)&31; const bit=1<<seq;
     const __wb=(typeof wasmMemory!=="undefined"&&wasmMemory&&wasmMemory.buffer)?wasmMemory.buffer:HEAPF32.buffer;
+    Atomics.store(C,2,0);
     PORT.postMessage({type:'eval',buffer:__wb,ctrl:8,ctrlSab:self.__kgGpuSAB,spatial:spatial,global:global,policy:policy,value:value,batch:n,seq:seq});
-    const t0=Date.now();
-    while(Date.now()-t0<20000){const v=Atomics.load(C,2);if(v===-1){Atomics.store(C,2,0);return 0;}if((v&bit)!==0){Atomics.and(C,2,~bit);return 1;}const rr=Atomics.wait(C,2,v,Math.max(1,20000-(Date.now()-t0)));if(rr==='timed-out')return 0;}
-    return 0;
+    while(true){
+      const v=Atomics.load(C,2);
+      if(v===-1){Atomics.store(C,2,0);return 0;}
+      if((v&bit)!==0){Atomics.store(C,2,0);return 1;}
+      Atomics.wait(C,2,v,100);
+    }
   }
   var SAB=(typeof Module!=="undefined"&&Module.__kgGpuSAB)||(typeof self!=="undefined"&&self.__kgGpuSAB);
   if(SAB && typeof HEAPF32!=="undefined"){
@@ -30,10 +33,9 @@ function GROWABLE_HEAP_I8(){if(wasmMemory.buffer!=HEAP8.buffer){updateMemoryView
     const seq=Atomics.add(C,1,1)&31; const bit=1<<seq;
     const ch=new BroadcastChannel('kgGpuEvalBus');
     const __wb2=(typeof wasmMemory!=="undefined"&&wasmMemory&&wasmMemory.buffer)?wasmMemory.buffer:HEAPF32.buffer;
+    Atomics.store(C,2,0);
     ch.postMessage({type:'eval',buffer:__wb2,ctrl:8,ctrlSab:SAB,spatial:spatial,global:global,policy:policy,value:value,batch:n,seq:seq});
-    const t0=Date.now();
-    while(Date.now()-t0<20000){const v=Atomics.load(C,2);if(v===-1){Atomics.store(C,2,0);ch.close();return 0;}if((v&bit)!==0){Atomics.and(C,2,~bit);ch.close();return 1;}const rr=Atomics.wait(C,2,v,Math.max(1,20000-(Date.now()-t0)));if(rr==='timed-out'){ch.close();return 0;}}
-    ch.close();return 0;
+    while(true){const v=Atomics.load(C,2);if(v===-1){Atomics.store(C,2,0);ch.close();return 0;}if((v&bit)!==0){Atomics.store(C,2,0);ch.close();return 1;}Atomics.wait(C,2,v,100);}
   }
   if(typeof Module!=="undefined"&&typeof Module.kgGpuEval==="function"){Module.kgGpuEvalCalls=(Module.kgGpuEvalCalls||0)+1;return Module.kgGpuEval(spatial,global,n,policy,value)}
   if(typeof self!=="undefined"&&typeof self.kgGpuEval==="function"){self.kgGpuEvalCalls=(self.kgGpuEvalCalls||0)+1;return self.kgGpuEval(spatial,global,n,policy,value)}
