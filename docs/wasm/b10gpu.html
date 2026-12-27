@@ -82,7 +82,7 @@ body{
 .board-head h2{margin:0;font-size:24px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .turn-sub{font-size:13px;color:var(--text-2);padding-bottom:2px}
 .board-wrap{
-  position:relative;width:100%;max-width:max(220px,calc(100dvh - 280px));aspect-ratio:1/1;
+  position:relative;width:100%;max-width:100%;aspect-ratio:1/1;
   margin-inline:auto;
   border-radius:22px;background:#E9D6B4;overflow:hidden;
   touch-action:manipulation;user-select:none;
@@ -936,6 +936,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   // ---------- drawing ----------
   function resize() {
     const wrap = board.parentElement;
+    // 棋盘尺寸同时受容器宽度与当前视口高度约束，窗口化/矮屏也能完整显示整个棋盘
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const maxByVh = Math.max(220, Math.floor(vh - 260));
+    wrap.style.maxWidth = maxByVh + 'px';
     const r = wrap.getBoundingClientRect();
     const availW = Math.max(0, r.width);
     const availH = Math.max(0, r.height);
