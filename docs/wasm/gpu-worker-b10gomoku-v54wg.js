@@ -824,7 +824,7 @@ struct Params { cout:u32, n:u32, acc:u32, ostride:u32, fused:u32, r0:u32 };
 @group(0) @binding(4) var<storage, read> bias: array<f32>;
 @group(0) @binding(5) var<uniform> pr: Params;
 var<workgroup> sh: array<f32, 800>;
-var<workgroup> sY: array<f32, 512>;
+var<workgroup> sY: array<f32, 584>;
 fn mishF(x:f32) -> f32 {
   if (x > 15.0) { return x; }
   let t = exp(x);
@@ -877,7 +877,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
       let oyg = (tile / 4u) * 4u + oy;
       if (oyg < 15u) {
         let ox0 = (tile % 4u) * 4u;
-        let sb2 = cl * 256u + oyg * 16u + ox0;
+        let sb2 = cl * 292u + oyg * 18u + ox0;
         sY[sb2 + 0u] = yr.x; sY[sb2 + 1u] = yr.y; sY[sb2 + 2u] = yr.z; sY[sb2 + 3u] = yr.w;
       }
     }
@@ -889,7 +889,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
     let c = c0 + cl;
     if (c < pr.cout) {
       let py = pix / 15u; let px = pix % 15u;
-      let val = sY[cl * 256u + py * 16u + px];
+      let val = sY[cl * 292u + py * 18u + px];
       let id = slot * pr.ostride + c * 225u + pix;
       var raw = val;
       if (pr.acc != 0u) { raw = raw + f32(outRaw[id]); }
