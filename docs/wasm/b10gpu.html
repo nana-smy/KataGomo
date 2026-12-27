@@ -3116,7 +3116,11 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       const wrap = menuBtn.closest('.menu');
       document.querySelectorAll('.menu').forEach(m => { if (m !== wrap) { m.classList.remove('open'); const p = m.querySelector('.menu-pop'); if (p) p.style.left = ''; } });
       wrap.classList.toggle('open');
-      if (wrap.classList.contains('open')) positionMenuPop(wrap);
+      if (wrap.classList.contains('open')) {
+        const popEl = wrap.querySelector('.menu-pop');
+        if (popEl) popEl.scrollTop = 0;
+        positionMenuPop(wrap);
+      }
       return;
     }
     const action = e.target.closest('[data-act]');
