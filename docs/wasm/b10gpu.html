@@ -3089,12 +3089,21 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const pop = wrap.querySelector('.menu-pop');
     if (!pop) return;
     pop.style.left = '0px';
+    pop.style.maxHeight = '';
+    pop.style.overflowY = '';
     const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
     let r = pop.getBoundingClientRect();
     let dx = 0;
     if (r.right > vw - 8) dx = (vw - 8) - r.right;
     if (r.left + dx < 8) dx += 8 - (r.left + dx);
     if (dx) pop.style.left = (pop.offsetLeft + dx) + 'px';
+    // 视口较矮或页面放大时，菜单在自身内部滚动，避免底部菜单项被窗口裁掉
+    const spaceBelow = vh - r.top - 8;
+    if (r.height > spaceBelow) {
+      pop.style.maxHeight = Math.max(96, Math.floor(spaceBelow)) + 'px';
+      pop.style.overflowY = 'auto';
+    }
   }
   document.addEventListener('click', e => {
     const segBtn = e.target.closest('.seg button');
