@@ -1816,6 +1816,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.gameOver = false; S.last = S.cursor ? {x: S.moves[S.cursor - 1].x, y: S.moves[S.cursor - 1].y} : null;
     S.hint = null; S.turn = currentSide(); S.turnStart = Date.now();
     updateAll();
+    setStatus(S.cursor ? '已悔棋 · 第 ' + S.cursor + ' 手' : '已悔棋 · 回到开局');
     maybeAI();
   }
   function redo() {
@@ -1825,8 +1826,21 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.thinking = false; $('thinking').classList.remove('show');
     const m = S.redo.pop();
     S.moves.push(m); S.cursor = S.moves.length;
-    S.last = {x: m.x, y: m.y}; S.gameOver = false;
-    S.turn = currentSide(); updateAll(); maybeAI();
+    S.last = {x: m.x, y: m.y};
+    const w = winAt(m.x, m.y, m.c);
+    if (w.five) {
+      S.gameOver = true;
+      setStatus('<b>' + (m.c === 1 ? '黑棋' : '白棋') + '五连</b> · ' + S.moves.length + ' 手');
+      toast((m.c === 1 ? '黑棋' : '白棋') + '获胜');
+    } else if (S.moves.length >= N * N) {
+      S.gameOver = true;
+      setStatus('棋盘已满 · 和棋');
+    } else {
+      S.gameOver = false;
+      setStatus('已重做 · ' + coord(m.x, m.y));
+    }
+    S.turn = currentSide(); updateAll();
+    if (!S.gameOver) maybeAI();
   }
 
   // ---------- SGF ----------
@@ -1858,6 +1872,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     while ((mm = re.exec(text))) {
       const c = mm[1] === 'B' ? 1 : 2;
       const raw = mm[2].trim();
+      if (!sawToken && c !== 1) { toast('棋谱首手必须为黑方'); return false; }
       sawToken = true;
       if (!expected) expected = c;
       if (c !== expected) { toast('棋谱着法顺序不合法：' + mm[0]); return false; }
@@ -1868,7 +1883,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       const x = lower.charCodeAt(0) - 97;
       const y = lower.charCodeAt(1) - 97;
       if (x < 0 || y < 0 || x >= N || y >= N) { toast('棋谱坐标超出 15 路棋盘：' + raw); return false; }
-      if (occ[y * N + x]) { toast('棋谱存在重复落点：' + lower.toUpperCase()); return false; }
+      if (occ[y * N + x]) { toast('棋谱存在重复落点：' + coord(x, y)); return false; }
       occ[y * N + x] = c;
       parsed.push({x, y, c, win: null, visits: 0, time: 0, pv: []});
     }
