@@ -82,7 +82,8 @@ body{
 .board-head h2{margin:0;font-size:24px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .turn-sub{font-size:13px;color:var(--text-2);padding-bottom:2px}
 .board-wrap{
-  position:relative;width:100%;max-width:100%;aspect-ratio:1/1;
+  position:relative;width:100%;max-width:max(220px,calc(100dvh - 280px));aspect-ratio:1/1;
+  margin-inline:auto;
   border-radius:22px;background:#E9D6B4;overflow:hidden;
   touch-action:manipulation;user-select:none;
   box-shadow:inset 0 0 0 1px rgba(120,90,50,.16);
@@ -487,6 +488,18 @@ body.debug .debug-bar{display:flex}
   #recordCard{order:5}
 }
 
+@media (max-height:820px){
+  .app{padding-top:12px;padding-bottom:24px}
+  .appbar{padding:2px 4px 10px;align-items:center}
+  .brand h1{font-size:24px}
+  .brand p{display:none}
+  .menubar{margin-bottom:10px;padding:3px}
+  .menu>button{padding:7px 11px}
+  .board-card{padding-top:12px}
+  .board-head{padding:0 2px 8px}
+  .board-head .eyebrow{display:none}
+  .board-head h2{font-size:20px}
+}
 @media (max-width:639px){.modal-card{animation:none!important;transform:none!important}}
 
 .edit-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px;padding:8px 10px;border-radius:14px;background:var(--card-soft);font-size:12px;color:var(--text-3)}
