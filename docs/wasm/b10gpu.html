@@ -681,8 +681,15 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   const board = document.getElementById('board'), ctx = board.getContext('2d');
   const $ = id => document.getElementById(id);
   const boardEl = $('board');
-  const IS_MOBILE_DEV = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent || '');
-  const THREAD_OPTS = IS_MOBILE_DEV ? [1, 2, 3, 4, 6, 8] : [1, 2, 4, 8, 16, 24, 32, 40, 44, 48, 56];
+  // v81: 线程候选/自动调优档位随 GPU 槽位探测结果动态调整（见 applySlotsProfile）
+  const ALL_THREAD_OPTS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 40, 44, 48, 56];
+  function profileForSlots(slots) {
+    const cores = Number(navigator.hardwareConcurrency) || 4;
+    if (slots <= 16) return {opts: [1, 2, 3, 4, 6, 8], cands: [2, 4, 6, 8], def: Math.min(8, Math.max(2, cores))};
+    if (slots <= 32) return {opts: [1, 2, 4, 8, 12, 16, 24, 32], cands: [4, 8, 12, 16, 24], def: Math.min(24, Math.max(4, Math.round(cores * 1.5)))};
+    return {opts: [1, 2, 4, 8, 16, 24, 32, 40, 44, 48, 56], cands: [8, 16, 24, 32, 40, 56], def: 16};
+  }
+  let THREAD_OPTS = ALL_THREAD_OPTS.slice();
 
   const S = {
     moves: [], cursor: 0, redo: [], human: 1, ai: 2, turn: 1,
@@ -691,7 +698,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     showNumbers: true, showCoords: true, showForbidden: false,
     showClock: true, showLog: false, showAnalysis: true,
     clock: {1: 0, 2: 0}, turnStart: Date.now(), backend: 'EIGEN',
-    threads: IS_MOBILE_DEV ? Math.min(8, Math.max(2, Number(navigator.hardwareConcurrency) || 4)) : 16, style: 'normal', level: 3, editMode: false, workerGen: 0,
+    threads: Math.min(16, Math.max(2, Number(navigator.hardwareConcurrency) || 4)), slots: 0, style: 'normal', level: 3, editMode: false, workerGen: 0,
     tuning: false, forceRetune: false, tune: null, forceCpu: false,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
@@ -700,11 +707,16 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   let worker = null, metrics = {size: 0, pad: 0, cell: 0};
   let toastTimer = null, clockTimer = null;
   const TUNE_KEY = 'kgThreadTuneV7';
-  const TUNE_CANDS = IS_MOBILE_DEV ? [2, 4, 6, 8] : [8, 16, 24, 32, 40, 56];
+  let TUNE_CANDS = profileForSlots(64).cands.slice();
+  function applySlotsProfile(slots) {
+    if (!slots) return;
+    const p = profileForSlots(slots);
+    S.slots = slots; THREAD_OPTS = p.opts.slice(); TUNE_CANDS = p.cands.slice();
+  }
   function readTune() {
     try {
       const o = JSON.parse(localStorage.getItem(TUNE_KEY) || 'null');
-      if (o && THREAD_OPTS.indexOf(Number(o.threads)) >= 0) return o;
+      if (o && ALL_THREAD_OPTS.indexOf(Number(o.threads)) >= 0) return o;
     } catch (_) {}
     return null;
   }
@@ -1529,7 +1541,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const o = readTune();
     if (!o) return true;
     if (o.manual) return false;
-    return !!(o.backend && o.backend !== backend);
+    if (o.backend && o.backend !== backend) return true;
+    return TUNE_CANDS.indexOf(Number(o.threads)) < 0;
   }
   function finishEngineReady() {
     S.tuning = false; S.forceRetune = false;
@@ -1611,7 +1624,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule82');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule83');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);
@@ -1714,6 +1727,12 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       const d = e.data;
       if (d.type === 'ready') {
         S.ready = true; S.backend = d.backend || 'EIGEN'; S.engineBasicRule = Number.isFinite(d.basicRule) ? d.basicRule : -1;
+        if (d.slots) {
+          applySlotsProfile(Number(d.slots));
+          const maxOpt = THREAD_OPTS[THREAD_OPTS.length - 1];
+          if (Number(S.threads) > maxOpt) S.threads = maxOpt;
+          $('threads').textContent = S.threads;
+        }
         if (shouldAutoTune(S.backend)) { startAutoTune(gen); return; }
         finishEngineReady();
         return;
@@ -1734,7 +1753,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu});
+    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu, touchPoints: Number(navigator.maxTouchPoints)||0});
   }
 
   // ---------- new/seek/undo ----------
@@ -1956,7 +1975,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'resource': {
         const tune = readTune();
         const ts = tune && tune.scores ? Object.keys(tune.scores).map(k => k + ' 线程 ' + tune.scores[k] + '/s').join('，') : '';
-        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>模型：b10c128n · 15×15<br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
+        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
       case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>空格</b> 停止/继续回放</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;

@@ -1123,15 +1123,14 @@ function getTensor(name, c, p) {
   if (elems > t.cap) throw new Error('tensor ' + name + ' capacity ' + t.cap + ' < ' + elems);
   return t;
 }
-function preallocateTensors() {
-  const m = GPU.meta, need = new Map();
+function tensorNeeds(m) {
+  const need = new Map();
   const f32T = new Set(['spatial', 'global', m.policy, m.value]);
   for (const op of m.ops) {
     if (op.op === 'conv') { if (op.out === m.policy || op.out === m.value) f32T.add(op.out); }
     else if (op.op === 'matmul' || op.op === 'gpool' || op.op === 'vpool') f32T.add(op.out);
     else if (op.op === 'addvec' || op.op === 'act') { if (f32T.has(op.in)) f32T.add(op.out); }
   }
-  GPU.f32T = f32T;
   const req = (n, e) => { if (n === null || n === undefined) return; need.set(n, Math.max(need.get(n) || 0, Math.max(1, e))); };
   req('spatial', 22 * P); req('global', (m.global || 39)); req(m.policy, P); req(m.value, 3);
   for (const op of m.ops) {
@@ -1141,7 +1140,35 @@ function preallocateTensors() {
     else if (op.op === 'matmul') { req(op.in, op.ic); req(op.out, op.oc); }
     else if (op.op === 'addvec') { req(op.in, op.c * (op.p || 1)); req(op.out, op.c * (op.p || 1)); if (!m.weights[op.vec]) req(op.vec, op.c); }
   }
+  return {need, f32T};
+}
+function preallocateTensors() {
+  const {need, f32T} = tensorNeeds(GPU.meta);
+  GPU.f32T = f32T;
   for (const [n, e] of need) makeTensor(n, e);
+}
+// 运行时决定显存槽位数：移动/iPad → 16；桌面按 deviceMemory 降档（<=2G→16，<=4G→32）；再受 adapter 缓冲上限约束。
+function computeSlots(adapter, m) {
+  const {need, f32T} = tensorNeeds(m);
+  let maxPerSlot = 0, totalPerSlot = 0;
+  for (const [n, e] of need) {
+    const bps = f32T.has(n) ? 4 : 2;
+    const bytes = Math.ceil(Math.max(1, e) * bps / 256) * 256;
+    if (bytes > maxPerSlot) maxPerSlot = bytes;
+    totalPerSlot += bytes;
+  }
+  const dm = Number(navigator.deviceMemory) || 0;
+  const cores = Number(navigator.hardwareConcurrency) || 0;
+  const mobileHint = detectMobileHint();
+  let slots = 64, why = [];
+  if (mobileHint) { slots = 16; why.push('mobile'); }
+  else if (dm > 0 && dm <= 2) { slots = 16; why.push('mem' + dm + 'G'); }
+  else if (dm > 0 && dm <= 4) { slots = 32; why.push('mem' + dm + 'G'); }
+  const lim = adapter.limits || {};
+  const maxBuf = Math.min(Number(lim.maxStorageBufferBindingSize) || Infinity, Number(lim.maxBufferSize) || Infinity);
+  while (slots > 16 && maxPerSlot * slots > maxBuf) { slots = slots / 2; why.push('gpuLimit'); }
+  const winoBytes = 36 * 64 * 64 * 16 * 2 * 2;
+  return {slots, info: {slots, why: why.join('+') || 'default', mobileHint, dm, cores, maxPerSlot, totalPerSlot, estBytes: totalPerSlot * slots + winoBytes}};
 }
 function uniform(vals) {
   const buf = GPU.device.createBuffer({size: Math.max(16, Math.ceil(vals.length * 4 / 16) * 16), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
@@ -1340,10 +1367,18 @@ function prepareOps() {
 }
 
 const P = 225;
-const IS_MOBILE_DEV = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent || '');
-const SLOTS = IS_MOBILE_DEV ? 16 : 64;
-const MAXB = SLOTS;
-const BATCH_MAX = SLOTS;   // large batches amortize the per-batch WebGPU dispatch cost
+// v81: 槽位/批大小由运行时探测决定（设备形态 + 内存 + WebGPU 缓冲上限），不再按 OS/UA 写死。
+// SLOTS 在 loadModel() 拿到 adapter+meta 后由 computeSlots() 赋值，并通过 ready 消息回传给 engine-worker/页面。
+let SLOTS = 64, MAXB = 64, BATCH_MAX = 64;
+let TOUCH_POINTS = -1;   // 由页面经 engine-worker 传入（worker 内 navigator 可能没有 maxTouchPoints）
+function detectMobileHint() {
+  const ua = navigator.userAgent || '';
+  if (/Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua)) return true;
+  // iPadOS 13+ 默认桌面 UA（Macintosh），靠触摸点识别
+  const tp = TOUCH_POINTS >= 0 ? TOUCH_POINTS : (navigator.maxTouchPoints || 0);
+  if (/Macintosh/i.test(ua) && tp > 1) return true;
+  return false;
+}
 const BATCH_WAIT_MS = 2;
 const OUT_BYTES = P * 4 + 12;
 let DUMMY_SCALE = null, DUMMY_BIAS = null, DUMMY_OUT = null, SCRV = null, SCRY = null;
@@ -1364,6 +1399,9 @@ async function loadModel() {
   GPU.adapter = adapter; GPU.device = device; GPU.hasTS = hasTS;
   const meta = await (await fetch('./dist/model.b10gomoku3.json', {cache:'no-store'})).json();
   GPU.meta = meta;
+  const slotPlan = computeSlots(adapter, meta);
+  SLOTS = slotPlan.slots; MAXB = SLOTS; BATCH_MAX = SLOTS;
+  GPU.slots = SLOTS; GPU.profile = slotPlan.info;
   const GH = 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/';
   const isLocal = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
   let res = null;
@@ -1417,7 +1455,7 @@ async function loadModel() {
 
 async function profilerBench() {
   try {
-    const n = 56;
+    const n = Math.min(56, SLOTS);
     for (const it of GPU.prepared) { if (it.nupd) for (const e of it.nupd) { e[1][e[2]] = n; GPU.device.queue.writeBuffer(e[0], 0, e[1]); } if (it.ub) { it.uarr[8] = n; GPU.device.queue.writeBuffer(it.ub, 0, it.uarr); } }
     const order = ['winIn','winGemm','winOut','convB','convB32','norm','act','pool','matmul','addvec'];
     const gk = k => (k==='winIn'||k==='winGemm'||k==='winOut'||k==='convB'||k==='convB32'||k==='matmul') ? k : (k==='addvec'||k==='addvecH') ? 'addvec' : (k==='convBPol'||k==='convB3') ? 'convB' : (k==='norm'||k==='normR') ? 'norm' : (k==='act'||k==='actR') ? 'act' : (k==='gpool'||k==='vpool') ? 'pool' : 'other';
@@ -1654,8 +1692,9 @@ self.onmessage = async (e) => {
   const msg = e.data;
   try {
     if (msg.type === 'init') {
+      if (msg.touchPoints !== undefined) TOUCH_POINTS = Number(msg.touchPoints) || 0;
       await loadModel();
-      self.postMessage({type:'ready', bytes:(self.__profRes||'noprof'), gpuBytes:GPU.gpuBytes});
+      self.postMessage({type:'ready', bytes:(self.__profRes||'noprof'), gpuBytes:GPU.gpuBytes, slots:SLOTS, profile:GPU.profile});
     } else if (msg.type === 'wasm') {
       WASM_F32 = new Float32Array(msg.buffer);
       self.postMessage({type:'wasmReady', bytes:msg.buffer.byteLength});
