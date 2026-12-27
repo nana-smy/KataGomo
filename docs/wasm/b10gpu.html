@@ -492,6 +492,22 @@ body.debug .debug-bar{display:flex}
 }
 
 @media (max-width:639px){.modal-card{animation:none!important;transform:none!important}}
+
+.edit-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px;padding:8px 10px;border-radius:14px;background:var(--card-soft);font-size:12px;color:var(--text-3)}
+.edit-bar[hidden]{display:none}
+.edit-bar button{height:28px;padding:0 10px;border:0;border-radius:999px;background:var(--card);color:var(--text);font:500 11px var(--font-sans);cursor:pointer}
+.edit-bar button.on{background:var(--blue);color:#fff}
+.study-panel{margin-top:10px;border-top:1px solid var(--line);padding-top:9px}
+.study-panel[hidden]{display:none}
+.study-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11px;color:var(--text-3);margin-bottom:6px}
+.study-head em{font-style:normal;font-variant-numeric:tabular-nums;text-align:right}
+.study-list{display:flex;flex-direction:column;gap:4px}
+.study-row{display:grid;grid-template-columns:22px 38px 1fr auto;align-items:center;gap:7px;width:100%;padding:5px 7px;border:0;border-radius:9px;background:var(--card-soft);color:var(--text);font:500 11px var(--font-sans);text-align:left;cursor:pointer}
+.study-row:hover{background:var(--blue-soft);color:var(--blue-ink)}
+.study-rank{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#d94b3d;color:#fff;font:700 10px ui-monospace,Menlo,monospace}
+.study-row b{font:700 12px ui-monospace,Menlo,monospace}
+.study-row .study-eval{color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.study-row .study-meta{color:var(--text-3);font-size:10px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 </style>
 <script>
 if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator){
@@ -601,6 +617,18 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
           <button id="redoBtn" data-act="redo">重做</button>
           <button class="primary" id="newBtn" data-act="new">新局</button>
           <button id="hintBtn" data-act="hint">AI 提示</button>
+          <button id="studyBtn" data-act="study">开始分析</button>
+        </div>
+        <div class="edit-bar" id="editBar" hidden aria-label="摆棋工具">
+          <span>摆棋：</span>
+          <button type="button" data-act="edit-auto" data-edit="auto" class="on">交替</button>
+          <button type="button" data-act="edit-black" data-edit="1">黑子</button>
+          <button type="button" data-act="edit-white" data-edit="2">白子</button>
+          <button type="button" data-act="edit-erase" data-edit="erase">橡皮</button>
+          <button type="button" data-act="edit-clear">清空</button>
+          <button type="button" data-act="edit-rotate">旋转90°</button>
+          <button type="button" data-act="edit-fliph">左右翻转</button>
+          <button type="button" data-act="edit-flipv">上下翻转</button>
         </div>
       </section>
 
@@ -642,10 +670,14 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         </div>
         <div class="thinking" id="thinking"><span class="spinner"></span><span>KataGomo 正在搜索…</span></div>
         <div class="eng-pv"><em>最佳线</em><span id="bestline">等待分析</span></div>
-        <div class="eng-stats"><div><em>速度</em><b id="nps">—</b></div><div><em>深度</em><b id="depth">—</b></div><div><em>规则</em><b id="ruleLabel">FREESTYLE</b></div></div>
+        <div class="eng-stats"><div><em>速度</em><b id="nps">—</b></div><div><em>候选</em><b id="depth">—</b></div><div><em>规则</em><b id="ruleLabel">FREESTYLE</b></div></div>
         <div class="analysis" id="analysisBox">
           <div class="kv"><span>局面</span><b id="analysisTurn">黑先</b></div>
-          <div class="kv"><span>黑白差</span><b id="analysisScore">均势</b></div>
+          <div class="kv"><span>引擎评分</span><b id="analysisScore">均势</b></div>
+        </div>
+        <div class="study-panel" id="studyPanel" hidden>
+          <div class="study-head"><span>多候选分析</span><em id="studyMeta"></em></div>
+          <div class="study-list" id="studyList"></div>
         </div>
         <div class="eng-log" id="engLog" aria-live="polite"></div>
       </section>
@@ -702,6 +734,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     tuning: false, forceRetune: false, tune: null, forceCpu: false,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
+    analysis: null, analysisReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' }
   };
   let worker = null, metrics = {size: 0, pad: 0, cell: 0};
@@ -950,6 +983,22 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       const cx = p + S.hint.x * c, cy = p + S.hint.y * c;
       ctx.beginPath(); ctx.arc(cx, cy, r * 1.02, 0, Math.PI * 2);
       ctx.strokeStyle = '#3482FF'; ctx.lineWidth = Math.max(1.4, s / 330); ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (S.showAnalysis && S.analysis && S.cursor === S.moves.length && S.analysis.candidates) {
+      const occupied = boardArray();
+      S.analysis.candidates.forEach((cand, i) => {
+        if (cand.x < 0 || cand.y < 0 || cand.x >= N || cand.y >= N) return;
+        if (occupied[cand.y * N + cand.x]) return;
+        const cx = p + cand.x * c, cy = p + cand.y * c;
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx, cy, r * .66, 0, Math.PI * 2);
+        ctx.globalAlpha = .92; ctx.fillStyle = studyColor(i); ctx.fill();
+        ctx.globalAlpha = 1; ctx.lineWidth = Math.max(1.2, s / 380); ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.max(8, c * .30)}px ui-monospace,Menlo,monospace`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(i + 1), cx, cy + .5);
+        ctx.restore();
+      });
     }
     if (S.showForbidden && (S.rule === 'renju' || S.rule === 'soosorv') && currentSide() === 1) {
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -1215,26 +1264,130 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('chartRange').textContent = '第 ' + S.cursor + ' 手 / 共 ' + S.moves.length + ' 手';
     $('chartNow').textContent = fmtPct(S.chart[Math.min(S.cursor, S.chart.length - 1)] ? S.chart[Math.min(S.cursor, S.chart.length - 1)].win : 0.5);
   }
+  const STUDY_COLORS = ['#d94b3d', '#e07b39', '#d4a72c', '#7a9a3c', '#3d9b8f', '#4a7fb5', '#7b6bb0', '#9a6c55'];
+  function studyColor(i) { return STUDY_COLORS[i % STUDY_COLORS.length]; }
+  function clearStudy() { S.analysis = null; S.analysisReq = 0; }
+  function studyAtEnd() { return S.analysis && S.cursor === S.moves.length; }
+  function renderStudy() {
+    const panel = $('studyPanel'), list = $('studyList'), meta = $('studyMeta');
+    if (!panel) return;
+    if (!S.showAnalysis || !S.analysis || !S.analysis.candidates || !S.analysis.candidates.length) {
+      panel.hidden = true; if (list) list.innerHTML = '';
+      return;
+    }
+    const a = S.analysis;
+    panel.hidden = false;
+    meta.textContent = '根节点白胜率 ' + fmtPct(a.win) + ' · ' + Number(a.visits || 0).toLocaleString() + ' visits · ' + (a.elapsed / 1000).toFixed(1) + 's';
+    list.innerHTML = a.candidates.map((c, i) => {
+      const approxWin = Math.max(0, Math.min(1, .5 + Number(c.winLoss || 0) * .5));
+      return '<button type="button" class="study-row" data-act="study-pick:' + c.x + ',' + c.y + '">' +
+        '<span class="study-rank" style="background:' + studyColor(i) + '">' + (i + 1) + '</span>' +
+        '<b>' + coord(c.x, c.y) + '</b>' +
+        '<span class="study-eval">白胜率≈' + (approxWin * 100).toFixed(1) + '%</span>' +
+        '<span class="study-meta">' + Number(c.visits || 0).toLocaleString() + ' visits · 先验 ' + (Number(c.policy || 0) * 100).toFixed(1) + '%</span></button>';
+    }).join('');
+  }
+  function startStudy() {
+    if (!S.ready || !worker) { toast('引擎尚未就绪'); return; }
+    if (S.thinking) { toast('请等待当前搜索结束'); return; }
+    if (S.editMode) { toast('摆棋模式不进行 AI 搜索'); return; }
+    if (S.tuning) { toast('线程调优中，请稍候'); return; }
+    const req = ++S.req;
+    S.analysisReq = req; S.thinking = true; S.hint = null; S.analysis = null;
+    $('thinking').classList.add('show');
+    const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
+    worker.postMessage({type: 'analyze', req, moves, color: currentSide(), seconds: Number(S.analyzeSeconds) || 3, count: Number(S.analyzeCount) || 6});
+    appendLog('analyze · ' + (S.analyzeCount || 6) + ' candidates · ' + (S.analyzeSeconds || 3) + 's');
+    setStatus('正在分析候选…');
+    updateEngineCard();
+  }
+  function stopStudy() {
+    if (!S.thinking || !S.analysisReq) { toast('当前没有进行中的分析'); return; }
+    S.req++; S.analysisReq = 0; S.thinking = false;
+    $('thinking').classList.remove('show');
+    setStatus('已停止分析');
+    updateEngineCard();
+    toast('已停止分析（后台搜索收尾后释放）');
+  }
+  function finishStudy(d, ms, visits, win) {
+    S.analysisReq = 0;
+    const occupied = boardArray();
+    const side = currentSide();
+    const list = (Array.isArray(d.candidates) ? d.candidates : []).map(c => {
+      const m = parse(c.move); if (!m) return null;
+      if (m.x < 0 || m.y < 0 || m.x >= N || m.y >= N) return null;
+      if (occupied[m.y * N + m.x]) return null;
+      if ((S.rule === 'renju' || S.rule === 'soosorv') && side === 1 && forbiddenAt(m.x, m.y, 1)) return null;
+      return {x: m.x, y: m.y, visits: Number(c.visits) || 0, policy: Number(c.policy) || 0, winLoss: Number(c.winLoss) || 0};
+    }).filter(Boolean);
+    S.analysis = {
+      win: Number.isFinite(win) ? win : .5, loss: Number(d.loss) || 0, winLoss: Number(d.winLoss) || 0,
+      visits: Number.isFinite(visits) ? visits : 0, elapsed: ms, side, candidates: list
+    };
+    S.bestline = list.length ? list.map((c, i) => (i + 1) + '.' + coord(c.x, c.y)).join(' → ') : '无可用候选';
+    $('winrate').textContent = fmtPct(S.analysis.win);
+    $('visits').textContent = S.analysis.visits.toLocaleString();
+    $('nps').textContent = Math.round(S.analysis.visits / Math.max(0.001, ms / 1000)) + '/s';
+    appendLog('study · ' + list.length + ' candidates · ' + S.analysis.visits + ' visits');
+    setStatus('分析完成 · ' + list.length + ' 个候选');
+    updateAll();
+  }
+  function updateEditBar() {
+    const bar = $('editBar'); if (!bar) return;
+    bar.hidden = !S.editMode;
+    if (!S.editMode) return;
+    bar.querySelectorAll('[data-edit]').forEach(b => b.classList.toggle('on', String(S.editColor) === b.dataset.edit));
+  }
+  function eraseEditAt(x, y) {
+    for (let i = S.moves.length - 1; i >= 0; i--) {
+      if (S.moves[i].x === x && S.moves[i].y === y) {
+        S.moves.splice(i, 1);
+        S.cursor = S.moves.length; S.redo = []; S.hint = null; clearStudy(); S.gameOver = false;
+        S.last = S.moves.length ? {x: S.moves[S.moves.length - 1].x, y: S.moves[S.moves.length - 1].y} : null;
+        setStatus(S.moves.length ? '摆棋模式 · 删除 · ' + coord(x, y) : '摆棋模式 · 棋盘为空');
+        updateAll();
+        return;
+      }
+    }
+    toast('这里没有棋子');
+  }
+  function transformEditBoard(fn, label) {
+    if (!S.editMode) { toast('请先进入摆棋模式'); return; }
+    S.moves.forEach(m => { const p = fn(m.x, m.y); m.x = p[0]; m.y = p[1]; });
+    S.cursor = S.moves.length; S.redo = []; S.hint = null; clearStudy(); S.gameOver = false;
+    S.last = S.moves.length ? {x: S.moves[S.moves.length - 1].x, y: S.moves[S.moves.length - 1].y} : null;
+    setStatus('摆棋模式 · ' + label);
+    updateAll();
+  }
+
   function updateEngineCard() {
-    const w = S.chart[Math.min(S.cursor, S.chart.length - 1)] ? S.chart[Math.min(S.cursor, S.chart.length - 1)].win : 0.5;
-    $('evalNum').textContent = fmtPct(w);
-    $('evalSub').textContent = '白方胜率 · ' + (S.thinking ? '搜索中' : S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : '本地估计');
+    const atEnd = studyAtEnd();
+    const w = atEnd ? Number(S.analysis.win) : (S.chart[Math.min(S.cursor, S.chart.length - 1)] ? S.chart[Math.min(S.cursor, S.chart.length - 1)].win : 0.5);
+    const ww = Number.isFinite(w) ? w : 0.5;
+    $('evalNum').textContent = fmtPct(ww);
+    $('evalSub').textContent = '白方胜率 · ' + (S.thinking ? '搜索中' : atEnd ? '多候选分析' : S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : '本地估计');
     const fill = $('evalFill');
-    if (w >= .5) { fill.style.left = '50%'; fill.style.width = ((w - .5) * 100) + '%'; }
-    else { fill.style.left = (w * 100) + '%'; fill.style.width = ((.5 - w) * 100) + '%'; }
-    $('analysisScore').textContent = heuristicText();
+    if (ww >= .5) { fill.style.left = '50%'; fill.style.width = ((ww - .5) * 100) + '%'; }
+    else { fill.style.left = (ww * 100) + '%'; fill.style.width = ((.5 - ww) * 100) + '%'; }
+    if (atEnd && Number.isFinite(Number(S.analysis.winLoss))) {
+      const sc = Number(S.analysis.winLoss);
+      $('analysisScore').textContent = '白方综合分 ' + (sc >= 0 ? '+' : '') + sc.toFixed(2);
+    } else $('analysisScore').textContent = heuristicText();
     $('bestline').textContent = S.bestline || (S.hint ? '建议 ' + coord(S.hint.x, S.hint.y) : '等待分析');
     $('engState').textContent = S.thinking ? '搜索中' : S.ready ? '就绪' : '装载中';
     $('engState').classList.toggle('live', S.ready && !S.thinking);
-    $('depth').textContent = S.bestline ? String(S.bestline.split('→').length) + ' 手' : '—';
+    if (S.thinking) $('thinking').querySelector('span:last-child').textContent = S.analysisReq ? 'KataGomo 正在分析候选…' : 'KataGomo 正在搜索…';
+    $('depth').textContent = atEnd && S.analysis.candidates ? S.analysis.candidates.length + ' 个' : '—';
     const t = $('analysisBox');
     if (!S.showAnalysis) t.setAttribute('hidden', ''); else t.removeAttribute('hidden');
+    renderStudy();
   }
   function updateAll() {
     rebuildChart();
     updateTurn();
     renderMoveList();
     updateEngineCard();
+    updateEditBar();
     draw();
     drawChart();
     tickClock();
@@ -1276,7 +1429,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const m = {x, y, c, win: null, visits: 0, time: 0, pv: []};
     S.moves.push(m); S.cursor = S.moves.length;
     S.last = {x, y};
-    S.hint = null;
+    S.hint = null; clearStudy();
     S.clock[side] += Math.max(0, (Date.now() - S.turnStart) / 1000);
     S.turnStart = Date.now();
     S.turn = 3 - side;
@@ -1534,7 +1687,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     }
     S.bestline = d.pv && d.pv.length ? d.pv.join(' → ') : d.move || '';
     appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${visits} visits · ${(ms / 1000).toFixed(1)}s`);
-    if (d.error) { setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
+    if (d.error) { S.analysisReq = 0; setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
+    if (d.req === S.analysisReq) { finishStudy(d, ms, visits, win); return; }
     if (d.kind === 'choice') {
       if (d.error) { setStatus('引擎选色失败，使用启发式选色'); soosorvFirstChoose(); return; }
       applySoosorvFirstChoice(d);
@@ -1808,7 +1962,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function resetBoard() {
     stopReplay(true);
     S.moves = []; S.cursor = 0; S.redo = []; S.gameOver = false;
-    S.editMode = false;
+    S.editMode = false; S.editColor = 'auto'; clearStudy();
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = null; S.hint = null; S.bestline = ''; S.evalLast = null;
@@ -1854,7 +2008,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     }
     S.cursor = i;
     S.last = i ? {x: S.moves[i - 1].x, y: S.moves[i - 1].y} : null;
-    S.hint = null;
+    S.hint = null; clearStudy();
     S.turn = currentSide();
     if (atEnd) S.turnStart = Date.now();
     updateAll();
@@ -1872,7 +2026,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.thinking = false; $('thinking').classList.remove('show');
     S.cursor = cut;
     S.gameOver = false; S.last = S.cursor ? {x: S.moves[S.cursor - 1].x, y: S.moves[S.cursor - 1].y} : null;
-    S.hint = null; S.turn = currentSide(); S.turnStart = Date.now();
+    S.hint = null; clearStudy(); S.turn = currentSide(); S.turnStart = Date.now();
     updateAll();
     setStatus(S.cursor ? '已悔棋 · 第 ' + S.cursor + ' 手' : '已悔棋 · 回到开局');
     maybeAI();
@@ -1885,7 +2039,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.thinking = false; $('thinking').classList.remove('show');
     const m = S.redo.pop();
     S.moves.push(m); S.cursor = S.moves.length;
-    S.last = {x: m.x, y: m.y};
+    S.last = {x: m.x, y: m.y}; S.hint = null; clearStudy();
     const w = winAt(m.x, m.y, m.c);
     if (w.five) {
       S.gameOver = true;
@@ -1991,7 +2145,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     }
     stopReplay(true);
     S.moves = parsed; S.cursor = parsed.length; S.redo = []; S.gameOver = false;
-    S.editMode = false;
+    S.editMode = false; S.editColor = 'auto'; clearStudy();
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = parsed.length ? {x: parsed[parsed.length - 1].x, y: parsed[parsed.length - 1].y} : null;
     S.hint = null; S.turn = expected || 1; S.turnStart = Date.now();
@@ -2032,6 +2186,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       '<div class="set-row"><span class="label">每步限时</span>' + modalSeg('seconds', [[1, '1s'], [3, '3s'], [6, '6s'], [10, '10s'], [15, '15s'], [30, '30s'], [60, '60s']]) + '</div>' +
       '<div class="set-row"><span class="label">线程数</span>' + modalSeg('threads', THREAD_OPTS.map(function(t){return [t, String(t)];})) + '</div>' +
       '<div class="set-row"><span class="label">自动调优</span><button type="button" class="btn wide" data-act="retune-threads" style="height:30px;padding:0 12px;font-size:12px">重新测试 ' + TUNE_CANDS.join(' / ') + ' 线程</button></div>' +
+      '<div class="set-row"><span class="label">分析候选数</span>' + modalSeg('analyzeCount', [[4, '4'], [6, '6'], [8, '8']]) + '</div>' +
+      '<div class="set-row"><span class="label">分析限时</span>' + modalSeg('analyzeSeconds', [[1, '1s'], [3, '3s'], [5, '5s'], [10, '10s']]) + '</div>' +
       '<div class="set-row"><span class="label">最大深度</span><span class="value">由引擎限时控制 · 当前不可设</span></div>' +
       '<div class="set-row"><span class="label">哈希表大小</span><span class="value">browser cache · 固定</span></div>' +
       switchRow('showNumbers', '显示手数') + switchRow('showCoords', '显示坐标') +
@@ -2046,7 +2202,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       const on = seg.querySelector('.on');
       if (on) {
         const key = seg.dataset.seg, val = on.dataset.val;
-        S[key] = key === 'seconds' || key === 'threads' || key === 'level' ? Number(val) : val;
+        S[key] = (key === 'seconds' || key === 'threads' || key === 'level' || key === 'analyzeCount' || key === 'analyzeSeconds') ? Number(val) : val;
       }
     });
     body.querySelectorAll('[data-sw]').forEach(inp => { S[inp.dataset.sw] = inp.checked; });
@@ -2097,6 +2253,11 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
 
   // ---------- actions ----------
   function act(name) {
+    if (name.indexOf('study-pick:') === 0) {
+      const p = name.slice(11).split(',').map(Number);
+      if (p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])) { S.hint = {x: p[0], y: p[1]}; draw(); toast('已标记候选 ' + coord(p[0], p[1])); }
+      return;
+    }
     switch (name) {
       case 'new': newGame(); break;
       case 'load': openModal('载入棋谱', loadHTML()); setTimeout(() => {
@@ -2110,11 +2271,27 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'edit': {
         stopReplay(true);
         S.editMode = !S.editMode;
+        if (!S.editMode) S.editColor = 'auto';
+        clearStudy();
         if (S.editMode && S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); }
         $('menuNote').textContent = S.editMode ? '摆棋模式 · 点击落子' : ruleName() + ' · ' + N + '×' + N;
         toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式');
+        updateAll();
         break;
       }
+      case 'edit-auto': S.editColor = 'auto'; updateEditBar(); toast('摆棋：按行棋方交替落子'); break;
+      case 'edit-black': S.editColor = '1'; updateEditBar(); toast('摆棋：落黑子'); break;
+      case 'edit-white': S.editColor = '2'; updateEditBar(); toast('摆棋：落白子'); break;
+      case 'edit-erase': S.editColor = 'erase'; updateEditBar(); toast('摆棋：点击棋子删除'); break;
+      case 'edit-clear':
+        if (!S.editMode) { toast('请先进入摆棋模式'); break; }
+        S.moves = []; S.cursor = 0; S.redo = []; S.last = null; S.hint = null; clearStudy(); S.gameOver = false;
+        setStatus('摆棋模式 · 棋盘已清空'); updateAll(); toast('棋盘已清空'); break;
+      case 'edit-rotate': transformEditBoard((x, y) => [N - 1 - y, x], '顺时针旋转90°'); toast('已旋转90°'); break;
+      case 'edit-fliph': transformEditBoard((x, y) => [N - 1 - x, y], '左右翻转'); toast('已左右翻转'); break;
+      case 'edit-flipv': transformEditBoard((x, y) => [x, N - 1 - y], '上下翻转'); toast('已上下翻转'); break;
+      case 'study': startStudy(); break;
+      case 'study-stop': stopStudy(); break;
       case 'about': openModal('关于', aboutHTML()); break;
       case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Soosorv-8 已接通两次选色、第四手、1–8 个第五手候选声明、重复/对称旋转同型候选校验与选点流程；26 种开局已在前端按 D4 对称识别，引擎级开局约束仍待补齐。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'human-black': S.human = 1; S.ai = 2; newGame(); toast('你执黑，AI 执白'); break;
@@ -2138,7 +2315,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
-      case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>空格</b> 停止/继续回放</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
+      case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>A</b> 开始/停止多候选分析<br><b>空格</b> 停止/继续回放</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'hint': askEngine('hint'); break;
       case 'undo': undo(); break;
       case 'redo': redo(); break;
@@ -2200,7 +2377,11 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     }
     const openingOffer = openingActive() && stage === 'offer';
     if (!S.editMode && !openingOffer && S.turn !== S.human) return;
-    const side = S.editMode || openingOffer ? currentSide() : S.turn;
+    let side;
+    if (S.editMode) {
+      if (S.editColor === 'erase') { eraseEditAt(x, y); return; }
+      side = S.editColor === '1' ? 1 : S.editColor === '2' ? 2 : currentSide();
+    } else side = openingOffer ? currentSide() : S.turn;
     const made = applyMove(x, y, side, false);
     if (made && !S.editMode) maybeAI();
   });
@@ -2248,6 +2429,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     else if (e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space') { e.preventDefault(); toggleReplay(); }
     else if (e.key.toLowerCase() === 'u') undo();
     else if (e.key.toLowerCase() === 'r') newGame();
+    else if (e.key.toLowerCase() === 'a') { if (S.analysisReq) stopStudy(); else startStudy(); }
     else if (e.key === 'Enter') askEngine('hint');
   });
   window.addEventListener('resize', resize);
@@ -2287,7 +2469,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   setInterval(()=>{try{
     const cmdRaw=localStorage.getItem('kgCmd');
     if(cmdRaw){const cmd=JSON.parse(cmdRaw); if(cmd.id!==self.__kgCmdId){self.__kgCmdId=cmd.id;
-      if(cmd.type==='new'){S.human=Number(cmd.human)||2;S.ai=Number(cmd.ai)||(3-S.human);S.seconds=Number(cmd.seconds)||1;S.moves=[];S.cursor=0;S.redo=[];S.gameOver=false;S.thinking=false;S.last=null;S.hint=null;S.bestline='';S.evalLast=null;S.turn=1;S.clock={1:0,2:0};S.opening={finalized:false,phase:'offer',fifthCount:2,candidates:[],name:'',code:'',category:''};S.turnStart=Date.now();S.req++;if(worker){try{worker.postMessage({type:'reset'});}catch(_){}}updateAll();if(S.ready&&S.ai===1){setTimeout(()=>aiMove(),50);}}
+      if(cmd.type==='new'){S.human=Number(cmd.human)||2;S.ai=Number(cmd.ai)||(3-S.human);S.seconds=Number(cmd.seconds)||1;S.moves=[];S.cursor=0;S.redo=[];S.gameOver=false;S.thinking=false;S.last=null;S.hint=null;S.bestline='';S.evalLast=null;S.editMode=false;S.editColor='auto';S.analysis=null;S.analysisReq=0;S.turn=1;S.clock={1:0,2:0};S.opening={finalized:false,phase:'offer',fifthCount:2,candidates:[],name:'',code:'',category:''};S.turnStart=Date.now();S.req++;if(worker){try{worker.postMessage({type:'reset'});}catch(_){}}updateAll();if(S.ready&&S.ai===1){setTimeout(()=>aiMove(),50);}}
       else if(cmd.type==='move'){const x=Number(cmd.x),y=Number(cmd.y);if(x>=0&&y>=0&&x<N&&y<N){const made=applyMove(x,y,currentSide(),true);if(made&&cmd.ask!==false&&!S.gameOver){setTimeout(()=>askEngine('move'),30);}}}
     }}
     const last=S.moves.length?S.moves[S.moves.length-1]:null;
