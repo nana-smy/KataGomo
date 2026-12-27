@@ -2307,7 +2307,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function seek(i, keepReplay) {
     if (!keepReplay) stopReplay(true);
-    clearChartTip();
+    if (S.chartHover != null && S.chartHover !== i) clearChartTip();
     i = Math.max(0, Math.min(S.moves.length, i));
     const atEnd = i === S.moves.length;
     if (S.thinking && !atEnd) {
