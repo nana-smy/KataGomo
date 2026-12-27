@@ -823,7 +823,7 @@ struct Params { cout:u32, n:u32, acc:u32, ostride:u32, fused:u32, r0:u32 };
 @group(0) @binding(3) var<storage, read> scale: array<f32>;
 @group(0) @binding(4) var<storage, read> bias: array<f32>;
 @group(0) @binding(5) var<uniform> pr: Params;
-var<workgroup> sh: array<f32, 768>;
+var<workgroup> sh: array<f32, 800>;
 var<workgroup> sY: array<f32, 512>;
 fn mishF(x:f32) -> f32 {
   if (x > 15.0) { return x; }
@@ -852,7 +852,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
       let fs = pr.n * pr.cout * 16u;
       let f0 = fr * 6u;
       let r = inv6(ldY(f0+0u,base,fs), ldY(f0+1u,base,fs), ldY(f0+2u,base,fs), ldY(f0+3u,base,fs), ldY(f0+4u,base,fs), ldY(f0+5u,base,fs));
-      let sb = tc * 24u + fr * 4u;
+      let sb = tc * 25u + fr * 4u;
       sh[sb+0u] = r.x; sh[sb+1u] = r.y; sh[sb+2u] = r.z; sh[sb+3u] = r.w;
     }
   }
@@ -862,7 +862,7 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) 
     let cl = tc / 16u; let tile = tc % 16u;
     let c = c0 + cl;
     if (c < pr.cout) {
-      let sb = tc * 24u;
+      let sb = tc * 25u;
       let r0 = vec4<f32>(sh[sb+0u], sh[sb+1u], sh[sb+2u], sh[sb+3u]);
       let r1 = vec4<f32>(sh[sb+4u], sh[sb+5u], sh[sb+6u], sh[sb+7u]);
       let r2 = vec4<f32>(sh[sb+8u], sh[sb+9u], sh[sb+10u], sh[sb+11u]);
