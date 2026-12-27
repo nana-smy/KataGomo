@@ -2320,7 +2320,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function loadPositionCode(raw, silent) {
     const decoded = decodePositionCode(raw);
-    if (decoded.error) { if (!silent) toast(decoded.error); return false; }
+    if (decoded.error) { toast(decoded.error); return false; }
     const oldRule = S.rule;
     if (!decoded.moves.length) {
       S.rule = decoded.rule;
