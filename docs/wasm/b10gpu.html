@@ -1413,6 +1413,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     }
     drawChart();
   }
+  function clearChartTip() {
+    S.chartHover = null;
+    const tip = $('chartTip');
+    if (tip) tip.style.display = 'none';
+  }
 
   // ---------- UI ----------
   function renderMoveList() {
@@ -2261,6 +2266,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function resetBoard() {
     stopReplay(true);
     cancelReview();
+    clearChartTip();
     S.pendingMove = null; S.previewMove = null; S.bestlineMoves = []; S.forceResult = null;
     S.moves = []; S.cursor = 0; S.redo = []; S.gameOver = false;
     S.editMode = false; S.editColor = 'auto'; clearStudy();
@@ -2301,6 +2307,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function seek(i, keepReplay) {
     if (!keepReplay) stopReplay(true);
+    clearChartTip();
     i = Math.max(0, Math.min(S.moves.length, i));
     const atEnd = i === S.moves.length;
     if (S.thinking && !atEnd) {
@@ -2320,7 +2327,14 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     if (!S.moves.length) return;
     if (S.cursor <= 0) { toast('已在开局，没有可悔的着法'); return; }
     stopReplay(true);
-    const cut = Math.max(0, S.cursor - 1);
+    clearChartTip();
+    let cut = Math.max(0, S.cursor - 1);
+    const simpleRule = ['freestyle', 'standard', 'renju'].includes(S.rule);
+    if (S.cursor === S.moves.length && !S.editMode && simpleRule && (S.human === 1 || S.human === 2) && S.moves.length >= 2) {
+      const lastMv = S.moves[S.moves.length - 1], prevMv = S.moves[S.moves.length - 2];
+      if (lastMv.c === S.ai && prevMv.c === S.human) cut = S.moves.length - 2;
+    }
+    const removedTwo = cut === S.moves.length - 2 && cut === Math.max(0, S.cursor - 2);
     const removed = S.moves.slice(cut);
     S.moves = S.moves.slice(0, cut);
     S.redo = removed.reverse().concat(S.redo);
@@ -2331,7 +2345,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.hint = null; clearStudy(); S.turn = currentSide(); S.turnStart = Date.now();
     if (S.rule === 'swapfirst' && !S.moves.length) { S.swapFirstPending = false; S.swapFirstResolved = false; }
     updateAll();
-    setStatus(S.cursor ? '已悔棋 · 第 ' + S.cursor + ' 手' : '已悔棋 · 回到开局');
+    setStatus(removedTwo ? '已悔棋 · 撤回上一手与 AI 应手' : (S.cursor ? '已悔棋 · 第 ' + S.cursor + ' 手' : '已悔棋 · 回到开局'));
     maybeAI();
     scheduleReview(180);
   }
@@ -2339,6 +2353,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     if (!S.redo.length) return;
     if (S.cursor !== S.moves.length) return;
     stopReplay(true);
+    clearChartTip();
     S.req++;
     S.thinking = false; $('thinking').classList.remove('show');
     const m = S.redo.pop();
@@ -2447,6 +2462,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     }
     stopReplay(true);
     cancelReview();
+    clearChartTip();
     S.pendingMove = null; S.previewMove = null; S.bestlineMoves = []; S.forceResult = null;
     S.moves = parsed; S.cursor = parsed.length; S.redo = []; S.gameOver = false;
     S.editMode = false; S.editColor = 'auto'; clearStudy();
@@ -2885,6 +2901,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'edit-erase': S.editColor = 'erase'; updateEditBar(); toast('摆棋：点击棋子删除'); break;
       case 'edit-clear':
         if (!S.editMode) { toast('请先进入摆棋模式'); break; }
+        clearChartTip();
         S.moves = []; S.cursor = 0; S.redo = []; S.last = null; S.hint = null; clearStudy(); S.gameOver = false;
         setStatus('摆棋模式 · 棋盘已清空'); updateAll(); toast('棋盘已清空'); break;
       case 'edit-rotate': transformEditBoard((x, y) => [N - 1 - y, x], '顺时针旋转90°'); toast('已旋转90°'); break;
