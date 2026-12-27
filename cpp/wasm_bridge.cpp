@@ -10,6 +10,7 @@
 #include "search/reportedsearchvalues.h"
 #include "search/timecontrols.h"
 #include "program/setup.h"
+#include "vcfsolver/VCFsolver.h"
 
 #include <algorithm>
 #include <atomic>
@@ -31,7 +32,7 @@ static unique_ptr<Logger> g_logger;
 static unique_ptr<Rand> g_rand;
 static NNEvaluator* g_nn = nullptr;
 static AsyncBot* g_bot = nullptr;
-static constexpr int64_t WEB_MAX_PLAYOUTS = 120000; // dynamic cap: 8k nodes/sec, 5k..120k
+static constexpr int64_t WEB_MAX_PLAYOUTS = 240000; // dynamic cap: 8k nodes/sec, 5k..240k
 // 搜索节点预算随限时放宽：低限时保持原 5000 节点下限，长限时不再被 5000 节点提前截断。
 // 桌面 56 线程约 3k visits/s；该预算只作安全上限，实际仍由时限控制，移动端低算力也不会超时。
 static int64_t webPlayoutBudget(double seconds) {
@@ -131,6 +132,7 @@ int kg_init(const char* modelPath, const char* configPath, int boardSize, int th
     g_lastError.clear();
     g_boardSize = boardSize;
     Board::initHash();
+    VCFsolver::init();
     g_cfg.reset(new ConfigParser(configPath));
     g_logger.reset(new Logger(g_cfg.get()));
     g_rand.reset(new Rand());
@@ -273,6 +275,20 @@ const char* kg_analyze(const char* movesCsv, int pla, double seconds, int count)
     if(Search* searchLimits = const_cast<Search*>(g_bot->getSearch())) {
       searchLimits->searchParams.maxPlayouts = webPlayoutBudget(sec);
     }
+    int webVcfResult = 2;
+    int webVcfSteps = 0;
+    try {
+      VCFsolver vcfSolver(g_bot->getRootHist().rules);
+      uint8_t r = 2;
+      uint16_t loc = 0;
+      vcfSolver.solve(g_bot->getRootBoard(), (uint8_t)p, r, loc);
+      webVcfResult = (int)r;
+      if(r == 1) {
+        const int rootMoves = g_bot->getRootBoard().movenum;
+        webVcfSteps = vcfSolver.bestmovenum > rootMoves ? (vcfSolver.bestmovenum - rootMoves) : 1;
+        if(webVcfSteps > 99) webVcfSteps = 99;
+      }
+    } catch(...) { webVcfResult = 3; webVcfSteps = 0; }
     TimeControls tc = TimeControls::fischerCappedTime(sec + 1.0, sec, sec + 1.0, sec + 1.0);
     g_bot->genMoveSynchronous(p, tc, 1.0);
 
@@ -289,6 +305,8 @@ const char* kg_analyze(const char* movesCsv, int pla, double seconds, int count)
         << ",\"loss\":" << (haveRootValues ? rootValues.lossValue : 0.0)
         << ",\"winLoss\":" << (haveRootValues ? rootValues.winLossValue : 0.0)
         << ",\"visits\":" << rootVisits
+        << ",\"vcfResult\":" << webVcfResult
+        << ",\"vcfSteps\":" << webVcfSteps
         << ",\"candidates\":[";
     bool first = true;
     for(const AnalysisData& data: analysis) {
