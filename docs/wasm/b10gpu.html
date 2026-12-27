@@ -1452,7 +1452,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function escText(t) { return String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch])); }
   function forceText(f) {
     if (!f) return '—';
-    if (f.result === 1) return 'VCF +' + (f.steps > 0 ? f.steps : '胜');
+    if (f.result === 1) return f.steps > 0 ? 'VCF +' + f.steps : 'VCF 胜';
     if (f.result === 3) return 'VCF 超限';
     return '无 VCF';
   }
@@ -1982,7 +1982,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule90');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule91');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);

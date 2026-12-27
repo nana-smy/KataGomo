@@ -283,9 +283,16 @@ const char* kg_analyze(const char* movesCsv, int pla, double seconds, int count)
       uint16_t loc = 0;
       vcfSolver.solve(g_bot->getRootBoard(), (uint8_t)p, r, loc);
       webVcfResult = (int)r;
-      if(r == 1) {
-        const int rootMoves = g_bot->getRootBoard().movenum;
-        webVcfSteps = vcfSolver.bestmovenum > rootMoves ? (vcfSolver.bestmovenum - rootMoves) : 1;
+      if(r == 1 && vcfSolver.bestmovenum < 9999) {
+        const Board& rootBoard = g_bot->getRootBoard();
+        int myStones = 0;
+        for(int yy = 0; yy < rootBoard.y_size; yy++) {
+          for(int xx = 0; xx < rootBoard.x_size; xx++) {
+            if(rootBoard.colors[(xx + 1) + (yy + 1) * (rootBoard.x_size + 1)] == (int)p) myStones++;
+          }
+        }
+        const int myMoves = vcfSolver.bestmovenum - 1 - myStones;
+        if(myMoves >= 1) webVcfSteps = 2 * myMoves - 1;
         if(webVcfSteps > 99) webVcfSteps = 99;
       }
     } catch(...) { webVcfResult = 3; webVcfSteps = 0; }
