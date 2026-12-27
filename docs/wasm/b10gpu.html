@@ -1582,6 +1582,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('engState').classList.toggle('live', S.ready && !S.thinking);
     if (S.thinking) $('thinking').querySelector('span:last-child').textContent = S.analysisReq ? 'KataGomo 正在分析候选…' : 'KataGomo 正在搜索…';
     $('depth').textContent = atEnd && S.analysis.candidates ? S.analysis.candidates.length + ' 个' : '—';
+    const studyBtn = $('studyBtn');
+    if (studyBtn) {
+      studyBtn.textContent = S.analysisReq ? '停止分析' : '开始分析';
+      studyBtn.dataset.act = S.analysisReq ? 'study-stop' : 'study';
+    }
     const t = $('analysisBox');
     if (!S.showAnalysis) t.setAttribute('hidden', ''); else t.removeAttribute('hidden');
     renderStudy();
