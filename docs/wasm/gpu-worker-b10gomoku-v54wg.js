@@ -1647,21 +1647,35 @@ async function runShared(msg) { self.__directPort=1;
   const t0=performance.now();
   const ctrl = new Int32Array(msg.ctrlSab ? msg.ctrlSab : (WASM_F32 ? WASM_F32.buffer : msg.buffer), msg.ctrl, 1);
   try {
-    if (!GPU.ready || !WASM_F32) throw new Error('gpu wasm not ready');
+    if (!GPU.ready) throw new Error('gpu wasm not ready');
+    // v82 fix: WASM shared memory can grow; always use the latest buffer supplied by the eval caller
+    // instead of a stale Float32Array view captured at init (which truncates pointers above old length).
+    const __buf = msg.buffer || (WASM_F32 && WASM_F32.buffer);
+    if (!__buf) throw new Error('wasm buffer missing');
+    let wf = WASM_F32;
+    if (!wf || wf.buffer !== __buf || wf.byteLength !== __buf.byteLength) {
+      wf = new Float32Array(__buf);
+      if (!WASM_F32 || wf.byteLength >= WASM_F32.byteLength) {
+        if (WASM_F32 && wf.byteLength !== WASM_F32.byteLength) self.postMessage({type:'gpu-debug',text:'wasm view refresh '+(WASM_F32.byteLength>>20)+'MB->'+(wf.byteLength>>20)+'MB'});
+        WASM_F32 = wf;
+      }
+    }
     const n = Math.max(1, Math.min(MAXB, msg.batch || 1));
     const spOff = msg.spatial >> 2;
     const glOff = msg.global >> 2;
     const polOff = msg.policy >> 2;
     const valOff = msg.value >> 2;
     const GN = GPU.meta.global || 19;
+    const needF = Math.max(spOff + n*22*225, glOff + n*GN, polOff + n*225, valOff + n*3);
+    if (needF > wf.length) throw new Error('wasm view oob need=' + needF + ' len=' + wf.length);
     const jobs = [];
     for (let i = 0; i < n; i++) {
-      const spRaw = WASM_F32.subarray(spOff + i*22*225, spOff + (i+1)*22*225);
+      const spRaw = wf.subarray(spOff + i*22*225, spOff + (i+1)*22*225);
       const spatial = new Float32Array(22*225);
       for (let p = 0; p < 225; p++) for (let c = 0; c < 22; c++) spatial[c*225+p] = spRaw[p*22+c];
-      const global = WASM_F32.subarray(glOff + i*GN, glOff + (i+1)*GN);
-      const outPolicy = WASM_F32.subarray(polOff + i*225, polOff + (i+1)*225);
-      const outValue = WASM_F32.subarray(valOff + i*3, valOff + (i+1)*3);
+      const global = wf.subarray(glOff + i*GN, glOff + (i+1)*GN);
+      const outPolicy = wf.subarray(polOff + i*225, polOff + (i+1)*225);
+      const outValue = wf.subarray(valOff + i*3, valOff + (i+1)*3);
       jobs.push(requestEval({spatial, global, outPolicy, outValue}));
     }
     // The single NN server thread delivers all rows of a batch together; don't wait for the fallback timer.
@@ -1672,11 +1686,11 @@ async function runShared(msg) { self.__directPort=1;
     Atomics.notify(ctrl, 0);
     GPU.evals = (GPU.evals || 0) + 1;
     GPU.msSum = (GPU.msSum || 0) + (performance.now() - t0);
-    if (GPU.evals % 32 === 0) self.postMessage({type:'gpu-debug', text:'gpu eval avg ' + (GPU.msSum / GPU.evals).toFixed(1) + 'ms over ' + GPU.evals + ' batch ' + (GPU.batchJobs/GPU.batches).toFixed(2) + ' max ' + GPU.batchMax});
+    if (GPU.evals % 32 === 0) self.postMessage({type:'gpu-debug', text:'gpu eval avg ' + (GPU.msSum / GPU.evals).toFixed(1) + 'ms over ' + GPU.evals + ' batch ' + (GPU.batchJobs/GPU.batches).toFixed(2) + ' max ' + GPU.batchMax + ' wasmView=' + ((WASM_F32?WASM_F32.byteLength:0)>>20) + 'MB msgBuf=' + ((msg.buffer?msg.buffer.byteLength:0)>>20) + 'MB'});
   } catch (err) {
     console.error('KG eval error', err && err.message || err); self.postMessage({type:'gpu-debug',text:'eval error '+(err&&err.message||err)});
     Atomics.store(ctrl, 0, -1);
-    Atomics.notify(ctrl, 0);
+    Atomics.notify(ctrl, 0, 0x7fffffff);
     throw err;
   }
 }
