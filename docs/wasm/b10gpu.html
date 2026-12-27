@@ -511,6 +511,14 @@ body.debug .debug-bar{display:flex}
 .cmd-out{width:100%;height:200px;resize:vertical;border:1px solid var(--line);border-radius:14px;background:var(--card-soft);color:var(--text-2);padding:10px;font:11px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;margin-bottom:8px}
 .cmd-row{display:flex;gap:6px;margin-bottom:8px}
 .cmd-row input{flex:1;min-width:0;height:34px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);padding:0 10px;font:12px ui-monospace,Menlo,monospace}
+.book-group{margin:10px 0 4px;font:600 11px var(--font-sans);color:var(--text-3);letter-spacing:.06em}
+.book-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.book-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 9px;border:1px solid var(--line);border-radius:10px;background:var(--card-soft);color:var(--text);cursor:pointer;text-align:left;font:500 12px var(--font-sans)}
+.book-row:hover{background:var(--blue-soft);color:var(--blue-ink);border-color:transparent}
+.book-row[disabled]{opacity:.45;cursor:not-allowed}
+.book-row b{font-size:12px}
+.book-row small{color:var(--text-3);font:10px ui-monospace,Menlo,monospace}
+.book-cur{margin-bottom:8px;padding:8px 10px;border-radius:10px;background:var(--blue-soft);color:var(--blue-ink);font-size:12px}
 </style>
 <script>
 if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator){
@@ -545,6 +553,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         <hr>
         <button data-act="rule">规则设置</button>
         <button data-act="size">棋盘大小</button>
+        <button data-act="openingbook">开局库</button>
         <button data-act="edit">摆棋 / 编辑局面</button>
         <hr>
         <button data-act="about">关于</button>
@@ -2251,6 +2260,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
           '  analyze | stop                  开始/停止多候选分析；无分析时 stop 停止回放\n' +
           '  time 10                         设置每步限时（0.5–120 秒）\n' +
           '  rule freestyle|standard|renju|swap2|swapfirst|soosorv\n' +
+          '  book D4                         应用开局库中的指定开局（如 D4 花月）\n' +
           '  show numbers|coords|forbidden|clock|log|analysis   切换对应显示\n' +
           '  edit                            进入/退出摆棋模式\n' +
           '  sgf | copy                      输出/复制当前 SGF\n' +
@@ -2302,6 +2312,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
           const k = (arg || '').toLowerCase();
           if (!map[k]) { bad('用法：show numbers|coords|forbidden|clock|log|analysis'); break; }
           act(map[k]); ok('已切换显示：' + k);
+          break;
+        }
+        case 'book': {
+          const code = arg.toUpperCase();
+          const book = OPENING_BOOK.find(b => b.code === code);
+          if (!book) { bad('开局代码可选：' + OPENING_BOOK.map(b => b.code).join(' / ')); break; }
+          applyOpeningFromBook(code);
           break;
         }
         case 'sgf': cmdLog(toSGF()); break;
@@ -2378,6 +2395,48 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     newGame();
     if (oldRule !== S.rule) initWorker();
   }
+  function openingBookHTML() {
+    const supported = ['freestyle', 'standard', 'renju'].includes(S.rule);
+    const cur = S.moves.length >= 3 ? recognizeOpening(S.moves[0], S.moves[1], S.moves[2]) : null;
+    const curHTML = cur ? '<div class="book-cur">当前局面已识别：<b>' + cur.category + ' ' + cur.name + '（' + cur.code + '）</b></div>' : '';
+    const row = b => {
+      const seq = coord(7, 7) + ' → ' + coord(b.w[0], b.w[1]) + ' → ' + coord(b.b3[0], b.b3[1]);
+      return '<button type="button" class="book-row" data-act="book-play:' + b.code + '"' + (supported ? '' : ' disabled') + '>' +
+        '<b>' + b.name + ' <span style="color:var(--text-3);font-weight:500">' + b.code + '</span></b><small>' + seq + '</small></button>';
+    };
+    const group = (label, list) => '<div class="book-group">' + label + '（' + list.length + '）</div><div class="book-grid">' + list.map(row).join('') + '</div>';
+    const direct = OPENING_BOOK.filter(b => b.category === '直指');
+    const indirect = OPENING_BOOK.filter(b => b.category === '斜止');
+    return curHTML +
+      '<div class="set-note">内置 26 种标准开局（直指 13 / 斜止 13）。点击一项会新建 3 手开局，随后由当前执子方继续落子。' +
+      (supported ? '' : '当前规则为 ' + ruleName() + '，请先切换到无禁手 / 标准 / 有禁手后再应用开局。') + '</div>' +
+      group('直指', direct) + group('斜止', indirect) +
+      '<div class="modal-actions"><button class="btn primary wide" data-act="close">关闭</button></div>';
+  }
+  function applyOpeningFromBook(code) {
+    const book = OPENING_BOOK.find(b => b.code === code);
+    if (!book) { toast('未找到开局：' + code); return; }
+    if (!['freestyle', 'standard', 'renju'].includes(S.rule)) {
+      toast('开局库暂支持无禁手 / 标准 / 有禁手规则');
+      return;
+    }
+    closeModal();
+    resetBoard();
+    if (worker) { try { worker.postMessage({type: 'reset'}); } catch (_) {} }
+    const seq = [{x: 7, y: 7, c: 1}, {x: book.w[0], y: book.w[1], c: 2}, {x: book.b3[0], y: book.b3[1], c: 1}];
+    for (const m of seq) {
+      const made = applyMove(m.x, m.y, m.c, false);
+      if (!made) {
+        resetBoard();
+        updateAll();
+        toast('该开局在当前规则下无法落子（可能是黑方禁手）');
+        return;
+      }
+    }
+    setStatus('开局库 · ' + book.category + ' ' + book.name + '（' + book.code + '）· 3 手');
+    updateAll();
+    maybeAI();
+  }
   function loadHTML() {
     return '<div class="load-file"><input type="file" id="loadFile" accept=".sgf,.txt,application/x-go-sgf"></div>' +
       '<textarea class="load-text" id="loadText" placeholder="或粘贴 SGF 文本，例如 (;GM[1]FF[4]SZ[15];B[hh];W[hi])"></textarea>' +
@@ -2393,6 +2452,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
 
   // ---------- actions ----------
   function act(name) {
+    if (name.indexOf('book-play:') === 0) { applyOpeningFromBook(name.slice(10)); return; }
     if (name.indexOf('study-pick:') === 0) {
       const p = name.slice(11).split(',').map(Number);
       if (p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])) { S.hint = {x: p[0], y: p[1]}; draw(); toast('已标记候选 ' + coord(p[0], p[1])); }
@@ -2407,6 +2467,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'save': openModal('保存棋谱', saveHTML()); break;
       case 'copy': copySGF(toSGF()); break;
       case 'rule': openModal('规则设置', rulesHTML()); break;
+      case 'openingbook': openModal('开局库', openingBookHTML()); break;
       case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 b10c128n 网络支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">需要 19 路模型，暂不可用</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'edit': {
         stopReplay(true);
