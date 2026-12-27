@@ -804,6 +804,13 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (wrap) wrap.style.background = boardSkin().bg;
     if (boardEl) boardEl.style.touchAction = S.tapMode === 'slide' ? 'none' : 'manipulation';
     const log = $('engLog'); if (log) log.classList.toggle('show', !!S.showLog);
+    const label = (act, on, a, b) => { const el = document.querySelector('[data-act="' + act + '"]'); if (el) el.textContent = on ? b : a; };
+    label('toggle-numbers', S.showNumbers, '显示手数', '隐藏手数');
+    label('toggle-coords', S.showCoords, '显示坐标', '隐藏坐标');
+    label('toggle-forbidden', S.showForbidden, '显示禁手', '隐藏禁手');
+    label('toggle-clock', S.showClock, '显示棋钟', '隐藏棋钟');
+    label('toggle-log', S.showLog, '显示日志', '隐藏日志');
+    label('toggle-analysis', S.showAnalysis, '显示分析', '隐藏分析');
   }
   applySavedSettings();
   let worker = null, metrics = {size: 0, pad: 0, cell: 0}, cmdLines = [];
@@ -2898,12 +2905,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'swap': S.human = 3 - S.human; S.ai = 3 - S.ai; newGame(); toast('已交换执子'); break;
       case 'resign': stopReplay(true); if (S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); } S.gameOver = true; setStatus('已认输'); updateAll(); toast('已认输'); break;
       case 'draw': stopReplay(true); if (S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); } S.gameOver = true; setStatus('已提和'); updateAll(); toast('已提和'); break;
-      case 'toggle-numbers': S.showNumbers = !S.showNumbers; writeSettings(); draw(); toast(S.showNumbers ? '显示手数' : '隐藏手数'); break;
-      case 'toggle-coords': S.showCoords = !S.showCoords; writeSettings(); draw(); toast(S.showCoords ? '显示坐标' : '隐藏坐标'); break;
-      case 'toggle-forbidden': S.showForbidden = !S.showForbidden; writeSettings(); draw(); toast(S.showForbidden ? '显示禁手' : '隐藏禁手'); break;
-      case 'toggle-clock': S.showClock = !S.showClock; writeSettings(); tickClock(); toast(S.showClock ? '显示棋钟' : '隐藏棋钟'); break;
-      case 'toggle-log': S.showLog = !S.showLog; writeSettings(); syncPreferenceUI(); break;
-      case 'toggle-analysis': S.showAnalysis = !S.showAnalysis; writeSettings(); updateEngineCard(); break;
+      case 'toggle-numbers': S.showNumbers = !S.showNumbers; writeSettings(); syncPreferenceUI(); draw(); toast(S.showNumbers ? '显示手数' : '隐藏手数'); break;
+      case 'toggle-coords': S.showCoords = !S.showCoords; writeSettings(); syncPreferenceUI(); draw(); toast(S.showCoords ? '显示坐标' : '隐藏坐标'); break;
+      case 'toggle-forbidden': S.showForbidden = !S.showForbidden; writeSettings(); syncPreferenceUI(); draw(); toast(S.showForbidden ? '显示禁手' : '隐藏禁手'); break;
+      case 'toggle-clock': S.showClock = !S.showClock; writeSettings(); syncPreferenceUI(); tickClock(); toast(S.showClock ? '显示棋钟' : '隐藏棋钟'); break;
+      case 'toggle-log': S.showLog = !S.showLog; writeSettings(); syncPreferenceUI(); toast(S.showLog ? '显示日志' : '隐藏日志'); break;
+      case 'toggle-analysis': S.showAnalysis = !S.showAnalysis; writeSettings(); syncPreferenceUI(); updateEngineCard(); toast(S.showAnalysis ? '显示分析' : '隐藏分析'); break;
       case 'lang': toast('当前界面语言：简体中文'); break;
       case 'settings': openModal('引擎设置', settingsHTML(), 'apply-settings'); break;
       case 'resource': {
