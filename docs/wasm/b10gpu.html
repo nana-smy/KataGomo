@@ -1910,19 +1910,27 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     return '(;GM[1]FF[4]CA[UTF-8]AP[KataGomo-WASM]SZ[' + N + ']RU[' + ruleName() + ']PB[' + pb + ']PW[' + pw + ']KM[0]' + rb + ')';
   }
   function copySGF(text) {
-    const fallback = () => {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.focus(); ta.select();
-        const ok = document.execCommand && document.execCommand('copy');
-        ta.remove();
-        toast(ok ? 'SGF 已复制' : '复制失败，请使用保存窗口中的文本');
-      } catch (_) { toast('复制失败，请使用保存窗口中的文本'); }
-    };
+    let ok = false;
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      ok = !!(document.execCommand && document.execCommand('copy'));
+      ta.remove();
+    } catch (_) {}
+    if (ok) { toast('SGF 已复制'); return; }
+    let finished = false;
+    const done = msg => { if (finished) return; finished = true; toast(msg); };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => toast('SGF 已复制')).catch(fallback);
-    } else fallback();
+      try {
+        const p = navigator.clipboard.writeText(text);
+        if (p && p.then) p.then(() => done('SGF 已复制')).catch(() => done('复制失败，请使用保存窗口中的文本'));
+        else done('SGF 已复制');
+        setTimeout(() => done('复制失败，请使用保存窗口中的文本'), 1000);
+        return;
+      } catch (_) {}
+    }
+    done('复制失败，请使用保存窗口中的文本');
   }
   function loadSGF(text) {
     const oldRule = S.rule;
