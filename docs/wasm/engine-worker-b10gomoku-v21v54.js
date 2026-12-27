@@ -1,4 +1,4 @@
-const KG_VER='r9';
+const KG_VER='r10';
 importScripts('dist/gpu/katago.js?v='+KG_VER);
 let M=null, ready=false, board=15, gRule='freestyle', gModelPath='/model.bin.gz';
 let LAST_N=1, gpuWorker=null, gpuSAB=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
