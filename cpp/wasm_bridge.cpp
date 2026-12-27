@@ -31,7 +31,7 @@ static unique_ptr<Logger> g_logger;
 static unique_ptr<Rand> g_rand;
 static NNEvaluator* g_nn = nullptr;
 static AsyncBot* g_bot = nullptr;
-static constexpr int64_t WEB_MAX_PLAYOUTS = 120000;
+static constexpr int64_t WEB_MAX_PLAYOUTS = 120000; // dynamic cap: 8k nodes/sec, 5k..120k
 // 搜索节点预算随限时放宽：低限时保持原 5000 节点下限，长限时不再被 5000 节点提前截断。
 // 桌面 56 线程约 3k visits/s；该预算只作安全上限，实际仍由时限控制，移动端低算力也不会超时。
 static int64_t webPlayoutBudget(double seconds) {
