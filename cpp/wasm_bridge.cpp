@@ -291,7 +291,7 @@ const char* kg_analyze(const char* movesCsv, int pla, double seconds, int count)
             if(rootBoard.colors[(xx + 1) + (yy + 1) * (rootBoard.x_size + 1)] == (int)p) myStones++;
           }
         }
-        const int myMoves = vcfSolver.bestmovenum - 1 - myStones;
+        const int myMoves = vcfSolver.bestmovenum - myStones;
         if(myMoves >= 1) webVcfSteps = 2 * myMoves - 1;
         if(webVcfSteps > 99) webVcfSteps = 99;
       }
