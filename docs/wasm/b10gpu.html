@@ -2783,7 +2783,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function openingBookHTML() {
     const supported = ['freestyle', 'standard', 'renju'].includes(S.rule);
-    const cur = S.moves.length >= 3 ? recognizeOpening(S.moves[0], S.moves[1], S.moves[2]) : null;
+    const curMoves = S.moves.slice(0, Math.max(0, Math.min(S.moves.length, S.cursor == null ? S.moves.length : S.cursor)));
+    const cur = curMoves.length >= 3 ? recognizeOpening(curMoves[0], curMoves[1], curMoves[2]) : null;
     const curHTML = cur ? '<div class="book-cur">当前局面已识别：<b>' + cur.category + ' ' + cur.name + '（' + cur.code + '）</b></div>' : '';
     const row = b => {
       const seq = coord(7, 7) + ' → ' + coord(b.w[0], b.w[1]) + ' → ' + coord(b.b3[0], b.b3[1]);
