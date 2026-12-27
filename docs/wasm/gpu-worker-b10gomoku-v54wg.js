@@ -1340,9 +1340,10 @@ function prepareOps() {
 }
 
 const P = 225;
-const SLOTS = 64;
-const MAXB = 64;
-const BATCH_MAX = 64;   // large batches amortize the per-batch WebGPU dispatch cost
+const IS_MOBILE_DEV = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent || '');
+const SLOTS = IS_MOBILE_DEV ? 16 : 64;
+const MAXB = SLOTS;
+const BATCH_MAX = SLOTS;   // large batches amortize the per-batch WebGPU dispatch cost
 const BATCH_WAIT_MS = 2;
 const OUT_BYTES = P * 4 + 12;
 let DUMMY_SCALE = null, DUMMY_BIAS = null, DUMMY_OUT = null, SCRV = null, SCRY = null;
@@ -1355,8 +1356,12 @@ async function loadModel() {
   const adapter = await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
   if (!adapter) throw new Error('no WebGPU adapter');
   if (adapter.isFallbackAdapter || /swiftshader|software/i.test(String((adapter.info&&(adapter.info.description||adapter.info.architecture))||''))) throw new Error('software WebGPU adapter; use CPU backend');
-  const device = await adapter.requestDevice({requiredFeatures:['timestamp-query','shader-f16']});
-  GPU.adapter = adapter; GPU.device = device;
+  if (!adapter.features.has('shader-f16')) throw new Error('WebGPU 缺少 shader-f16 特性，无法启用 GPU 后端');
+  const reqFeats = ['shader-f16'];
+  const hasTS = adapter.features.has('timestamp-query');
+  if (hasTS) reqFeats.push('timestamp-query');
+  const device = await adapter.requestDevice({requiredFeatures: reqFeats});
+  GPU.adapter = adapter; GPU.device = device; GPU.hasTS = hasTS;
   const meta = await (await fetch('./dist/model.b10gomoku3.json', {cache:'no-store'})).json();
   GPU.meta = meta;
   const GH = 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/';
@@ -1405,7 +1410,7 @@ async function loadModel() {
   GPU.winoWeights = new Map();
   GPU.gpuBytes += winoBytes * 2;
   prepareOps();
-  self.__profRes = await profilerBench();
+  self.__profRes = GPU.hasTS ? await profilerBench() : 'noprof(no timestamp-query)';
   GPU.ready = true;
 }
 
