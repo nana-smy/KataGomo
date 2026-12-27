@@ -681,6 +681,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   const board = document.getElementById('board'), ctx = board.getContext('2d');
   const $ = id => document.getElementById(id);
   const boardEl = $('board');
+  const IS_MOBILE_DEV = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent || '');
+  const THREAD_OPTS = IS_MOBILE_DEV ? [1, 2, 3, 4, 6, 8] : [1, 2, 4, 8, 16, 24, 32, 40, 44, 48, 56];
 
   const S = {
     moves: [], cursor: 0, redo: [], human: 1, ai: 2, turn: 1,
@@ -689,7 +691,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     showNumbers: true, showCoords: true, showForbidden: false,
     showClock: true, showLog: false, showAnalysis: true,
     clock: {1: 0, 2: 0}, turnStart: Date.now(), backend: 'EIGEN',
-    threads: 16, style: 'normal', level: 3, editMode: false, workerGen: 0,
+    threads: IS_MOBILE_DEV ? Math.min(8, Math.max(2, Number(navigator.hardwareConcurrency) || 4)) : 16, style: 'normal', level: 3, editMode: false, workerGen: 0,
     tuning: false, forceRetune: false, tune: null, forceCpu: false,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
@@ -698,11 +700,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   let worker = null, metrics = {size: 0, pad: 0, cell: 0};
   let toastTimer = null, clockTimer = null;
   const TUNE_KEY = 'kgThreadTuneV7';
-  const TUNE_CANDS = [8, 16, 24, 32, 40, 56];
+  const TUNE_CANDS = IS_MOBILE_DEV ? [2, 4, 6, 8] : [8, 16, 24, 32, 40, 56];
   function readTune() {
     try {
       const o = JSON.parse(localStorage.getItem(TUNE_KEY) || 'null');
-      if (o && [1, 2, 4, 8, 16, 24, 32, 40, 44, 48, 56].indexOf(Number(o.threads)) >= 0) return o;
+      if (o && THREAD_OPTS.indexOf(Number(o.threads)) >= 0) return o;
     } catch (_) {}
     return null;
   }
@@ -718,7 +720,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   if (cachedTune && !/[?&]retune=1/.test(location.search)) S.threads = Number(cachedTune.threads);
   const __qp = new URLSearchParams(location.search);
   if (__qp.get('backend') === 'eigen') S.forceCpu = true;
-  if ([1,2,4,8,16,24,32,40,44,48,56,64,72].indexOf(Number(__qp.get('threads'))) >= 0) S.threads = Number(__qp.get('threads'));
+  const __qt = Number(__qp.get('threads')); if (Number.isFinite(__qt) && __qt >= 1 && __qt <= 72) S.threads = Math.floor(__qt);
 
   // ---------- basics ----------
   const coord = (x, y) => COL[x] + (N - y);
@@ -1549,7 +1551,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('loadMask').classList.add('show');
     $('engineBadge').classList.remove('live');
     $('engineBadgeText').textContent = '线程调优';
-    setLoad('正在自动调优线程', '准备测试 8 / 16 / 24 / 32 / 40 / 56 线程…', 92);
+    setLoad('正在自动调优线程', '准备测试 ' + TUNE_CANDS.join(' / ') + ' 线程…', 92);
     nextTuneCand();
   }
   function nextTuneCand() {
@@ -1609,7 +1611,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule81');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule82');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);
@@ -1852,10 +1854,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     return '<div class="set-row"><span class="label">' + label + '</span><label class="switch"><input type="checkbox" data-sw="' + key + '" ' + (S[key] ? 'checked' : '') + '><span class="track"></span></label></div>';
   }
   function settingsHTML() {
-    return '<div class="set-note">首次启动会自动测试 8 / 16 / 24 / 32 线程并记住本机最优值；也可以手动改线程数。线程数修改后需要重新装载引擎。</div>' +
+    return '<div class="set-note">首次启动会自动测试 ' + TUNE_CANDS.join(' / ') + ' 线程并记住本机最优值；也可以手动改线程数。线程数修改后需要重新装载引擎。</div>' +
       '<div class="set-row"><span class="label">每步限时</span>' + modalSeg('seconds', [[1, '1s'], [3, '3s'], [6, '6s'], [10, '10s'], [15, '15s'], [30, '30s'], [60, '60s']]) + '</div>' +
-      '<div class="set-row"><span class="label">线程数</span>' + modalSeg('threads', [[1, '1'], [2, '2'], [4, '4'], [8, '8'], [16, '16'], [24, '24'], [32, '32'], [40, '40'], [44, '44'], [48, '48'], [56, '56']]) + '</div>' +
-      '<div class="set-row"><span class="label">自动调优</span><button type="button" class="btn wide" data-act="retune-threads" style="height:30px;padding:0 12px;font-size:12px">重新测试 8 / 16 / 24 / 32 / 40 / 56 线程</button></div>' +
+      '<div class="set-row"><span class="label">线程数</span>' + modalSeg('threads', THREAD_OPTS.map(function(t){return [t, String(t)];})) + '</div>' +
+      '<div class="set-row"><span class="label">自动调优</span><button type="button" class="btn wide" data-act="retune-threads" style="height:30px;padding:0 12px;font-size:12px">重新测试 ' + TUNE_CANDS.join(' / ') + ' 线程</button></div>' +
       '<div class="set-row"><span class="label">棋力预设</span>' + modalSeg('level', [[1, '快'], [3, '标准'], [5, '慢']]) + '</div>' +
       '<div class="set-row"><span class="label">棋风</span>' + modalSeg('style', [['rash', '冒进'], ['normal', '均衡'], ['cautious', '谨慎']]) + '</div>' +
       '<div class="set-row"><span class="label">最大深度</span><span class="value">由引擎限时控制 · 当前不可设</span></div>' +
@@ -1954,7 +1956,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'resource': {
         const tune = readTune();
         const ts = tune && tune.scores ? Object.keys(tune.scores).map(k => k + ' 线程 ' + tune.scores[k] + '/s').join('，') : '';
-        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>模型：b10c128n · 15×15<br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 8/16/24/32/40/56 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
+        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>模型：b10c128n · 15×15<br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
       case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>空格</b> 停止/继续回放</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
