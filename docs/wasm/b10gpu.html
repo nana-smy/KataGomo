@@ -1404,9 +1404,12 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const tip = $('chartTip');
     if (p) {
       tip.style.display = 'block';
-      tip.style.left = (r.left - canvas.getBoundingClientRect().left + pad.l + plotW * (p.i / Math.max(1, S.moves.length))) + 'px';
-      tip.style.top = (r.top - canvas.getBoundingClientRect().top + 6) + 'px';
       tip.textContent = '第 ' + p.i + ' 手 · 白 ' + fmtPct(p.win) + (p.label ? ' · ' + p.label : '');
+      const wrapW = (tip.parentElement && tip.parentElement.clientWidth) || r.width;
+      const tipW = tip.offsetWidth || 120;
+      const rawX = (r.left - canvas.getBoundingClientRect().left) + pad.l + plotW * (p.i / Math.max(1, S.moves.length));
+      tip.style.left = Math.max(tipW / 2 + 2, Math.min(wrapW - tipW / 2 - 2, rawX)) + 'px';
+      tip.style.top = (r.top - canvas.getBoundingClientRect().top + 10) + 'px';
     }
     drawChart();
   }
