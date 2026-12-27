@@ -2067,6 +2067,28 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   }
   async function initWorker() {
     S.nnFallback = '';
+    // 首次访问时 coi-serviceworker 还在接管页面，此时直接起 worker 会因缺少 SharedArrayBuffer
+    // 静默回退到 EIGEN。先等待跨源隔离生效并刷新一次；若刷新后仍不可用则照常启动，避免死循环。
+    if (!window.crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator) {
+      let lastTry = 0;
+      try { lastTry = Number(sessionStorage.getItem('kgCoiReload') || 0); } catch (_) {}
+      if (Date.now() - lastTry > 8000) {
+        try { sessionStorage.setItem('kgCoiReload', String(Date.now())); } catch (_) {}
+        S.ready = false;
+        $('loadMask').classList.add('show');
+        setLoad('正在启用 WebGPU', '首次进入需要启用跨源隔离，页面将自动刷新一次', 2);
+        let done = false;
+        const go = () => { if (done) return; done = true; try { location.reload(); } catch (_) {} };
+        try { navigator.serviceWorker.addEventListener('controllerchange', go, {once: true}); } catch (_) {}
+        try {
+          navigator.serviceWorker.ready.then(() => {
+            if (navigator.serviceWorker.controller) setTimeout(go, 500);
+          }).catch(() => {});
+        } catch (_) {}
+        setTimeout(() => { if (!done) { done = true; initWorker(); } }, 2600);
+        return;
+      }
+    }
     const gen = ++S.workerGen;
     if (worker) { try { worker.terminate(); } catch (_) {} }
     S.req++;
