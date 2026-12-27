@@ -756,7 +756,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     swapFirstPending: false, swapFirstResolved: false,
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' },
     boardSkin: 'wood', tapMode: 'direct', pendingMove: null,
-    previewMove: null, bestlineMoves: [], forceResult: null
+    previewMove: null, bestlineMoves: [], forceResult: null,
+    reviewSeq: 0, reviewReq: 0, reviewTimer: null, reviewGuard: null, reviewIndex: -1, nnFallback: ''
   };
   const SETTINGS_KEY = 'kgSettingsV1';
   const BOARD_SKINS = {
@@ -909,8 +910,14 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
 
   // ---------- drawing ----------
   function resize() {
-    const r = board.parentElement.getBoundingClientRect();
-    const css = Math.max(260, Math.min(r.width, 760));
+    const wrap = board.parentElement;
+    const r = wrap.getBoundingClientRect();
+    const availW = Math.max(0, r.width);
+    const availH = Math.max(0, r.height);
+    // 棋盘始终铺满容器（宽屏/窗口化/移动端自适应），不再限制 760px 上限
+    let css = Math.min(availW || 0, availH || availW || 0);
+    if (!Number.isFinite(css) || css < 1) css = Math.max(260, Math.min(availW || 760, 760));
+    css = Math.max(180, Math.floor(css));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     board.style.width = css + 'px'; board.style.height = css + 'px';
     board.width = Math.round(css * dpr); board.height = Math.round(css * dpr);
@@ -918,6 +925,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     metrics.size = css; metrics.pad = css * 0.062;
     metrics.cell = (css - 2 * metrics.pad) / (N - 1);
     draw(); drawChart();
+  }
+  let resizeRaf = 0;
+  function scheduleResize() {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; resize(); });
   }
   function drawStone(x, y, c, r) {
     const cx = metrics.pad + x * metrics.cell, cy = metrics.pad + y * metrics.cell;
@@ -1249,17 +1261,69 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
 
   // ---------- chart ----------
   function rebuildChart() {
-    const b = new Int8Array(N * N);
-    const chart = [{i: 0, win: 0.5, label: '开局'}];
-    for (let i = 0; i < S.moves.length; i++) {
+    const n = S.moves.length;
+    const raw = new Array(n + 1);
+    raw[0] = 0.5;
+    for (let i = 0; i < n; i++) {
       const m = S.moves[i];
-      b[m.y * N + m.x] = m.c;
-      let w = Number(m.win);
-      if (m.win == null || !Number.isFinite(w)) w = estimateWhiteWin(b);
-      chart.push({i: i + 1, win: Math.max(0.01, Math.min(0.99, w)), move: m, label: coord(m.x, m.y)});
+      const w = (m.win == null ? NaN : Number(m.win));
+      raw[i + 1] = Number.isFinite(w) ? Math.max(0.01, Math.min(0.99, w)) : null;
+    }
+    // 胜率曲线只使用引擎神经网络评估值；缺失点用相邻已知值线性插值/保持，绝不再混入启发式估值造成 50%↔0% 锯齿
+    let prevIdx = 0, prevVal = raw[0];
+    for (let i = 1; i <= n; i++) {
+      if (raw[i] != null) {
+        if (i - prevIdx > 1) {
+          const gap = i - prevIdx;
+          for (let k = 1; k < gap; k++) raw[prevIdx + k] = prevVal + (raw[i] - prevVal) * k / gap;
+        }
+        prevIdx = i; prevVal = raw[i];
+      }
+    }
+    if (prevIdx < n) for (let k = prevIdx + 1; k <= n; k++) raw[k] = prevVal;
+    const chart = [{i: 0, win: raw[0], label: '开局'}];
+    for (let i = 1; i <= n; i++) {
+      const m = S.moves[i - 1];
+      chart.push({i, win: raw[i], move: m, label: coord(m.x, m.y), pending: (m.win == null || !Number.isFinite(Number(m.win)))});
     }
     S.chart = chart;
     S.evalLast = chart[Math.min(S.cursor, chart.length - 1)].win;
+  }
+  // ---------- background review: fill per-position neural winrate for the chart ----------
+  function cancelReview() {
+    S.reviewReq = 0; S.reviewIndex = -1;
+    if (S.reviewTimer) { clearTimeout(S.reviewTimer); S.reviewTimer = null; }
+    if (S.reviewGuard) { clearTimeout(S.reviewGuard); S.reviewGuard = null; }
+  }
+  function scheduleReview(delay) {
+    if (!S.ready || S.editMode || !S.moves.length) return;
+    if (S.reviewTimer) clearTimeout(S.reviewTimer);
+    S.reviewTimer = setTimeout(runReviewStep, delay == null ? 160 : delay);
+  }
+  function missingEvalIndex() {
+    for (let i = 0; i < S.moves.length; i++) {
+      const m = S.moves[i];
+      if (m.reviewTried) continue;
+      if (m.win == null || !Number.isFinite(Number(m.win))) return i;
+    }
+    return -1;
+  }
+  function runReviewStep() {
+    S.reviewTimer = null;
+    if (!S.ready || !worker || S.tuning || S.editMode) return;
+    if (S.thinking) { scheduleReview(350); return; }
+    const idx = missingEvalIndex();
+    if (idx < 0) return;
+    const m = S.moves[idx];
+    m.reviewTried = true;
+    const req = -(++S.reviewSeq);
+    S.reviewReq = req; S.reviewIndex = idx;
+    const moves = S.moves.slice(0, idx + 1).map(q => coord(q.x, q.y) + ':' + q.c).join(',');
+    worker.postMessage({type: 'hint', req, moves, color: ((idx + 1) % 2 === 0 ? 2 : 1), seconds: 0.15});
+    if (S.reviewGuard) clearTimeout(S.reviewGuard);
+    S.reviewGuard = setTimeout(() => {
+      if (S.reviewReq === req) { S.reviewReq = 0; S.reviewIndex = -1; S.reviewGuard = null; scheduleReview(250); }
+    }, 3000);
   }
   function drawChart() {
     const canvas = $('winChart');
@@ -1577,6 +1641,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       setStatus(fromAI ? 'KataGomo 已落子 · ' + coord(x, y) : '已落子 · ' + coord(x, y));
     }
     updateAll();
+    if (!S.editMode) scheduleReview(S.turn === S.ai ? 450 : 120);
     if (!S.editMode && S.rule === 'swapfirst' && S.moves.length === 1 && !S.swapFirstResolved && !S.swapFirstPending) {
       S.swapFirstPending = true;
       handleSwapFirst();
@@ -1819,6 +1884,24 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
 
   // ---------- engine result ----------
   function onEngineResult(d) {
+    if (Number(d.req) < 0) {
+      if (d.req !== S.reviewReq) return;
+      S.reviewReq = 0;
+      if (S.reviewGuard) { clearTimeout(S.reviewGuard); S.reviewGuard = null; }
+      const idx = S.reviewIndex; S.reviewIndex = -1;
+      if (idx >= 0 && S.moves[idx] && !d.error) {
+        const w = Number(d.win);
+        if (Number.isFinite(w)) {
+          S.moves[idx].win = w;
+          S.moves[idx].visits = Number.isFinite(d.newVisits) ? d.newVisits : (d.visits || 0);
+          S.moves[idx].time = d.elapsed || 0;
+          if (d.pv && d.pv.length) S.moves[idx].pv = d.pv.slice(0, 8);
+          updateAll();
+        }
+      }
+      scheduleReview(60);
+      return;
+    }
     if (d.req !== S.req || !S.thinking) return;
     S.thinking = false;
     if (Number.isFinite(d.basicRule)) S.engineBasicRule = d.basicRule;
@@ -1875,17 +1958,21 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (S.cursor !== S.moves.length && d.kind !== 'hint') { updateEngineCard(); return; }
     if (d.kind === 'hint') {
       S.hint = m; setStatus('建议 <b>' + coord(m.x, m.y) + '</b> · ' + visits + ' visits');
-      updateAll(); return;
+      const lastM = S.moves[S.moves.length - 1];
+      if (lastM && (lastM.win == null || !Number.isFinite(Number(lastM.win))) && Number.isFinite(win)) lastM.win = win;
+      updateAll(); scheduleReview(120); return;
+    }
+    const prevM = S.moves[S.moves.length - 1];
+    if (prevM && (prevM.win == null || !Number.isFinite(Number(prevM.win))) && Number.isFinite(win)) {
+      // 搜索根局面就是 prevM 落子后的局面：把引擎根胜率记到 prevM，而不是即将落下的 AI 新步
+      prevM.win = win; prevM.visits = visits; prevM.time = ms;
+      if (d.pv && d.pv.length) prevM.pv = d.pv.slice(0, 8);
     }
     const made = applyMove(m.x, m.y, S.ai, true);
     if (made) {
-      made.win = Number.isFinite(win) ? win : null;
-      made.visits = visits;
-      made.time = ms;
-      made.pv = d.pv || [];
-      S.evalLast = made.win;
       updateAll();
       maybeAI();
+      scheduleReview(160);
     }
   }
 
@@ -1903,8 +1990,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function finishEngineReady() {
     S.tuning = false; S.forceRetune = false;
     $('threads').textContent = S.threads;
-    $('nnBadge').textContent = S.backend === 'ONNX' ? 'NANO' : (S.backend.indexOf('WEBGPU') === 0 ? 'WEBGPU' : 'EIGEN');
-    $('nnBadge').classList.toggle('live', S.backend === 'ONNX' || S.backend.indexOf('WEBGPU') === 0);
+    const isGpu = S.backend === 'ONNX' || S.backend.indexOf('WEBGPU') === 0;
+    $('nnBadge').textContent = S.backend === 'ONNX' ? 'NANO' : (S.backend.indexOf('WEBGPU') === 0 ? 'WEBGPU' : (S.nnFallback ? 'EIGEN' : 'EIGEN'));
+    $('nnBadge').setAttribute('title', isGpu ? '神经网络后端：' + S.backend : (S.nnFallback ? '未启用 WebGPU：' + S.nnFallback : '神经网络后端：' + S.backend));
+    $('nnBadge').classList.toggle('live', isGpu);
     $('engineBadgeText').textContent = '引擎就绪';
     $('engineBadge').classList.add('live');
     $('loadMask').classList.remove('show');
@@ -1914,6 +2003,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (!S.moves.length) newGame(); else maybeAI();
     }
     updateAll();
+    scheduleReview(250);
   }
   function startAutoTune(gen) {
     if (S.tuning || !worker) return;
@@ -2095,7 +2185,13 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         finishEngineReady();
         return;
       }
-      if (d.type === 'progress') { if (S.tuning) return; setLoad('正在装载 KataGomo', d.text, d.pct); return; }
+      if (d.type === 'progress') {
+        if (/神经网络不可用/.test(String(d.text || ''))) {
+          S.nnFallback = String(d.text || '');
+          try { localStorage.setItem('kgNnFallback', S.nnFallback); } catch (_) {}
+        }
+        if (S.tuning) return; setLoad('正在装载 KataGomo', d.text, d.pct); return;
+      }
       if (d.type === 'retune-done') { if (S.tuning) onRetuneDone(d); return; }
       if (d.type === 'result' && S.tuning && S.tune && d.req === S.tune.req) { onTuneResult(d); return; }
     if (d.type === 'debug') { try { localStorage.setItem('kgDebug', d.text); } catch (_) {} return; }
@@ -2117,6 +2213,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   // ---------- new/seek/undo ----------
   function resetBoard() {
     stopReplay(true);
+    cancelReview();
     S.pendingMove = null; S.previewMove = null; S.bestlineMoves = []; S.forceResult = null;
     S.moves = []; S.cursor = 0; S.redo = []; S.gameOver = false;
     S.editMode = false; S.editColor = 'auto'; clearStudy();
@@ -2189,6 +2286,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     updateAll();
     setStatus(S.cursor ? '已悔棋 · 第 ' + S.cursor + ' 手' : '已悔棋 · 回到开局');
     maybeAI();
+    scheduleReview(180);
   }
   function redo() {
     if (!S.redo.length) return;
@@ -2213,6 +2311,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     }
     S.turn = currentSide(); updateAll();
     if (!S.gameOver) maybeAI();
+    scheduleReview(180);
   }
 
   // ---------- SGF ----------
@@ -2300,6 +2399,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       }
     }
     stopReplay(true);
+    cancelReview();
     S.pendingMove = null; S.previewMove = null; S.bestlineMoves = []; S.forceResult = null;
     S.moves = parsed; S.cursor = parsed.length; S.redo = []; S.gameOver = false;
     S.editMode = false; S.editColor = 'auto'; clearStudy();
@@ -2315,7 +2415,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const winner = lastWinColor ? (lastWinColor === 1 ? '黑棋' : '白棋') + '五连' : (fullDraw ? '和棋' : '');
     setStatus(parsed.length ? '棋谱已载入 · ' + parsed.length + ' 手' + (winner ? ' · ' + winner : '') : '空棋谱已载入');
     updateAll();
-    if (oldRule !== S.rule) initWorker(); else maybeAI();
+    if (oldRule !== S.rule) initWorker(); else { maybeAI(); scheduleReview(300); }
     return true;
   }
   function downloadBlob(blob, filename) {
@@ -2710,6 +2810,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'edit': {
         stopReplay(true);
         S.editMode = !S.editMode;
+        if (S.editMode) cancelReview(); else scheduleReview(120);
         if (!S.editMode) S.editColor = 'auto';
         clearStudy();
         if (S.editMode && S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); }
@@ -2999,7 +3100,11 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     else if (e.key.toLowerCase() === 'p') toggleReplay();
     else if (e.key === 'Enter') askEngine('hint');
   });
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', scheduleResize);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(scheduleResize);
+    ro.observe(document.querySelector('.board-wrap'));
+  }
   resize();
   clockTimer = setInterval(tickClock, 1000);
 
