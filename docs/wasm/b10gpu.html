@@ -3164,6 +3164,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       if (e.target.id === 'cmdInput' && e.key === 'Enter') { e.preventDefault(); runConsoleCommand(); }
       return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!$('modal').hidden) return;
     if (e.key === '`' || e.key === '~') { e.preventDefault(); act('console'); return; }
     if (e.key === 'Home') { e.preventDefault(); seek(0); }
