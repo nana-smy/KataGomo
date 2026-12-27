@@ -3205,7 +3205,11 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     seek(Math.max(0, Math.min(S.moves.length, idx)));
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !$('modal').hidden) { e.preventDefault(); closeModal(); return; }
+    if (e.key === 'Escape') {
+      if (!$('modal').hidden) { e.preventDefault(); closeModal(); return; }
+      const openMenu = document.querySelector('.menu.open');
+      if (openMenu) { e.preventDefault(); openMenu.classList.remove('open'); return; }
+    }
     if (e.target.matches('input,textarea,select')) {
       if (e.target.id === 'cmdInput' && e.key === 'Enter') { e.preventDefault(); runConsoleCommand(); }
       return;
