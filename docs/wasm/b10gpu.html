@@ -938,7 +938,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const wrap = board.parentElement;
     // 棋盘尺寸同时受容器宽度与当前视口高度约束，窗口化/矮屏也能完整显示整个棋盘
     const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-    const maxByVh = Math.max(220, Math.floor(vh - 260));
+    const maxByVh = Math.max(220, Math.floor(vh - 190));
     wrap.style.maxWidth = maxByVh + 'px';
     const r = wrap.getBoundingClientRect();
     const availW = Math.max(0, r.width);
