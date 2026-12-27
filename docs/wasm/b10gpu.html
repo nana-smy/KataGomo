@@ -2021,7 +2021,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'copy': navigator.clipboard && navigator.clipboard.writeText(toSGF()).then(() => toast('SGF 已复制')).catch(() => toast('复制失败')); break;
       case 'rule': openModal('规则设置', rulesHTML()); break;
       case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 b10c128n 网络支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">需要 19 路模型，暂不可用</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
-      case 'edit': S.editMode = !S.editMode; $('menuNote').textContent = S.editMode ? '摆棋模式 · 点击落子' : ruleName() + ' · ' + N + '×' + N; toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式'); break;
+      case 'edit': {
+        S.editMode = !S.editMode;
+        if (S.editMode && S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); }
+        $('menuNote').textContent = S.editMode ? '摆棋模式 · 点击落子' : ruleName() + ' · ' + N + '×' + N;
+        toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式');
+        break;
+      }
       case 'about': openModal('关于', aboutHTML()); break;
       case 'protocol': openModal('规则与协议', '<div class="about-box">棋盘交互采用本地规则判定；引擎通过 WASM C API 接收着法列表并返回最佳着。SGF 采用 FF[4] 坐标。Soosorv-8 已接通两次选色、第四手、1–8 个第五手候选声明、重复/对称旋转同型候选校验与选点流程；26 种开局已在前端按 D4 对称识别，引擎级开局约束仍待补齐。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'human-black': S.human = 1; S.ai = 2; newGame(); toast('你执黑，AI 执白'); break;
@@ -2029,8 +2035,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'ai-black': S.human = 2; S.ai = 1; newGame(); toast('AI 执黑，你执白'); break;
       case 'ai-white': S.human = 1; S.ai = 2; newGame(); toast('AI 执白，你执黑'); break;
       case 'swap': S.human = 3 - S.human; S.ai = 3 - S.ai; newGame(); toast('已交换执子'); break;
-      case 'resign': S.gameOver = true; setStatus('已认输'); toast('已认输'); break;
-      case 'draw': S.gameOver = true; setStatus('已提和'); toast('已提和'); break;
+      case 'resign': if (S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); } S.gameOver = true; setStatus('已认输'); toast('已认输'); break;
+      case 'draw': if (S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); } S.gameOver = true; setStatus('已提和'); toast('已提和'); break;
       case 'toggle-numbers': S.showNumbers = !S.showNumbers; draw(); toast(S.showNumbers ? '显示手数' : '隐藏手数'); break;
       case 'toggle-coords': S.showCoords = !S.showCoords; draw(); toast(S.showCoords ? '显示坐标' : '隐藏坐标'); break;
       case 'toggle-forbidden': S.showForbidden = !S.showForbidden; draw(); toast(S.showForbidden ? '显示禁手' : '隐藏禁手'); break;
