@@ -369,11 +369,11 @@ body.debug .debug-bar{display:flex}
 .menu-pop kbd{min-width:18px;height:18px;font-size:10px;margin-left:20px}
 .menu-note{margin-left:auto;padding-right:10px;font-size:11px;color:var(--text-3);white-space:nowrap}
 .board-col{display:flex;flex-direction:column;gap:16px;min-width:0}
-.board-toolbar{display:flex;align-items:center;gap:7px;padding:12px 2px 0}
-.board-toolbar button{height:32px;min-width:32px;padding:0 10px;border:0;border-radius:999px;background:var(--card-soft);color:var(--text);font:500 12px var(--font-sans);cursor:pointer;white-space:nowrap}
+.board-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:12px 2px 0}
+.board-toolbar button{flex:none;height:32px;min-width:32px;padding:0 10px;border:0;border-radius:999px;background:var(--card-soft);color:var(--text);font:500 12px var(--font-sans);cursor:pointer;white-space:nowrap}
 .board-toolbar button:hover{background:var(--blue-soft);color:var(--blue-ink)}
 .board-toolbar button.primary{background:var(--blue);color:#fff}
-.board-toolbar .spacer{flex:1}
+.board-toolbar .spacer{flex:1 1 0;min-width:0}
 .chart-card{padding:16px 18px 13px}
 .chart-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:2px 2px 8px}
 .chart-head h3{margin:0;font-size:17px;font-weight:600}
@@ -961,11 +961,19 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   // ---------- drawing ----------
   function resize() {
     const wrap = board.parentElement;
-    // 棋盘尺寸同时受容器宽度与当前视口高度约束，尽量放大且保证完整露出
+    // 棋盘尺寸同时受容器宽度与当前视口高度约束：完整露出棋盘，并给下方状态与操作按钮留出空间
     const vh = window.innerHeight || document.documentElement.clientHeight || 0;
     const scTop = window.scrollY || document.documentElement.scrollTop || 0;
     const wrapTop = wrap.getBoundingClientRect().top + scTop;
-    const maxByVh = Math.max(220, Math.floor(vh - wrapTop - 12));
+    const card = wrap.closest('.board-card') || wrap.parentElement;
+    const kids = Array.from(card.children);
+    let below = parseFloat(getComputedStyle(card).paddingBottom) || 0;
+    for (const el of kids.slice(kids.indexOf(wrap) + 1)) {
+      const st = getComputedStyle(el);
+      if (st.display === 'none') continue;
+      below += el.offsetHeight + (parseFloat(st.marginTop) || 0) + (parseFloat(st.marginBottom) || 0);
+    }
+    const maxByVh = Math.max(180, Math.floor(vh - wrapTop - below - 12));
     wrap.style.maxWidth = maxByVh + 'px';
     const r = wrap.getBoundingClientRect();
     const availW = Math.max(0, r.width);
