@@ -1515,8 +1515,20 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       applyAnalyzeCandidates(d);
       return;
     }
+    if (d.move === 'pass') {
+      if (S.cursor === S.moves.length && !boardArray().some(v => !v)) {
+        S.gameOver = true;
+        setStatus('棋盘已满 · 和棋');
+        updateAll();
+      } else {
+        setStatus('引擎选择虚手');
+        updateEngineCard();
+      }
+      return;
+    }
     const m = parse(d.move);
     if (!m) { setStatus('引擎返回无效着法：' + d.move); updateEngineCard(); return; }
+    if (S.cursor !== S.moves.length && d.kind !== 'hint') { updateEngineCard(); return; }
     if (d.kind === 'hint') {
       S.hint = m; setStatus('建议 <b>' + coord(m.x, m.y) + '</b> · ' + visits + ' visits');
       updateAll(); return;
@@ -1740,7 +1752,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (d.type === 'progress') { if (S.tuning) return; setLoad('正在装载 KataGomo', d.text, d.pct); return; }
       if (d.type === 'retune-done') { if (S.tuning) onRetuneDone(d); return; }
       if (d.type === 'result' && S.tuning && S.tune && d.req === S.tune.req) { onTuneResult(d); return; }
-    if (d.type === 'debug') { try { localStorage.setItem('kgDebug', d.text); } catch (_) {} const st=$('statusText'); if (st) st.textContent = d.text; return; }
+    if (d.type === 'debug') { try { localStorage.setItem('kgDebug', d.text); } catch (_) {} return; }
       if (d.type === 'error') {
         S.ready = false;
         $('engineBadgeText').textContent = '引擎错误';
@@ -1778,12 +1790,19 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function seek(i) {
     i = Math.max(0, Math.min(S.moves.length, i));
+    const atEnd = i === S.moves.length;
+    if (S.thinking && !atEnd) {
+      S.req++;
+      S.thinking = false;
+      $('thinking').classList.remove('show');
+    }
     S.cursor = i;
     S.last = i ? {x: S.moves[i - 1].x, y: S.moves[i - 1].y} : null;
     S.hint = null;
     S.turn = currentSide();
-    if (i === S.moves.length) S.turnStart = Date.now();
+    if (atEnd) S.turnStart = Date.now();
     updateAll();
+    if (atEnd) maybeAI();
   }
   function undo() {
     if (!S.moves.length) return;
@@ -1791,15 +1810,19 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const removed = S.moves.slice(cut);
     S.moves = S.moves.slice(0, cut);
     S.redo = removed.reverse().concat(S.redo);
+    S.req++;
     S.thinking = false; $('thinking').classList.remove('show');
     S.cursor = cut;
     S.gameOver = false; S.last = S.cursor ? {x: S.moves[S.cursor - 1].x, y: S.moves[S.cursor - 1].y} : null;
     S.hint = null; S.turn = currentSide(); S.turnStart = Date.now();
     updateAll();
+    maybeAI();
   }
   function redo() {
     if (!S.redo.length) return;
     if (S.cursor !== S.moves.length) return;
+    S.req++;
+    S.thinking = false; $('thinking').classList.remove('show');
     const m = S.redo.pop();
     S.moves.push(m); S.cursor = S.moves.length;
     S.last = {x: m.x, y: m.y}; S.gameOver = false;
@@ -1813,39 +1836,68 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function loadSGF(text) {
     const oldRule = S.rule;
-    const sz = /SZ\[(\d+)\]/.exec(text);
-    if (sz && Number(sz[1]) !== N) { toast('仅支持 15 路棋盘'); return false; }
+    const sz = /SZ\[(\d+)(?::(\d+))?\]/.exec(text);
+    if (sz) {
+      const w = Number(sz[1]), h = sz[2] ? Number(sz[2]) : w;
+      if (w !== N || h !== N) { toast('仅支持 15 路棋盘'); return false; }
+    }
+    let pendingRule = oldRule;
     const ru = /RU\[([^\]]+)\]/.exec(text);
     if (ru) {
       const r = ru[1].toLowerCase().replace(/[-_]/g, '');
-      if (r.includes('renju')) S.rule = 'renju';
-      else if (r.includes('standard')) S.rule = 'standard';
-      else if (r.includes('swap')) S.rule = 'swap2';
-      else if (r.includes('soosorv')) S.rule = 'soosorv';
-      else S.rule = 'freestyle';
+      if (r.includes('renju')) pendingRule = 'renju';
+      else if (r.includes('standard')) pendingRule = 'standard';
+      else if (r.includes('swap')) pendingRule = 'swap2';
+      else if (r.includes('soosorv')) pendingRule = 'soosorv';
+      else pendingRule = 'freestyle';
     }
     const parsed = [];
-    const re = /;([BW])\s*\[([a-zA-Z]{0,2})\]/g;
-    let mm;
+    const occ = new Uint8Array(N * N);
+    const re = /;([BW])\s*\[([^\]]*)\]/g;
+    let mm, expected = 0, sawToken = false, sawPass = false;
     while ((mm = re.exec(text))) {
-      if (!mm[2] || mm[2] === 'tt') continue;
-      const coord = mm[2].toLowerCase();
-      const x = coord.charCodeAt(0) - 97;
-      const y = coord.length > 1 ? coord.charCodeAt(1) - 97 : NaN;
-      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= N || y >= N) continue;
-      parsed.push({x, y, c: mm[1] === 'B' ? 1 : 2, win: null, visits: 0, time: 0, pv: []});
+      const c = mm[1] === 'B' ? 1 : 2;
+      const raw = mm[2].trim();
+      sawToken = true;
+      if (!expected) expected = c;
+      if (c !== expected) { toast('棋谱着法顺序不合法：' + mm[0]); return false; }
+      expected = 3 - c;
+      const lower = raw.toLowerCase();
+      if (!raw || lower === 'tt') { sawPass = true; continue; }
+      if (lower.length !== 2 || !/^[a-z]{2}$/.test(lower)) { toast('棋谱坐标不合法：' + raw); return false; }
+      const x = lower.charCodeAt(0) - 97;
+      const y = lower.charCodeAt(1) - 97;
+      if (x < 0 || y < 0 || x >= N || y >= N) { toast('棋谱坐标超出 15 路棋盘：' + raw); return false; }
+      if (occ[y * N + x]) { toast('棋谱存在重复落点：' + lower.toUpperCase()); return false; }
+      occ[y * N + x] = c;
+      parsed.push({x, y, c, win: null, visits: 0, time: 0, pv: []});
     }
-    if (!parsed.length && !/;B\[\]/i.test(text)) { toast('没有解析到着法'); return false; }
+    if (!sawToken) { toast('没有解析到着法'); return false; }
+    if (!parsed.length && !sawPass) { toast('没有解析到着法'); return false; }
+    S.rule = pendingRule;
+    const b = new Int8Array(N * N);
+    let lastWinColor = 0;
+    for (let i = 0; i < parsed.length; i++) {
+      const m = parsed[i];
+      b[m.y * N + m.x] = m.c;
+      const w = winAt(m.x, m.y, m.c, b);
+      if (w.five) {
+        if (i !== parsed.length - 1) { S.rule = oldRule; toast('棋谱在五连后仍包含后续着法'); return false; }
+        lastWinColor = m.c;
+      } else if ((pendingRule === 'renju' || pendingRule === 'soosorv') && m.c === 1 && w.over) {
+        S.rule = oldRule; toast('棋谱包含黑方长连禁手'); return false;
+      }
+    }
     S.moves = parsed; S.cursor = parsed.length; S.redo = []; S.gameOver = false;
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = parsed.length ? {x: parsed[parsed.length - 1].x, y: parsed[parsed.length - 1].y} : null;
-    S.hint = null; S.turn = currentSide(); S.turnStart = Date.now();
+    S.hint = null; S.turn = expected || 1; S.turnStart = Date.now();
     S.clock = {1: 0, 2: 0};
     S.opening = { finalized: true, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' };
-    const w = parsed.length && winAt(parsed[parsed.length - 1].x, parsed[parsed.length - 1].y, parsed[parsed.length - 1].c);
-    S.gameOver = !!(w && w.five);
+    const fullDraw = !lastWinColor && parsed.length >= N * N;
+    S.gameOver = !!lastWinColor || fullDraw;
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
-    const winner = S.gameOver ? (parsed[parsed.length - 1].c === 1 ? '黑棋' : '白棋') + '五连' : '';
+    const winner = lastWinColor ? (lastWinColor === 1 ? '黑棋' : '白棋') + '五连' : (fullDraw ? '和棋' : '');
     setStatus(parsed.length ? '棋谱已载入 · ' + parsed.length + ' 手' + (winner ? ' · ' + winner : '') : '空棋谱已载入');
     updateAll();
     if (oldRule !== S.rule) initWorker(); else maybeAI();
