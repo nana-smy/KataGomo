@@ -389,8 +389,8 @@ body.debug .debug-bar{display:flex}
 .eng-pv span{min-width:0;font-size:12px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .analysis{margin-top:6px}
 .analysis[hidden]{display:none}
-.balance-row{display:flex;gap:6px;margin-top:8px}
-.balance-row .btn{flex:1;height:32px;padding:0 8px;font-size:11px;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.balance-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.balance-row .btn{flex:1 0 auto;min-width:0;height:32px;padding:0 8px;font-size:11px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
 .balance-row kbd{font-size:9px;padding:1px 4px;border-radius:5px;background:rgba(0,0,0,.06);color:var(--text-3)}
 .range-wrap{display:flex;align-items:center;gap:8px;min-width:150px;justify-content:flex-end}
 .range-wrap input[type=range]{width:130px;accent-color:var(--blue)}
@@ -899,8 +899,41 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     '当前没有棋着可导出': 'No moves to export', '正在生成 GIF 动图…': 'Generating GIF…',
     '起始手数': 'Start move', '每帧时长（毫秒）': 'Frame delay (ms)', '生成 GIF': 'Generate GIF',
     '将当前棋谱从指定起始手数到末手导出为高分辨率动态 GIF；每帧显示该手之后的局面，帧时长可按需调整。': 'Export the game from the chosen move to the last move as a high-resolution animated GIF. Each frame shows the position after that move.',
-    '深度分析': 'Deep Analysis', '询问引擎': 'Ask Engine', '编辑局面': 'Edit Position', '重置': 'Reset', '当前界面语言：简体中文': 'Current language: English'
+    '深度分析': 'Deep Analysis', '询问引擎': 'Ask Engine', '编辑局面': 'Edit Position', '重置': 'Reset', '当前界面语言：简体中文': 'Current language: English',
+    '点击棋盘落子': 'Click board to move', '引擎装载完成后开始对局。': 'The game will start once the engine is ready.', '对局已结束': 'Game over',
+    '点击棋盘从此刻继续': 'Click the board to continue from here', '正在搜索最优着法': 'Searching for the best move', '准备落子': 'Preparing move',
+    '轮到你落子': 'Your turn to move', '黑行': 'Black', '白行': 'White', '回放': 'Review', '搜索中': 'Searching', '装载中': 'Loading', '就绪': 'Ready',
+    '白方': 'White', '黑方': 'Black', '稍优': ' slightly better', '明显优势': ' clearly better', '黑棋': 'Black', '白棋': 'White', '五连': ' five in a row',
+    '已认输': 'Resigned', '已提和': 'Draw offered', '已停止分析': 'Analysis stopped', '已停止平衡点计算': 'Balance-point search stopped',
+    '棋盘已满 · 和棋': 'Board full · Draw', '等待引擎装载…': 'Waiting for engine…', '引擎尚未就绪': 'Engine is not ready yet',
+    '请等待当前搜索结束': 'Please wait for the current search to finish', '请等待搜索结束': 'Please wait for the search to finish', '没有可用候选': 'No candidates available',
+    '这里没有棋子': 'No stone here', '请先进入摆棋模式': 'Enter setup mode first', '棋盘已清空': 'Board cleared', '平衡点计算失败': 'Balance-point search failed',
+    '引擎搜索失败': 'Engine search failed', '当前是 AI 行棋': 'It is the AI\u2019s turn', '当前浏览器不支持无限分析': 'This browser does not support infinite analysis',
+    '建议': 'Suggestion', '开局': 'Start', '已落子': 'Played', '已重做': 'Redo', '已悔棋': 'Undo', '棋谱已载入': 'Game loaded', '空棋谱已载入': 'Empty game loaded',
+    '你执黑，AI 执白': 'You are Black, AI is White', '你执白，AI 执黑': 'You are White, AI is Black', 'AI 执黑，你执白': 'AI is Black, you are White', 'AI 执白，你执黑': 'AI is White, you are Black',
+    '已停止回放': 'Replay stopped', '正在回放': 'Replaying', '已切换': 'Switched', '已复制': 'Copied', '已保存': 'Saved', '已载入': 'Loaded'
   };
+  function translateZh(s) {
+    if (S.lang !== 'en' || !s) return s;
+    if (Object.prototype.hasOwnProperty.call(I18N_EN, s)) return I18N_EN[s];
+    let m;
+    if ((m = /^(\d+) 手$/.exec(s))) return m[1] + ' moves';
+    if ((m = /^第 (\d+) 手 \/ 共 (\d+) 手$/.exec(s))) return 'Move ' + m[1] + ' / ' + m[2];
+    if ((m = /^第 (\d+) 手$/.exec(s))) return 'Move ' + m[1];
+    if ((m = /^已落子 · ([A-O]\d+)$/.exec(s))) return 'Played · ' + m[1];
+    if ((m = /^KataGomo 已落子 · ([A-O]\d+)$/.exec(s))) return 'KataGomo played · ' + m[1];
+    if ((m = /^已重做 · ([A-O]\d+)$/.exec(s))) return 'Redo · ' + m[1];
+    if ((m = /^已悔棋 · 第 (\d+) 手$/.exec(s))) return 'Undo · Move ' + m[1];
+    if ((m = /^已悔棋 · 撤回上一手与 AI 应手$/.exec(s))) return 'Undo · withdrew last move and AI reply';
+    if ((m = /^已悔棋 · 回到开局$/.exec(s))) return 'Undo · back to start';
+    if ((m = /^新局开始 · (黑先|白先) · 你执(黑|白)$/.exec(s))) return 'New game · ' + (m[1] === '黑先' ? 'Black' : 'White') + ' to play · You are ' + (m[2] === '黑' ? 'Black' : 'White');
+    if ((m = /^引擎就绪 · 你执(黑|白)$/.exec(s))) return 'Engine ready · You are ' + (m[1] === '黑' ? 'Black' : 'White');
+    if ((m = /^建议 ([A-O]\d+) · (\d+) visits$/.exec(s))) return 'Suggestion ' + m[1] + ' · ' + m[2] + ' visits';
+    if ((m = /^分析完成 · (\d+) 个候选$/.exec(s))) return 'Analysis complete · ' + m[1] + ' candidates';
+    if ((m = /^棋谱已载入 · (\d+) 手(.*)$/.exec(s))) return 'Game loaded · ' + m[1] + ' moves' + m[2];
+    if ((m = /^已悔棋 · 撤回上一手与 AI 应手$/.exec(s))) return 'Undo · withdrew last move and AI reply';
+    return s;
+  }
   const langOrig = new WeakMap();
   function L(zh, en) { return S.lang === 'en' ? en : zh; }
   function applyStaticLanguage(scope) {
@@ -916,10 +949,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (!m || !m[2]) continue;
       const key = m[2];
       if (!langOrig.has(n)) {
-        if (!Object.prototype.hasOwnProperty.call(I18N_EN, key)) continue;
+        if (translateZh(key) === key) continue;
         langOrig.set(n, key);
       }
-      n.nodeValue = m[1] + (S.lang === 'en' ? I18N_EN[langOrig.get(n)] : langOrig.get(n)) + m[3];
+      n.nodeValue = m[1] + (S.lang === 'en' ? translateZh(langOrig.get(n)) : langOrig.get(n)) + m[3];
     }
     root.querySelectorAll('[title],[placeholder]').forEach(el => {
       ['title', 'placeholder'].forEach(attr => {
@@ -927,10 +960,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         if (!val) return;
         const storeKey = '__zh_' + attr;
         if (el.dataset[storeKey] === undefined) {
-          if (!Object.prototype.hasOwnProperty.call(I18N_EN, val)) return;
+          if (translateZh(val) === val) return;
           el.dataset[storeKey] = val;
         }
-        el.setAttribute(attr, S.lang === 'en' ? I18N_EN[el.dataset[storeKey]] : el.dataset[storeKey]);
+        el.setAttribute(attr, S.lang === 'en' ? translateZh(el.dataset[storeKey]) : el.dataset[storeKey]);
       });
     });
     const langBtn = document.querySelector('[data-act="lang"]');
@@ -1004,10 +1037,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   const odd = n => Math.max(1, Math.min(99, n));
   const fmtPct = v => (v * 100).toFixed(1) + '%';
   const toast = m => {
-    const t = $('toast'); t.textContent = m; t.classList.add('show');
+    const t = $('toast'); t.textContent = translateZh(m); t.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2300);
   };
-  const setStatus = m => { $('statusText').innerHTML = m; };
+  const setStatus = m => { $('statusText').innerHTML = m; applyStaticLanguage($('statusText')); };
   const setLoad = (title, sub, p) => {
     $('loadTitle').textContent = title; $('loadSub').textContent = sub;
     if (p != null) $('loadBar').style.width = Math.max(8, Math.min(100, p)) + '%';
@@ -1409,17 +1442,17 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     rowB.classList.toggle('active', side === 1 && atEnd);
     rowW.classList.toggle('active', side === 2 && atEnd);
     $('turnDot').className = 'stoneDot black';
-    $('blackName').textContent = S.ai === 1 ? 'KataGomo' : '你执黑';
-    $('whiteName').textContent = S.ai === 2 ? 'KataGomo' : '你执白';
-    $('blackTag').textContent = side === 1 && atEnd ? '行棋' : '黑';
-    $('whiteTag').textContent = side === 2 && atEnd ? '行棋' : '白';
+    $('blackName').textContent = S.ai === 1 ? 'KataGomo' : L('你执黑', 'You are Black');
+    $('whiteName').textContent = S.ai === 2 ? 'KataGomo' : L('你执白', 'You are White');
+    $('blackTag').textContent = side === 1 && atEnd ? L('行棋', 'To play') : L('黑', 'Black');
+    $('whiteTag').textContent = side === 2 && atEnd ? L('行棋', 'To play') : L('白', 'White');
     $('moveCount').textContent = S.cursor;
     $('moveCountFoot').textContent = S.cursor;
-    $('boardHint').textContent = (!atEnd ? '回放' : side === 1 ? '黑行' : '白行') + ' · ' + ruleName();
-    $('turnSub').textContent = S.gameOver ? '对局已结束' : (!atEnd ? '点击棋盘从此刻继续' : aiTurn ? (S.thinking ? '正在搜索最优着法' : '准备落子') : (S.cursor ? '轮到你落子' : '点击棋盘开始'));
-    $('analysisTurn').textContent = side === 1 ? '黑先' : '白先';
+    $('boardHint').textContent = (!atEnd ? L('回放', 'Review') : side === 1 ? L('黑行', 'Black') : L('白行', 'White')) + ' · ' + ruleName();
+    $('turnSub').textContent = S.gameOver ? L('对局已结束', 'Game over') : (!atEnd ? L('点击棋盘从此刻继续', 'Click the board to continue from here') : aiTurn ? (S.thinking ? L('正在搜索最优着法', 'Searching for the best move') : L('准备落子', 'Preparing move')) : (S.cursor ? L('轮到你落子', 'Your turn to move') : L('点击棋盘开始', 'Click board to start')));
+    $('analysisTurn').textContent = side === 1 ? L('黑先', 'Black to play') : L('白先', 'White to play');
     $('ruleLabel').textContent = ruleName();
-    $('appSubtitle').textContent = '十五路 · ' + ruleName() + ' · KataGomo WASM · Miuix';
+    $('appSubtitle').textContent = L('十五路', '15×15') + ' · ' + ruleName() + ' · KataGomo WASM · Miuix';
     $('threads').textContent = S.threads;
   }
   function fmtClock(sec) {
@@ -1566,7 +1599,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const tip = $('chartTip');
     if (p) {
       tip.style.display = 'block';
-      tip.textContent = '第 ' + p.i + ' 手 · 白 ' + fmtPct(p.win) + (p.label ? ' · ' + p.label : '');
+      tip.textContent = L('第 ' + p.i + ' 手 · 白 ' + fmtPct(p.win) + (p.label ? ' · ' + p.label : ''), 'Move ' + p.i + ' · White ' + fmtPct(p.win) + (p.label && p.label !== '开局' ? ' · ' + p.label : ''));
       const wrapW = (tip.parentElement && tip.parentElement.clientWidth) || r.width;
       const tipW = tip.offsetWidth || 120;
       const rawX = (r.left - canvas.getBoundingClientRect().left) + pad.l + plotW * (p.i / Math.max(1, S.moves.length));
@@ -1596,8 +1629,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         box.appendChild(b);
       });
     }
-    $('recordCount').textContent = S.moves.length + ' 手';
-    $('chartRange').textContent = '第 ' + S.cursor + ' 手 / 共 ' + S.moves.length + ' 手';
+    $('recordCount').textContent = L(S.moves.length + ' 手', S.moves.length + ' moves');
+    $('chartRange').textContent = L('第 ' + S.cursor + ' 手 / 共 ' + S.moves.length + ' 手', 'Move ' + S.cursor + ' / ' + S.moves.length);
     $('chartNow').textContent = fmtPct(S.chart[Math.min(S.cursor, S.chart.length - 1)] ? S.chart[Math.min(S.cursor, S.chart.length - 1)].win : 0.5);
   }
   const STUDY_COLORS = ['#d94b3d', '#e07b39', '#d4a72c', '#7a9a3c', '#3d9b8f', '#4a7fb5', '#7b6bb0', '#9a6c55'];
@@ -1613,15 +1646,15 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     }
     const a = S.analysis;
     panel.hidden = false;
-    meta.textContent = '根节点白胜率 ' + fmtPct(a.win) + ' · ' + Number(a.visits || 0).toLocaleString() + ' visits · ' + (a.elapsed / 1000).toFixed(1) + 's' + (a.partial ? ' · 持续分析中' : '');
+    meta.textContent = L('根节点白胜率 ', 'Root white win rate ') + fmtPct(a.win) + ' · ' + Number(a.visits || 0).toLocaleString() + ' visits · ' + (a.elapsed / 1000).toFixed(1) + 's' + (a.partial ? L(' · 持续分析中', ' · analyzing') : '');
     list.innerHTML = a.candidates.map((c, i) => {
       const approxWin = Math.max(0, Math.min(1, .5 + Number(c.winLoss || 0) * .5));
       const pvText = Array.isArray(c.pv) && c.pv.length ? c.pv.map(m => coord(m.x, m.y)).join(' → ') : '';
-      return '<button type="button" class="study-row" data-act="study-pick:' + c.x + ',' + c.y + '" title="' + (pvText ? '变化：' + pvText : '') + '">' +
+      return '<button type="button" class="study-row" data-act="study-pick:' + c.x + ',' + c.y + '" title="' + (pvText ? L('变化：', 'Variation: ') + pvText : '') + '">' +
         '<span class="study-rank" style="background:' + studyColor(i) + '">' + (i + 1) + '</span>' +
         '<b>' + coord(c.x, c.y) + '</b>' +
-        '<span class="study-eval">白胜率≈' + (approxWin * 100).toFixed(1) + '%</span>' +
-        '<span class="study-meta">' + Number(c.visits || 0).toLocaleString() + ' visits · 先验 ' + (Number(c.policy || 0) * 100).toFixed(1) + '%</span>' +
+        '<span class="study-eval">' + L('白胜率≈', 'White win rate≈') + (approxWin * 100).toFixed(1) + '%</span>' +
+        '<span class="study-meta">' + Number(c.visits || 0).toLocaleString() + ' visits · ' + L('先验 ', 'prior ') + (Number(c.policy || 0) * 100).toFixed(1) + '%</span>' +
         (pvText ? '<span class="study-pv">' + escText(pvText) + '</span>' : '') + '</button>';
     }).join('');
   }
@@ -1709,7 +1742,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const req = ++S.req;
     S.balanceReq = req; S.thinking = true;
     $('thinking').classList.add('show');
-    $('thinking').querySelector('span:last-child').textContent = 'KataGomo 正在计算平衡点…';
+    $('thinking').querySelector('span:last-child').textContent = L('KataGomo 正在计算平衡点…', 'KataGomo is computing balance points…');
     worker.postMessage({type: 'analyze', req, moves: movesCsv, color: currentSide(), seconds, count});
     updateEngineCard();
   }
@@ -1828,14 +1861,14 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function escText(t) { return String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch])); }
   function forceText(f) {
     if (!f) return '—';
-    if (f.result === 1) return f.steps > 0 ? 'VCF +' + f.steps : 'VCF 胜';
-    if (Number(f.oppResult) === 1) return f.oppSteps > 0 ? 'VCF -' + f.oppSteps : 'VCF 负';
-    if (f.result === 3 || Number(f.oppResult) === 3) return 'VCF 超限';
-    return '无 VCF';
+    if (f.result === 1) return f.steps > 0 ? 'VCF +' + f.steps : L('VCF 胜', 'VCF win');
+    if (Number(f.oppResult) === 1) return f.oppSteps > 0 ? 'VCF -' + f.oppSteps : L('VCF 负', 'VCF loss');
+    if (f.result === 3 || Number(f.oppResult) === 3) return L('VCF 超限', 'VCF limit');
+    return L('无 VCF', 'No VCF');
   }
   function renderBestline() {
     const el = $('bestline'); if (!el) return;
-    if (!S.bestline) { el.textContent = S.hint ? '建议 ' + coord(S.hint.x, S.hint.y) : '等待分析'; return; }
+    if (!S.bestline) { el.textContent = S.hint ? L('建议 ', 'Suggestion ') + coord(S.hint.x, S.hint.y) : L('等待分析', 'Waiting for analysis'); return; }
     const tokens = S.bestline.split(/\s*→\s*/);
     let pvIdx = 0;
     const usePv = S.bestlineMoves.length > 0;
@@ -1852,27 +1885,27 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const w = atEnd ? Number(S.analysis.win) : (S.chart[Math.min(S.cursor, S.chart.length - 1)] ? S.chart[Math.min(S.cursor, S.chart.length - 1)].win : 0.5);
     const ww = Number.isFinite(w) ? w : 0.5;
     $('evalNum').textContent = fmtPct(ww);
-    $('evalSub').textContent = '白方胜率 · ' + (S.thinking ? '搜索中' : atEnd ? '多候选分析' : S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : '本地估计');
+    $('evalSub').textContent = L('白方胜率 · ', 'White win rate · ') + (S.thinking ? L('搜索中', 'Searching') : atEnd ? L('多候选分析', 'Multi-PV analysis') : S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : L('本地估计', 'Local estimate'));
     const fill = $('evalFill');
     if (ww >= .5) { fill.style.left = '50%'; fill.style.width = ((ww - .5) * 100) + '%'; }
     else { fill.style.left = (ww * 100) + '%'; fill.style.width = ((.5 - ww) * 100) + '%'; }
     if (atEnd && Number.isFinite(Number(S.analysis.winLoss))) {
       const sc = Number(S.analysis.winLoss);
-      $('analysisScore').textContent = '白方综合分 ' + (sc >= 0 ? '+' : '') + sc.toFixed(2);
+      $('analysisScore').textContent = L('白方综合分 ', 'White score ') + (sc >= 0 ? '+' : '') + sc.toFixed(2);
     } else {
       const adv = Math.abs(ww - 0.5);
-      $('analysisScore').textContent = adv < 0.08 ? '均势' : ((ww > 0.5 ? '白方' : '黑方') + (adv < 0.25 ? '稍优' : '明显优势'));
+      $('analysisScore').textContent = adv < 0.08 ? L('均势', 'Even') : ((ww > 0.5 ? L('白方', 'White') : L('黑方', 'Black')) + (adv < 0.25 ? L('稍优', ' slightly better') : L('明显优势', ' clearly better')));
     }
     renderBestline();
     $('forceResult').textContent = forceText(S.forceResult);
-    $('engState').textContent = S.thinking ? '搜索中' : S.ready ? '就绪' : '装载中';
+    $('engState').textContent = S.thinking ? L('搜索中', 'Searching') : S.ready ? L('就绪', 'Ready') : L('装载中', 'Loading');
     $('engState').classList.toggle('live', S.ready && !S.thinking);
-    if (S.thinking) $('thinking').querySelector('span:last-child').textContent = S.balanceReq ? 'KataGomo 正在计算平衡点…' : S.analysisReq ? 'KataGomo 正在分析候选…' : 'KataGomo 正在搜索…';
-    $('depth').textContent = atEnd && S.analysis.candidates ? S.analysis.candidates.length + ' 个' : '—';
+    if (S.thinking) $('thinking').querySelector('span:last-child').textContent = S.balanceReq ? L('KataGomo 正在计算平衡点…', 'KataGomo is computing balance points…') : S.analysisReq ? L('KataGomo 正在分析候选…', 'KataGomo is analyzing candidates…') : L('KataGomo 正在搜索…', 'KataGomo is searching…');
+    $('depth').textContent = atEnd && S.analysis.candidates ? L(S.analysis.candidates.length + ' 个', S.analysis.candidates.length + ' candidates') : '—';
     const studyBtn = $('studyBtn');
     if (studyBtn) {
       const activeStudy = !!(S.analysisReq || S.balanceReq);
-      studyBtn.textContent = activeStudy ? '停止分析' : '开始分析';
+      studyBtn.textContent = activeStudy ? L('停止分析', 'Stop') : L('开始分析', 'Analyze');
       studyBtn.dataset.act = activeStudy ? 'study-stop' : 'study';
     }
     const t = $('analysisBox');
