@@ -1661,20 +1661,22 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       const side = currentSide();
       const made = applyMove(best.x, best.y, side, false);
       if (made) {
-        setStatus('一步平衡点 <b>' + coord(best.x, best.y) + '</b> · 估计白胜率 ' + fmtPct(wr));
+        setStatus('一步平衡点（近似）<b>' + coord(best.x, best.y) + '</b> · 估计白胜率 ' + fmtPct(wr));
         toast('一步平衡点 ' + coord(best.x, best.y) + ' · 白胜率≈' + (wr * 100).toFixed(1) + '%');
         if (!S.gameOver) maybeAI();
       }
       return;
     }
     if (!b.results.length) { setStatus('没有可用的二步平衡点候选'); toast('没有可用候选'); updateEngineCard(); return; }
-    const best = b.results.reduce((a, c) => Math.abs(c.winLoss) < Math.abs(a.winLoss) ? c : a);
+    const withReply = b.results.filter(r => r.reply);
+    const pool = withReply.length ? withReply : b.results;
+    const best = pool.reduce((a, c) => Math.abs(c.winLoss) < Math.abs(a.winLoss) ? c : a);
     const wr = Math.max(0, Math.min(1, .5 + best.winLoss * .5));
     const side = currentSide();
     const made1 = applyMove(best.cand.x, best.cand.y, side, false);
     let made2 = null;
     if (made1 && best.reply) made2 = applyMove(best.reply.x, best.reply.y, 3 - side, false);
-    setStatus('二步平衡点 <b>' + coord(best.cand.x, best.cand.y) + (best.reply ? ' → ' + coord(best.reply.x, best.reply.y) : '') + '</b> · 估计白胜率 ' + fmtPct(wr));
+    setStatus('二步平衡点（近似）<b>' + coord(best.cand.x, best.cand.y) + (best.reply ? ' → ' + coord(best.reply.x, best.reply.y) : '') + '</b> · 估计白胜率 ' + fmtPct(wr));
     toast('二步平衡点 ' + coord(best.cand.x, best.cand.y) + (best.reply ? ' → ' + coord(best.reply.x, best.reply.y) : '') + ' · 白胜率≈' + (wr * 100).toFixed(1) + '%');
     if (!S.gameOver) maybeAI();
   }
@@ -1696,7 +1698,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       b.list = list;
       finishBalanceApply();
     } else {
-      b.list = list.slice(0, Math.min(4, list.length));
+      const withReply = list.filter(c => c.pv && c.pv[1]);
+      b.list = (withReply.length ? withReply : list).slice(0, Math.min(4, list.length));
       b.idx = 0; b.results = [];
       runNextBalanceEval();
     }
