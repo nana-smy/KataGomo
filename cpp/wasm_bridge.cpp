@@ -1,3 +1,4 @@
+// Supports 5-22 board sizes in the web UI.
 #include "core/global.h"
 #include "core/config_parser.h"
 #include "core/logger.h"
