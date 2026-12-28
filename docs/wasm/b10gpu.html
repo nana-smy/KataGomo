@@ -645,6 +645,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         <button data-act="toggle-laststep">显示最后一步</button>
         <button data-act="toggle-winline">显示胜利连线</button>
         <hr>
+        <button data-act="view-fliph">左右翻转</button>
+        <button data-act="view-flipv">上下翻转</button>
+        <button data-act="view-rotate">旋转90°</button>
+        <button data-act="view-reset">还原视角</button>
+        <hr>
         <button data-act="lang">语言 · 简体中文</button>
       </div>
     </div>
@@ -823,7 +828,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' },
     boardSkin: 'wood', tapMode: 'direct', pendingMove: null,
     previewMove: null, bestlineMoves: [], forceResult: null,
-    reviewSeq: 0, reviewReq: 0, reviewTimer: null, reviewGuard: null, reviewIndex: -1, nnFallback: ''
+    reviewSeq: 0, reviewReq: 0, reviewTimer: null, reviewGuard: null, reviewIndex: -1, nnFallback: '',
+    colors: {}, viewRot: 0, viewFlipH: false, viewFlipV: false
   };
   const SETTINGS_KEY = 'kgSettingsV1';
   const BOARD_SKINS = {
@@ -857,6 +863,15 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     ['showNumbers', 'showCoords', 'showForbidden', 'showClock', 'showLog', 'showAnalysis', 'showLastStep', 'showWinline'].forEach(k => { if (typeof o[k] === 'boolean') S[k] = o[k]; });
     if (['none', 'eval', 'winrate'].includes(o.showPvEval)) S.showPvEval = o.showPvEval;
     if (BOARD_SKINS[o.boardSkin]) S.boardSkin = o.boardSkin;
+    if (o.colors && typeof o.colors === 'object') {
+      ["board","lastStep","winline","best","thought","lost"].forEach(k => {
+        const v = String(o.colors[k] || '').toLowerCase();
+        if (/^#[0-9a-f]{6}$/.test(v)) S.colors[k] = v;
+      });
+    }
+    if ([0,1,2,3].includes(Number(o.viewRot))) S.viewRot = Number(o.viewRot);
+    if (typeof o.viewFlipH === 'boolean') S.viewFlipH = o.viewFlipH;
+    if (typeof o.viewFlipV === 'boolean') S.viewFlipV = o.viewFlipV;
     if (['direct', 'confirm', 'slide'].includes(o.tapMode)) S.tapMode = o.tapMode;
   }
   function writeSettings() {
@@ -868,9 +883,20 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         showNumbers: S.showNumbers, showCoords: S.showCoords, showForbidden: S.showForbidden,
         showClock: S.showClock, showLog: S.showLog, showAnalysis: S.showAnalysis,
         showLastStep: S.showLastStep, showWinline: S.showWinline, showPvEval: S.showPvEval, matchTime: S.matchTime,
-        boardSkin: S.boardSkin, tapMode: S.tapMode
+        boardSkin: S.boardSkin, tapMode: S.tapMode, colors: S.colors, viewRot: S.viewRot, viewFlipH: S.viewFlipH, viewFlipV: S.viewFlipV
       }));
     } catch (_) {}
+  }
+  const WASM_SIMD_TEST = new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,8,1,6,0,65,0,253,15,11]);
+  const WASM_RELAXED_TEST = new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,15,1,13,0,65,0,253,15,65,0,253,15,253,128,2,11]);
+  function browserCaps() {
+    const valid = bytes => { try { return typeof WebAssembly !== 'undefined' && WebAssembly.validate(bytes); } catch (_) { return false; } };
+    return {
+      simd: valid(WASM_SIMD_TEST), relaxedSimd: valid(WASM_RELAXED_TEST),
+      maxThreads: Number(navigator.hardwareConcurrency) || 0,
+      sharedMemory: typeof SharedArrayBuffer !== 'undefined', isolated: !!window.crossOriginIsolated,
+      webgpu: !!navigator.gpu
+    };
   }
   const HASH_POW_LABELS = {16:'64K', 17:'128K', 18:'256K', 19:'512K', 20:'1M'};
   function deviceMemoryGB() {
@@ -927,6 +953,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     '强制胜负': 'Forced Result', '多候选分析': 'Multi-PV Analysis', '棋谱': 'Moves', '还没有落子。': 'No moves yet.', '点击棋盘开始，或载入 SGF。': 'Click the board to start, or load an SGF.', '完成': 'Done',
     '关闭': 'Close', '取消': 'Cancel', '应用设置': 'Apply Settings', '应用规则': 'Apply Rules', '知道了': 'Got it',
     '每步限时': 'Time per move', '线程数': 'Threads', '自动调优': 'Auto-tuning', '重新测试': 'Re-test',
+    '左右翻转': 'Flip H', '上下翻转': 'Flip V', '旋转90°': 'Rotate 90°', '还原视角': 'Reset View',
+    '已左右翻转视角': 'View flipped horizontally', '已上下翻转视角': 'View flipped vertically', '已旋转棋盘视角': 'Board view rotated 90°', '已还原棋盘视角': 'Board view reset', '自定义配色已重置': 'Custom colors reset',
+    '自定义配色': 'Custom Colors', '重置配色': 'Reset Colors', '应用代码': 'Apply Code',
+    '棋盘底色': 'Board', '最后一步': 'Last Step', '胜利连线颜色': 'Winning Line', '最佳点': 'Best Move', '候选点': 'Candidates', '失着点': 'Lost Moves',
+    '当前局面代码（可直接编辑）': 'Position code (editable)',
     '棋力限制': 'Handicap', '选点范围': 'Candidate Range', '两圈': '2 rings', '两圈半': '2.5 rings', '三圈': '3 rings', '三圈半': '3.5 rings', '四圈': '4 rings', '全盘': 'Whole board',
     '分析候选数': 'Analysis candidates', '分析限时': 'Analysis time', '棋盘主题': 'Board theme', '移动端落子': 'Mobile move input',
     '直接落子': 'Direct', '二次确认': 'Confirm', '滑动确认': 'Slide to confirm', '后台思考（Pondering）': 'Pondering', '置换表缓存': 'Transposition Cache',
@@ -1038,7 +1069,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   }
   function syncPreferenceUI() {
     const wrap = $('boardWrap');
-    if (wrap) wrap.style.background = boardSkin().bg;
+    if (wrap) wrap.style.background = S.colors.board || boardSkin().bg;
     if (boardEl) boardEl.style.touchAction = S.tapMode === 'slide' ? 'none' : 'manipulation';
     const log = $('engLog'); if (log) log.classList.toggle('show', !!S.showLog);
     const label = (act, on, a, b) => { const el = document.querySelector('[data-act="' + act + '"]'); if (el) el.textContent = on ? b : a; };
@@ -1202,8 +1233,31 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (resizeRaf) return;
     resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; resize(); });
   }
+  function viewPoint(x, y) {
+    let dx = x, dy = y;
+    if (S.viewRot === 1) { dx = y; dy = N - 1 - x; }
+    else if (S.viewRot === 2) { dx = N - 1 - x; dy = N - 1 - y; }
+    else if (S.viewRot === 3) { dx = N - 1 - y; dy = x; }
+    if (S.viewFlipH) dx = N - 1 - dx;
+    if (S.viewFlipV) dy = N - 1 - dy;
+    return [dx, dy];
+  }
+  function viewPos(x, y) { const v = viewPoint(x, y); return {x: metrics.pad + v[0] * metrics.cell, y: metrics.pad + v[1] * metrics.cell}; }
+  function viewInv(dx, dy) {
+    if (S.viewFlipH) dx = N - 1 - dx;
+    if (S.viewFlipV) dy = N - 1 - dy;
+    if (S.viewRot === 0) return [dx, dy];
+    if (S.viewRot === 1) return [N - 1 - dy, dx];
+    if (S.viewRot === 2) return [N - 1 - dx, N - 1 - dy];
+    return [dy, N - 1 - dx];
+  }
+  function candidateFill(i, wl) {
+    if (i === 0) return S.colors.best || studyColor(i);
+    if (Number(wl) < -0.25 && S.colors.lost) return S.colors.lost;
+    return S.colors.thought || studyColor(i);
+  }
   function drawStone(x, y, c, r) {
-    const cx = metrics.pad + x * metrics.cell, cy = metrics.pad + y * metrics.cell;
+    const vp = viewPos(x, y), cx = vp.x, cy = vp.y;
     const g = ctx.createRadialGradient(cx - r * .38, cy - r * .42, r * .1, cx, cy, r);
     if (c === 1) { g.addColorStop(0, '#5b6671'); g.addColorStop(.55, '#20262c'); g.addColorStop(1, '#05070a'); }
     else { g.addColorStop(0, '#ffffff'); g.addColorStop(.55, '#eef3f7'); g.addColorStop(1, '#b3bec8'); }
@@ -1288,9 +1342,12 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (!s) return;
     ctx.clearRect(0, 0, s, s);
     const skin = boardSkin();
-    const wood = ctx.createLinearGradient(0, 0, s, s);
-    wood.addColorStop(0, skin.stops[0]); wood.addColorStop(.45, skin.stops[1]); wood.addColorStop(1, skin.stops[2]);
-    ctx.fillStyle = wood; ctx.fillRect(0, 0, s, s);
+    if (S.colors.board) { ctx.fillStyle = S.colors.board; ctx.fillRect(0, 0, s, s); }
+    else {
+      const wood = ctx.createLinearGradient(0, 0, s, s);
+      wood.addColorStop(0, skin.stops[0]); wood.addColorStop(.45, skin.stops[1]); wood.addColorStop(1, skin.stops[2]);
+      ctx.fillStyle = wood; ctx.fillRect(0, 0, s, s);
+    }
     ctx.globalAlpha = .1; ctx.strokeStyle = skin.grain; ctx.lineWidth = .6;
     for (let i = 0; i < 38; i++) { const y = (i * 37) % s; ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(s * .3, y + 5, s * .6, y - 4, s, y + 2); ctx.stroke(); }
     ctx.globalAlpha = 1;
@@ -1302,12 +1359,17 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     }
     ctx.fillStyle = skin.star;
     for (const [x, y] of [[3, 3], [3, 11], [11, 3], [11, 11], [7, 7]]) {
-      ctx.beginPath(); ctx.arc(p + x * c, p + y * c, Math.max(2, s / 260), 0, Math.PI * 2); ctx.fill();
+      const vp = viewPos(x, y);
+      ctx.beginPath(); ctx.arc(vp.x, vp.y, Math.max(2, s / 260), 0, Math.PI * 2); ctx.fill();
     }
     if (S.showCoords) {
       ctx.fillStyle = skin.coord; ctx.font = `${Math.max(9, s / 46)}px ui-monospace,Menlo,monospace`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (let i = 0; i < N; i++) { ctx.fillText(COL[i], p + i * c, s - p * .52); ctx.fillText(String(N - i), p * .48, p + i * c); }
+      for (let i = 0; i < N; i++) {
+        const lx = viewInv(i, N - 1)[0], ly = viewInv(0, i)[1];
+        ctx.fillText(COL[lx], p + i * c, s - p * .52);
+        ctx.fillText(String(N - ly), p * .48, p + i * c);
+      }
     }
     const vm = visibleMoves();
     const r = c * .43;
@@ -1317,15 +1379,16 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (wl.length >= 5) {
         const a = wl[0], b = wl[wl.length - 1];
         ctx.save();
-        ctx.strokeStyle = '#d94b3d'; ctx.globalAlpha = .82;
+        ctx.strokeStyle = S.colors.winline || '#d94b3d'; ctx.globalAlpha = .82;
         ctx.lineWidth = Math.max(2.4, c * .18); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(p + a.x * c, p + a.y * c); ctx.lineTo(p + b.x * c, p + b.y * c); ctx.stroke();
+        const va = viewPos(a.x, a.y), vb = viewPos(b.x, b.y);
+        ctx.beginPath(); ctx.moveTo(va.x, va.y); ctx.lineTo(vb.x, vb.y); ctx.stroke();
         ctx.restore();
       }
     }
     if (openingProtocol() === 'soosorv' && S.opening.candidates.length) {
       S.opening.candidates.forEach((cand, i) => {
-        const cx = p + cand.x * c, cy = p + cand.y * c;
+        const vp = viewPos(cand.x, cand.y), cx = vp.x, cy = vp.y;
         ctx.save();
         ctx.strokeStyle = '#a83226'; ctx.lineWidth = Math.max(1.2, s / 360);
         ctx.setLineDash([4, 3]);
@@ -1342,24 +1405,25 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       ctx.font = `600 ${Math.max(7, c * .32)}px var(--font-sans)`;
       vm.forEach((m, i) => {
         ctx.fillStyle = m.c === 1 ? 'rgba(255,255,255,.78)' : 'rgba(20,20,20,.75)';
-        ctx.fillText(String(i + 1), p + m.x * c, p + m.y * c + 1);
+        const vp = viewPos(m.x, m.y);
+        ctx.fillText(String(i + 1), vp.x, vp.y + 1);
       });
     }
     if (S.last && S.showLastStep) {
       const lm = vm[vm.length - 1];
       if (lm) {
-        const cx = p + lm.x * c, cy = p + lm.y * c;
+        const vp = viewPos(lm.x, lm.y), cx = vp.x, cy = vp.y;
         ctx.beginPath(); ctx.arc(cx, cy, r * .48, 0, Math.PI * 2);
-        ctx.strokeStyle = lm.c === 1 ? '#a8ff60' : '#3482FF'; ctx.lineWidth = Math.max(1.4, s / 300); ctx.stroke();
+        ctx.strokeStyle = S.colors.lastStep || (lm.c === 1 ? '#a8ff60' : '#3482FF'); ctx.lineWidth = Math.max(1.4, s / 300); ctx.stroke();
       }
     }
     if (S.hint) {
-      const cx = p + S.hint.x * c, cy = p + S.hint.y * c;
+      const vp = viewPos(S.hint.x, S.hint.y), cx = vp.x, cy = vp.y;
       ctx.beginPath(); ctx.arc(cx, cy, r * 1.02, 0, Math.PI * 2);
       ctx.strokeStyle = '#3482FF'; ctx.lineWidth = Math.max(1.4, s / 330); ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
     }
     if (S.pendingMove) {
-      const cx = p + S.pendingMove.x * c, cy = p + S.pendingMove.y * c;
+      const vp = viewPos(S.pendingMove.x, S.pendingMove.y), cx = vp.x, cy = vp.y;
       const armed = !!(slideTouch && slideTouch.armed);
       ctx.save();
       ctx.beginPath(); ctx.arc(cx, cy, r * 1.0, 0, Math.PI * 2);
@@ -1373,10 +1437,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       S.analysis.candidates.forEach((cand, i) => {
         if (cand.x < 0 || cand.y < 0 || cand.x >= N || cand.y >= N) return;
         if (occupied[cand.y * N + cand.x]) return;
-        const cx = p + cand.x * c, cy = p + cand.y * c;
+        const vp = viewPos(cand.x, cand.y), cx = vp.x, cy = vp.y;
         ctx.save();
         ctx.beginPath(); ctx.arc(cx, cy, r * .66, 0, Math.PI * 2);
-        ctx.globalAlpha = .92; ctx.fillStyle = studyColor(i); ctx.fill();
+        ctx.globalAlpha = .92; ctx.fillStyle = candidateFill(i, cand.winLoss); ctx.fill();
         ctx.globalAlpha = 1; ctx.lineWidth = Math.max(1.2, s / 380); ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.stroke();
         const wl = Number(cand.winLoss || 0);
         const showEval = S.showPvEval && S.showPvEval !== 'none';
@@ -1395,7 +1459,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         ctx.globalAlpha = .55;
         drawStone(px, py, currentSide(), r);
         ctx.restore();
-        const cx = p + px * c, cy = p + py * c;
+        const vp = viewPos(px, py), cx = vp.x, cy = vp.y;
         ctx.save();
         ctx.strokeStyle = '#3482FF'; ctx.lineWidth = Math.max(1.6, s / 320);
         ctx.setLineDash([5, 4]);
@@ -1407,7 +1471,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         if (boardArray()[y * N + x]) continue;
         if (forbiddenAt(x, y, 1)) {
-          const cx = p + x * c, cy = p + y * c, q = c * .16;
+          const vp = viewPos(x, y), cx = vp.x, cy = vp.y, q = c * .16;
           ctx.strokeStyle = 'rgba(200,50,40,.9)'; ctx.lineWidth = Math.max(1.2, s / 420);
           ctx.beginPath(); ctx.moveTo(cx - q, cy - q); ctx.lineTo(cx + q, cy + q);
           ctx.moveTo(cx + q, cy - q); ctx.lineTo(cx - q, cy + q); ctx.stroke();
@@ -1763,7 +1827,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       const approxWin = Math.max(0, Math.min(1, .5 + Number(c.winLoss || 0) * .5));
       const pvText = Array.isArray(c.pv) && c.pv.length ? c.pv.map(m => coord(m.x, m.y)).join(' → ') : '';
       return '<button type="button" class="study-row" data-act="study-pick:' + c.x + ',' + c.y + '" title="' + (pvText ? L('变化：', 'Variation: ') + pvText : '') + '">' +
-        '<span class="study-rank" style="background:' + studyColor(i) + '">' + (i + 1) + '</span>' +
+        '<span class="study-rank" style="background:' + candidateFill(i, c.winLoss) + '">' + (i + 1) + '</span>' +
         '<b>' + coord(c.x, c.y) + '</b>' +
         '<span class="study-eval">' + L('白胜率≈', 'White win rate≈') + (approxWin * 100).toFixed(1) + '%</span>' +
         '<span class="study-meta">' + Number(c.visits || 0).toLocaleString() + ' visits · ' + L('先验 ', 'prior ') + (Number(c.policy || 0) * 100).toFixed(1) + '%</span>' +
@@ -3020,11 +3084,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function shareHTML() {
     const code = positionCode(), url = shareURL();
     const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
-    return '<div class="set-note">局面代码只包含规则与当前视图的落子序列；分享链接打开后会自动还原局面。设置与棋盘皮肤会自动保存在本机浏览器。</div>' +
+    return '<div class="set-note">局面代码只包含规则与当前视图的落子序列；可直接编辑代码后点击“应用代码”还原局面，或使用分享链接打开自动还原。设置与棋盘皮肤会自动保存在本机浏览器。</div>' +
       '<div class="set-row"><span class="label">当前局面</span><span class="value">' + S.cursor + ' 手 · ' + ruleName() + '</span></div>' +
-      '<textarea class="load-text" id="posCode" readonly>' + esc(code) + '</textarea>' +
+      '<div class="set-note">' + L('当前局面代码（可直接编辑）', 'Position code (editable)') + '</div>' +
+      '<textarea class="load-text" id="posCode">' + esc(code) + '</textarea>' +
+      '<div class="modal-actions"><button class="btn wide" data-act="copy-pos-code">复制局面代码</button><button class="btn primary wide" data-act="apply-pos-code">' + L('应用代码', 'Apply Code') + '</button></div>' +
       '<div class="set-note" style="word-break:break-all">分享链接：<span id="shareUrlText">' + esc(url) + '</span></div>' +
-      '<div class="modal-actions"><button class="btn wide" data-act="copy-pos-code">复制局面代码</button><button class="btn wide" data-act="copy-share-link">复制分享链接</button><button class="btn primary wide" data-act="export-jpeg">导出 JPEG 图片</button></div>' +
+      '<div class="modal-actions"><button class="btn wide" data-act="copy-share-link">复制分享链接</button><button class="btn primary wide" data-act="export-jpeg">导出 JPEG 图片</button></div>' +
       '<div class="book-group">载入局面代码 / 分享链接</div>' +
       '<textarea class="load-text" id="posInput" placeholder="粘贴 kg1... 局面代码或分享链接"></textarea>' +
       '<div class="modal-actions"><button class="btn wide" data-act="close">关闭</button><button class="btn primary wide" data-act="do-load-pos">载入局面</button></div>';
@@ -3223,7 +3289,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   // ---------- modals ----------
   function openModal(title, html, headAct) {
     $('modalTitle').textContent = title;
-    $('modalBody').innerHTML = html;
+    $('modalBody').innerHTML = html; $('modalBody').dataset.resetColors = '0';
     const hb = document.querySelector('#modal .modal-head button');
     if (hb) {
       if (headAct) {
@@ -3362,6 +3428,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const v = Number(S[key]) || 0;
     return '<div class="range-wrap"><input type="range" data-range="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '"><b>' + v + (suffix || '') + '</b></div>';
   }
+  function colorDefaults() { return {board: boardSkin().bg, lastStep: '#3482FF', winline: '#d94b3d', best: '#E74C3C', thought: '#3C5EE7', lost: '#FDFEFE'}; }
+  function colorRow(key, label) {
+    const d = colorDefaults()[key];
+    const v = S.colors[key] || d;
+    return '<div class="set-row"><span class="label">' + L(label, ({'棋盘底色':'Board color','最后一步':'Last step','胜利连线颜色':'Winning line','最佳点':'Best move','候选点':'Thought moves','失着点':'Lost moves'}[label] || label)) + '</span>' +
+      '<input type="color" data-color="' + key + '" data-default="' + d + '" data-dirty="0" value="' + v + '" style="width:46px;height:30px;border:1px solid var(--line);border-radius:9px;padding:2px;background:var(--card);cursor:pointer"></div>';
+  }
   function settingsHTML() {
     const skinEn = {wood:'Classic Wood', light:'Light Wood', darkwood:'Dark Wood', slate:'Slate', mint:'Mint'};
     const skins = Object.keys(BOARD_SKINS).map(k => [k, S.lang === 'en' ? skinEn[k] : BOARD_SKINS[k].name]);
@@ -3375,6 +3448,9 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       '<div class="set-row"><span class="label">' + L('分析候选数（1–16）', 'Analysis candidates (1–16)') + '</span>' + modalRange('analyzeCount', 1, 16, 1) + '</div>' +
       '<div class="set-row"><span class="label">分析限时</span>' + modalSeg('analyzeSeconds', [[1, '1s'], [3, '3s'], [5, '5s'], [10, '10s'], [15, '15s'], [30, '30s'], [0, '∞']]) + '</div>' +
       '<div class="set-row"><span class="label">棋盘主题</span>' + modalSeg('boardSkin', skins) + '</div>' +
+      colorRow('board', '棋盘底色') + colorRow('lastStep', '最后一步') + colorRow('winline', '胜利连线颜色') +
+      colorRow('best', '最佳点') + colorRow('thought', '候选点') + colorRow('lost', '失着点') +
+      '<div class="set-row"><span class="label">' + L('自定义配色', 'Custom colors') + '</span><button type="button" class="btn wide" data-act="reset-colors" style="height:30px;padding:0 12px;font-size:12px;flex:none">' + L('重置配色', 'Reset colors') + '</button></div>' +
       '<div class="set-row"><span class="label">移动端落子</span>' + modalSeg('tapMode', [['direct', '直接落子'], ['confirm', '二次确认'], ['slide', '滑动确认']]) + '</div>' +
       switchRow('pondering', '后台思考（Pondering）') +
       '<div class="set-row"><span class="label">置换表缓存</span>' + modalSeg('hashPow', [['auto', L('自动','Auto')], [16, '64K'], [17, '128K'], [18, '256K'], [19, '512K'], [20, '1M']]) + '</div>' +
@@ -3401,6 +3477,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     });
     body.querySelectorAll('[data-range]').forEach(inp => { S[inp.dataset.range] = Number(inp.value) || 0; });
     body.querySelectorAll('[data-sw]').forEach(inp => { S[inp.dataset.sw] = inp.checked; });
+    if (body.dataset.resetColors === '1') S.colors = {};
+    body.querySelectorAll('[data-color]').forEach(inp => {
+      if (inp.dataset.dirty !== '1') return;
+      const k = inp.dataset.color, v = String(inp.value || '').toLowerCase();
+      if (/^#[0-9a-f]{6}$/.test(v)) S.colors[k] = v;
+    });
     writeSettings();
     syncPreferenceUI();
     updateAll();
@@ -3526,6 +3608,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         break;
       }
       case 'copy-pos-code': { const el = $('posCode'); copyText(el ? el.value : positionCode(), '局面代码已复制', '复制失败，请手动选择文本'); break; }
+      case 'apply-pos-code': {
+        const el = $('posCode');
+        const raw = el ? el.value.trim() : '';
+        if (!raw) { toast('请输入局面代码'); break; }
+        if (loadPositionCode(raw)) closeModal();
+        break;
+      }
       case 'copy-share-link': { const el = $('shareUrlText'); copyText(el ? el.textContent : shareURL(), '分享链接已复制', '复制失败，请手动选择链接'); break; }
       case 'do-load-pos': {
         const el = $('posInput');
@@ -3588,6 +3677,15 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'toggle-analysis': S.showAnalysis = !S.showAnalysis; writeSettings(); syncPreferenceUI(); updateEngineCard(); toast(S.showAnalysis ? '显示分析' : '隐藏分析'); break;
       case 'toggle-laststep': S.showLastStep = !S.showLastStep; writeSettings(); syncPreferenceUI(); draw(); toast(S.showLastStep ? '显示最后一步' : '隐藏最后一步'); break;
       case 'toggle-winline': S.showWinline = !S.showWinline; writeSettings(); syncPreferenceUI(); draw(); toast(S.showWinline ? '显示胜利连线' : '隐藏胜利连线'); break;
+      case 'view-fliph': S.viewFlipH = !S.viewFlipH; writeSettings(); draw(); toast('已左右翻转视角'); break;
+      case 'view-flipv': S.viewFlipV = !S.viewFlipV; writeSettings(); draw(); toast('已上下翻转视角'); break;
+      case 'view-rotate': S.viewRot = (S.viewRot + 1) % 4; writeSettings(); draw(); toast('已旋转棋盘视角'); break;
+      case 'view-reset': S.viewRot = 0; S.viewFlipH = false; S.viewFlipV = false; writeSettings(); draw(); toast('已还原棋盘视角'); break;
+      case 'reset-colors': {
+        const b = $('modalBody'); if (b) { b.dataset.resetColors = '1'; b.querySelectorAll('[data-color]').forEach(inp => { inp.dataset.dirty = '0'; inp.value = inp.dataset.default || inp.value; }); }
+        toast('自定义配色已重置');
+        break;
+      }
       case 'reset-settings':
         openModal('重置所有设置', '<div class="about-box">' + L('将清除本机保存的全部设置并恢复默认值，页面会重新载入，当前棋局也会丢失。', 'All saved settings will be cleared and restored to defaults. The page will reload and the current game will be lost.') + '</div><div class="modal-actions"><button class="btn wide" data-act="settings">' + L('取消', 'Cancel') + '</button><button class="btn primary wide" data-act="confirm-reset-settings">' + L('确认重置', 'Confirm Reset') + '</button></div>');
         break;
@@ -3600,7 +3698,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'resource': {
         const tune = readTune();
         const ts = tune && tune.scores ? Object.keys(tune.scores).map(k => k + ' 线程 ' + tune.scores[k] + '/s').join('，') : '';
-        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>GPU 推理模型：<b>' + (S.gpuModel === 'model.b10gomoku2' ? 'v2 兼容' : 'v3 标准') + '</b> · 置换表缓存：<b>' + (S.hashPow === 'auto' ? '自动（' + hashPowLabel(effectiveHashPow()) + '）' : hashPowLabel(effectiveHashPow())) + '</b><br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
+        const caps = browserCaps();
+        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>GPU 推理模型：<b>' + (S.gpuModel === 'model.b10gomoku2' ? 'v2 兼容' : 'v3 标准') + '</b> · 置换表缓存：<b>' + (S.hashPow === 'auto' ? '自动（' + hashPowLabel(effectiveHashPow()) + '）' : hashPowLabel(effectiveHashPow())) + '</b><br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br><b>浏览器能力</b><br>WASM SIMD：<b>' + (caps.simd ? '支持' : '不支持') + '</b> · Relaxed SIMD：<b>' + (caps.relaxedSimd ? '支持' : '不支持') + '</b><br>最大逻辑线程：<b>' + (caps.maxThreads || '未知') + '</b> · SharedArrayBuffer：<b>' + (caps.sharedMemory ? '支持' : '不支持') + '</b> · 跨源隔离：<b>' + (caps.isolated ? '已启用' : '未启用') + '</b><br>WebGPU API：<b>' + (caps.webgpu ? '可用' : '不可用') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
       case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>Home / End</b> 首步 / 末步<br><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>空格</b> 开始/停止多候选分析<br><b>A</b> 开始/停止多候选分析<br><b>B / Shift+B</b> 一步 / 二步平衡点<br><b>P</b> 回放 / 停止回放<br><b>`</b> 打开命令控制台</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
@@ -3638,10 +3737,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   // ---------- events ----------
   function boardCellFromClient(clientX, clientY) {
     const r = board.getBoundingClientRect();
-    const x = Math.round((clientX - r.left - metrics.pad) / metrics.cell);
-    const y = Math.round((clientY - r.top - metrics.pad) / metrics.cell);
-    if (x < 0 || y < 0 || x >= N || y >= N) return null;
-    return {x, y};
+    const dx = Math.round((clientX - r.left - metrics.pad) / metrics.cell);
+    const dy = Math.round((clientY - r.top - metrics.pad) / metrics.cell);
+    if (dx < 0 || dy < 0 || dx >= N || dy >= N) return null;
+    const pt = viewInv(dx, dy);
+    if (pt[0] < 0 || pt[1] < 0 || pt[0] >= N || pt[1] >= N) return null;
+    return {x: pt[0], y: pt[1]};
   }
   function boardPlace(x, y) {
     if (!S.ready || S.thinking) return;
@@ -3755,6 +3856,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       pop.style.overflowY = 'auto';
     }
   }
+  document.addEventListener('input', e => {
+    const c = e.target && e.target.closest ? e.target.closest('[data-color]') : null;
+    if (c) c.dataset.dirty = '1';
+  });
   document.addEventListener('click', e => {
     const segBtn = e.target.closest('.seg button');
     if (segBtn) {
