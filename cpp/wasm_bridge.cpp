@@ -50,7 +50,6 @@ static vector<Loc> g_curMoves;
 static Player g_curToPlay = P_BLACK;
 static int g_handicap = 0;
 static int g_candidateRange = 5;
-static int64_t g_maxNodes = 0;
 static double g_ponderSeconds = 5.0;
 static string g_lastError;
 static char g_result[512];
