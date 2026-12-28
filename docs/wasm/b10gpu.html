@@ -882,7 +882,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     '摆棋：': 'Setup:', '交替': 'Alternate', '黑子': 'Black', '白子': 'White', '橡皮': 'Eraser', '清空': 'Clear',
     '旋转90°': 'Rotate 90°', '左右翻转': 'Flip H', '上下翻转': 'Flip V',
     '智子式复盘': 'AI Review', '胜率曲线': 'Win Rate Curve', '白方胜率': 'White win rate', '黑方胜率': 'Black win rate',
-    '点击曲线可跳到对应手数': 'Click curve to jump to a move', '对局双方': 'Players', '菜单「执子」可切换': 'Switch in Side menu',
+    '点击曲线可跳到对应手数': 'Click curve to jump', '对局双方': 'Players', '菜单「执子」可切换': 'Switch in Side menu',
     '你执黑': 'You are Black', '你执白': 'You are White', '行棋': 'To play', '白': 'White', '黑': 'Black',
     '新局开始 · 黑先 · 你执黑': 'New game · Black to play', '引擎': 'Engine', '就绪': 'Ready', '白方胜率 · 本地估计': 'White win rate · local estimate',
     'KataGomo 正在搜索…': 'KataGomo is searching…', '最佳线': 'Best Line', '等待分析': 'Waiting for analysis', '速度': 'Speed', '候选': 'Candidates',
@@ -911,7 +911,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     '引擎搜索失败': 'Engine search failed', '当前是 AI 行棋': 'It is the AI\u2019s turn', '当前浏览器不支持无限分析': 'This browser does not support infinite analysis',
     '建议': 'Suggestion', '开局': 'Start', '已落子': 'Played', '已重做': 'Redo', '已悔棋': 'Undo', '棋谱已载入': 'Game loaded', '空棋谱已载入': 'Empty game loaded',
     '你执黑，AI 执白': 'You are Black, AI is White', '你执白，AI 执黑': 'You are White, AI is Black', 'AI 执黑，你执白': 'AI is Black, you are White', 'AI 执白，你执黑': 'AI is White, you are Black',
-    '已停止回放': 'Replay stopped', '正在回放': 'Replaying', '已切换': 'Switched', '已复制': 'Copied', '已保存': 'Saved', '已载入': 'Loaded'
+    '已停止回放': 'Replay stopped', '正在回放': 'Replaying', '已切换': 'Switched', '已复制': 'Copied', '已保存': 'Saved', '已载入': 'Loaded',
+    '引擎装载中': 'Loading engine', '线程调优': 'Tuning threads', '检测中': 'Detecting'
   };
   function translateZh(s) {
     if (S.lang !== 'en' || !s) return s;
@@ -976,6 +977,11 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     syncPreferenceUI();
     updateAll();
     applyStaticLanguage();
+    const nb = $('nnBadge');
+    if (nb) {
+      const isGpu = S.backend.indexOf('WEBGPU') === 0;
+      nb.title = isGpu ? L('神经网络后端：', 'Neural backend: ') + S.backend : (S.nnFallback ? L('未启用 WebGPU：', 'WebGPU unavailable: ') + S.nnFallback : L('神经网络后端：', 'Neural backend: ') + S.backend);
+    }
     toast(S.lang === 'en' ? 'Language switched to English' : '当前界面语言：简体中文');
   }
   function syncPreferenceUI() {
@@ -2372,9 +2378,9 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('threads').textContent = S.threads;
     const isGpu = S.backend === 'ONNX' || S.backend.indexOf('WEBGPU') === 0;
     $('nnBadge').textContent = S.backend === 'ONNX' ? 'NANO' : (S.backend.indexOf('WEBGPU') === 0 ? 'WEBGPU' : 'EIGEN');
-    $('nnBadge').setAttribute('title', isGpu ? '神经网络后端：' + S.backend : (S.nnFallback ? '未启用 WebGPU：' + S.nnFallback : '神经网络后端：' + S.backend));
+    $('nnBadge').setAttribute('title', isGpu ? L('神经网络后端：', 'Neural backend: ') + S.backend : (S.nnFallback ? L('未启用 WebGPU：', 'WebGPU unavailable: ') + S.nnFallback : L('神经网络后端：', 'Neural backend: ') + S.backend));
     $('nnBadge').classList.toggle('live', isGpu);
-    $('engineBadgeText').textContent = '引擎就绪';
+    $('engineBadgeText').textContent = L('引擎就绪', 'Engine Ready');
     $('engineBadge').classList.add('live');
     $('loadMask').classList.remove('show');
     setStatus('引擎就绪 · 你执' + (S.human === 1 ? '黑' : '白'));
@@ -2391,7 +2397,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.tune = {gen, cands: TUNE_CANDS.slice(), idx: 0, scores: {}, cur: null, req: 0, finalizing: false, best: null};
     $('loadMask').classList.add('show');
     $('engineBadge').classList.remove('live');
-    $('engineBadgeText').textContent = '线程调优';
+    $('engineBadgeText').textContent = L('线程调优', 'Tuning threads');
     setLoad('正在自动调优线程', '准备测试 ' + TUNE_CANDS.join(' / ') + ' 线程…', 92);
     nextTuneCand();
   }
@@ -2563,7 +2569,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       } catch (err) {
         if (gen !== S.workerGen) return;
         S.ready = false;
-        $('engineBadgeText').textContent = '引擎错误';
+        $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
         $('engineBadge').classList.remove('live');
         setLoad('引擎装载失败', '权重下载失败：' + err.message, 0);
         setStatus('权重下载失败：' + err.message);
@@ -2601,7 +2607,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (d.type === 'debug') { try { localStorage.setItem('kgDebug', d.text); } catch (_) {} return; }
       if (d.type === 'error') {
         S.ready = false;
-        $('engineBadgeText').textContent = '引擎错误';
+        $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
         $('engineBadge').classList.remove('live');
         setLoad('引擎装载失败', d.error, 0);
         setStatus('装载失败：' + d.error);
