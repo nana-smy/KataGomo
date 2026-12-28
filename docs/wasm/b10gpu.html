@@ -669,7 +669,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     <div class="board-col">
       <section class="board-card card" id="boardCard" aria-label="棋盘">
         <div class="board-head">
-          <div><span class="eyebrow">对局</span><h2><b id="moveCount">0</b> 手</h2></div>
+          <div><span class="eyebrow">对局</span><h2><b id="moveCount">0</b> <span id="moveUnit">手</span></h2></div>
           <span class="turn-sub" id="boardHint">黑先 · FREESTYLE</span>
         </div>
         <div class="board-wrap" id="boardWrap">
@@ -912,7 +912,15 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     '建议': 'Suggestion', '开局': 'Start', '已落子': 'Played', '已重做': 'Redo', '已悔棋': 'Undo', '棋谱已载入': 'Game loaded', '空棋谱已载入': 'Empty game loaded',
     '你执黑，AI 执白': 'You are Black, AI is White', '你执白，AI 执黑': 'You are White, AI is Black', 'AI 执黑，你执白': 'AI is Black, you are White', 'AI 执白，你执黑': 'AI is White, you are Black',
     '已停止回放': 'Replay stopped', '正在回放': 'Replaying', '已切换': 'Switched', '已复制': 'Copied', '已保存': 'Saved', '已载入': 'Loaded',
-    '引擎装载中': 'Loading engine', '线程调优': 'Tuning threads', '检测中': 'Detecting'
+    '引擎装载中': 'Loading engine', '线程调优': 'Tuning threads', '检测中': 'Detecting',
+    '配置运行时…': 'Configuring runtime…', '启动神经网络后端…': 'Starting neural backend…', '正在启动神经网络后端…': 'Starting neural backend…',
+    '神经网络已就绪': 'Neural network ready', '下载模型权重…': 'Downloading model weights…', '读取 GPU 模型配置…': 'Reading GPU model config…',
+    '下载 GPU 权重…': 'Downloading GPU weights…', '解压 GPU 权重…': 'Decompressing GPU weights…',
+    '权重已下载，正在启动后端…': 'Weights downloaded, starting backend…', '复用已下载权重，正在启动后端…': 'Reusing cached weights, starting backend…',
+    '正在自动调优线程': 'Auto-tuning threads', '正在启用 WebGPU': 'Enabling WebGPU',
+    '首次进入需要启用跨源隔离，页面将自动刷新一次': 'Cross-origin isolation is required for first use; the page will reload once',
+    '引擎装载失败': 'Engine load failed', '正在装载 KataGomo': 'Loading KataGomo',
+    '首次需要下载约 6MB 权重，之后会由浏览器缓存。': 'Downloading about 6 MB of weights on first visit; the browser will cache them afterwards.'
   };
   function translateZh(s) {
     if (S.lang !== 'en' || !s) return s;
@@ -933,6 +941,12 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if ((m = /^分析完成 · (\d+) 个候选$/.exec(s))) return 'Analysis complete · ' + m[1] + ' candidates';
     if ((m = /^棋谱已载入 · (\d+) 手(.*)$/.exec(s))) return 'Game loaded · ' + m[1] + ' moves' + m[2];
     if ((m = /^已悔棋 · 撤回上一手与 AI 应手$/.exec(s))) return 'Undo · withdrew last move and AI reply';
+    if ((m = /^下载权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading weights ' + m[1] + ' / ' + m[2] + ' MB';
+    if ((m = /^测试 (\d+) 线程（(\d+)\/(\d+)）…$/.exec(s))) return 'Testing ' + m[1] + ' threads (' + m[2] + '/' + m[3] + ')…';
+    if ((m = /^最优 (\d+) 线程（(\d+) visits\/s），正在应用…$/.exec(s))) return 'Best ' + m[1] + ' threads (' + m[2] + ' visits/s), applying…';
+    if ((m = /^准备测试 (.+) 线程…$/.exec(s))) return 'Preparing to test ' + m[1] + ' threads…';
+    if ((m = /^权重下载失败：(.+)$/.exec(s))) return 'Weight download failed: ' + m[1];
+    if ((m = /^神经网络不可用: (.+)$/.exec(s))) return 'Neural network unavailable: ' + m[1];
     return s;
   }
   const langOrig = new WeakMap();
@@ -1048,7 +1062,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   };
   const setStatus = m => { $('statusText').innerHTML = m; applyStaticLanguage($('statusText')); };
   const setLoad = (title, sub, p) => {
-    $('loadTitle').textContent = title; $('loadSub').textContent = sub;
+    $('loadTitle').textContent = translateZh(title); $('loadSub').textContent = translateZh(sub);
     if (p != null) $('loadBar').style.width = Math.max(8, Math.min(100, p)) + '%';
   };
   const appendLog = m => {
@@ -1453,6 +1467,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('blackTag').textContent = side === 1 && atEnd ? L('行棋', 'To play') : L('黑', 'Black');
     $('whiteTag').textContent = side === 2 && atEnd ? L('行棋', 'To play') : L('白', 'White');
     $('moveCount').textContent = S.cursor;
+    const mu = $('moveUnit'); if (mu) mu.textContent = L('手', S.cursor === 1 ? 'move' : 'moves');
     $('moveCountFoot').textContent = S.cursor;
     $('boardHint').textContent = (!atEnd ? L('回放', 'Review') : side === 1 ? L('黑行', 'Black') : L('白行', 'White')) + ' · ' + ruleName();
     $('turnSub').textContent = S.gameOver ? L('对局已结束', 'Game over') : (!atEnd ? L('点击棋盘从此刻继续', 'Click the board to continue from here') : aiTurn ? (S.thinking ? L('正在搜索最优着法', 'Searching for the best move') : L('准备落子', 'Preparing move')) : (S.cursor ? L('轮到你落子', 'Your turn to move') : L('点击棋盘开始', 'Click board to start')));
