@@ -1404,27 +1404,38 @@ async function loadModel() {
   if (hasTS) reqFeats.push('timestamp-query');
   const device = await adapter.requestDevice({requiredFeatures: reqFeats});
   GPU.adapter = adapter; GPU.device = device; GPU.hasTS = hasTS;
+  const isLocal = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  const baseName = MODEL_BASE + '.f16.bin.gz';
+  const jsd = 'https://gcore.jsdelivr.net/gh/nana-smy/KataGomo@Gom2024/docs/wasm/dist/';
+  const jsd2 = 'https://fastly.jsdelivr.net/gh/nana-smy/KataGomo@Gom2024/docs/wasm/dist/';
+  const GH = 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/';
   self.postMessage({type:'gpu-debug', text:'读取 GPU 模型配置…'});
-  const metaRes = await fetchTimed('./dist/' + MODEL_BASE + '.json', 15000, {cache:'no-store'});
-  if (!metaRes.ok) throw new Error('meta HTTP ' + metaRes.status);
+  let metaRes = null;
+  if (!isLocal) {
+    try { metaRes = await fetchTimed(jsd + MODEL_BASE + '.json', 6000, {cache:'force-cache'}); } catch (_) { metaRes = null; }
+    if (metaRes && !metaRes.ok) metaRes = null;
+  }
+  if (!metaRes) {
+    try { metaRes = await fetchTimed('./dist/' + MODEL_BASE + '.json', 10000, {cache:'no-store'}); } catch (_) { metaRes = null; }
+  }
+  if (!metaRes || !metaRes.ok) throw new Error('meta unavailable' + (metaRes ? ' HTTP ' + metaRes.status : ''));
   const meta = await metaRes.json();
   GPU.meta = meta;
   const slotPlan = computeSlots(adapter, meta);
   SLOTS = slotPlan.slots; MAXB = SLOTS; BATCH_MAX = SLOTS;
   GPU.slots = SLOTS; GPU.profile = slotPlan.info;
-  const GH = 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/';
-  const isLocal = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
-  let res = null;
-  const localUrl = './dist/' + MODEL_BASE + '.f16.bin.gz';
   self.postMessage({type:'gpu-debug', text:'下载 GPU 权重…'});
-  // 同源 Pages 优先：CDN 可用性更稳定，避免第三方镜像卡死
-  try { res = await fetchTimed(localUrl, 45000, {cache:'force-cache'}); } catch (_) { res = null; }
-  if (!res || !res.ok) res = null;
-  if (!res) {
-    self.postMessage({type:'gpu-debug', text:'切换权重备用源…'});
-    try { res = await fetchTimed(GH + MODEL_BASE + '.f16.bin.gz', 12000, {cache:'force-cache'}); } catch (_) { res = null; }
+  const sources = isLocal
+    ? [['./dist/' + baseName, 12000], [jsd + baseName, 10000], [jsd2 + baseName, 10000]]
+    : [[jsd + baseName, 12000], [jsd2 + baseName, 10000], ['./dist/' + baseName, 18000], [GH + baseName, 6000]];
+  let res = null;
+  for (const [src, ms] of sources) {
+    try {
+      const r = await fetchTimed(src, ms, {cache:'force-cache'});
+      if (r && r.ok) { res = r; break; }
+    } catch (_) {}
   }
-  if (!res || !res.ok) throw new Error('weights unavailable' + (res ? ' HTTP ' + res.status : ''));
+  if (!res) throw new Error('weights unavailable');
   self.postMessage({type:'gpu-debug', text:'解压 GPU 权重…'});
   const blob = await res.blob();
   const stream = blob.stream().pipeThrough(new DecompressionStream('gzip'));

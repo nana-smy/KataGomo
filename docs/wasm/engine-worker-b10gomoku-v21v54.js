@@ -49,10 +49,10 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu && !d.forceCpu){
         try{
-          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v9v54.js?v=v84c':'gpu-worker.js?v=20261212b10'));
+          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v9v54.js?v=v84d':'gpu-worker.js?v=20261212b10'));
           let gpuSlots=0, gpuProfile=null;
           await new Promise((res,rej)=>{
-            const tm=setTimeout(()=>rej(new Error('GPU init timeout')),75000);
+            const tm=setTimeout(()=>rej(new Error('GPU init timeout')),90000);
             gpuWorker.onmessage=(ev)=>{
               console.log('[gpu]',ev.data.type,ev.data.text||'');
               if(ev.data.type==='gpu-debug'){self.__gpuDebugText=ev.data.text;postMessage({type:'progress',pct:95,text:ev.data.text});}else if(ev.data.type==='ready'){self.__gpuInfo='bytes='+ev.data.bytes+' gpuBytes='+ev.data.gpuBytes+(ev.data.slots?' slots='+ev.data.slots:'');gpuSlots=Number(ev.data.slots)||0;gpuProfile=ev.data.profile||null;clearTimeout(tm);res();}
