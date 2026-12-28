@@ -377,6 +377,10 @@ body.debug .debug-bar{display:flex}
 .menu-pop button{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:var(--text);font:400 13px var(--font-sans);text-align:left;padding:9px 10px;border-radius:10px;cursor:pointer;white-space:nowrap}
 .menu-pop button:hover{background:var(--blue-soft);color:var(--blue-ink)}
 .menu-pop hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+.menu-pop.tight{padding:5px}
+.menu-pop.tight button{padding:4px 8px;font-size:12.5px;line-height:1.25;border-radius:8px}
+.menu-pop.tight hr{margin:3px 4px}
+.menu-pop.tight kbd{margin-left:8px}
 .menu-pop kbd{min-width:18px;height:18px;font-size:10px;margin-left:20px}
 .menu-note{margin-left:auto;padding-right:10px;font-size:11px;color:var(--text-3);white-space:nowrap}
 .board-col{display:flex;flex-direction:column;gap:16px;min-width:0}
@@ -627,6 +631,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
         <button data-act="size">棋盘大小</button>
         <button data-act="openingbook">开局库</button>
         <button data-act="edit">摆棋 / 编辑局面</button>
+        <button data-act="move-board">整盘移动（上/下/左/右）</button>
         <button data-act="balance1">一步平衡点 <kbd>B</kbd></button>
         <button data-act="balance2">二步平衡点 <kbd>Shift+B</kbd></button>
         <hr>
@@ -951,6 +956,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     '显示最后一步': 'Show Last Move', '隐藏最后一步': 'Hide Last Move', '显示胜利连线': 'Show Winning Line', '隐藏胜利连线': 'Hide Winning Line',
     '候选估值': 'Candidate eval', '不显示': 'Off', '估值': 'Eval', '胜率': 'Winrate', '高亮最后一步': 'Highlight last move',
     '重置所有设置': 'Reset all settings', '确认重置': 'Confirm Reset',
+    '整盘移动（上/下/左/右）': 'Shift all stones', '整盘移动': 'Shift All Stones', '上移一格': 'Up 1', '下移一格': 'Down 1', '左移一格': 'Left 1', '右移一格': 'Right 1',
     '安装到桌面 / 离线使用': 'Install App / Offline', '已安装到桌面（独立应用）': 'Installed as app', '检查更新': 'Check for updates', '发现新版本 · 点击刷新': 'New version available · Click to reload',
     '已添加到桌面': 'Added to home screen', '已取消安装': 'Installation cancelled', '当前已作为独立应用运行': 'Already running as an installed app', '当前离线，无法检查更新': 'Offline: cannot check for updates', '当前已是最新版本': 'You are on the latest version', '检查更新失败': 'Update check failed', '发现新版本，请点击顶部按钮刷新': 'New version available — use the button at the top to reload',
     '引擎设置': 'Engine Settings', '资源与线程': 'Resources & Threads', '快捷键': 'Shortcuts', '关于 KataGomo WASM': 'About KataGomo WASM',
@@ -3137,6 +3143,26 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     if (!silent) toast('局面已载入 · ' + decoded.moves.length + ' 手 · ' + ruleName());
     return true;
   }
+  function shiftPosition(dx, dy, label) {
+    if (!S.moves.length) { toast('当前没有棋子可移动'); return false; }
+    if (S.thinking) { toast('请等待当前搜索结束'); return false; }
+    if (S.cursor !== S.moves.length) { toast('请先跳到末手再移动整盘'); return false; }
+    if (S.moves.some(m => m.x + dx < 0 || m.x + dx >= N || m.y + dy < 0 || m.y + dy >= N)) {
+      toast('移动后会有棋子超出棋盘');
+      return false;
+    }
+    const body = S.moves.map(m => ';' + (m.c === 1 ? 'B' : 'W') + '[' + String.fromCharCode(97 + m.x + dx) + String.fromCharCode(97 + m.y + dy) + ']').join('');
+    const sgf = '(;GM[1]FF[4]SZ[' + N + ']RU[' + (SGF_RULES[S.rule] || 'FREESTYLE') + ']' + body + ')';
+    if (!loadSGF(sgf)) return false;
+    closeModal();
+    toast('已整盘' + label + '一格');
+    return true;
+  }
+  function moveBoardHTML() {
+    return '<div class="set-note">' + L('将当前局面的全部棋子整体平移一格；只要任意棋子会移出棋盘，本次移动就不会执行。', 'Shift every stone in the current position by one cell. If any stone would leave the board, the move is cancelled.') + '</div>' +
+      '<div class="rule-grid"><button class="btn wide" data-act="move-up">' + L('上移一格', 'Up 1') + '</button><button class="btn wide" data-act="move-down">' + L('下移一格', 'Down 1') + '</button><button class="btn wide" data-act="move-left">' + L('左移一格', 'Left 1') + '</button><button class="btn wide" data-act="move-right">' + L('右移一格', 'Right 1') + '</button></div>' +
+      '<div class="modal-actions"><button class="btn primary wide" data-act="close">' + L('关闭', 'Close') + '</button></div>';
+  }
   function shareHTML() {
     const code = positionCode(), url = shareURL();
     const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
@@ -3634,7 +3660,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       '<div class="modal-actions"><button class="btn wide" data-act="copy-sgf">复制</button><button class="btn primary wide" data-act="download-sgf">下载 SGF</button></div>';
   }
   function aboutHTML() {
-    return '<div class="about-box"><b>KataGomo WASM</b> · Miuix 界面<br>C++ KataGo/Gom2024 core + search + neuralnet，经 Emscripten 编译为 WebAssembly；WebGPU 后端可用时走 GPU，否则回退 Eigen。<br><br>功能：新建/载入/保存 SGF、棋谱导航、悔棋/重做、规则与禁手、手数/坐标/棋钟/日志/分析、引擎限时/线程、智子式胜率曲线、局面代码与分享链接、局面 JPEG / GIF 导出、设置自动保存、棋盘主题、视角旋转/翻转、自定义配色、移动端落子确认/滑动落子、PWA 安装到桌面与离线缓存、新版本提示。<br><br>棋盘 15 路，b10c128n 网络。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>';
+    return '<div class="about-box"><b>KataGomo WASM</b> · Miuix 界面<br>C++ KataGo/Gom2024 core + search + neuralnet，经 Emscripten 编译为 WebAssembly；WebGPU 后端可用时走 GPU，否则回退 Eigen。<br><br>功能：新建/载入/保存 SGF、棋谱导航、悔棋/重做、规则与禁手、手数/坐标/棋钟/日志/分析、引擎限时/线程、智子式胜率曲线、局面代码与分享链接、局面 JPEG / GIF 导出、设置自动保存、棋盘主题、视角旋转/翻转、整盘四向移动、自定义配色、移动端落子确认/滑动落子、PWA 安装到桌面与离线缓存、新版本提示。<br><br>棋盘 15 路，b10c128n 网络。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>';
   }
 
   // ---------- actions ----------
@@ -3682,6 +3708,11 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'rule': openModal('规则设置', rulesHTML(), 'apply-rule'); break;
       case 'openingbook': openModal('开局库', openingBookHTML()); break;
       case 'size': openModal('棋盘大小', '<div class="rule-grid"><label class="rule-opt on"><span><span class="rname">15 × 15</span><br><span class="rdesc">当前 b10c128n 网络支持</span></span><input type="radio" checked></label><label class="rule-opt" style="opacity:.55"><span><span class="rname">19 × 19</span><br><span class="rdesc">需要 19 路模型，暂不可用</span></span><input type="radio" disabled></label></div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
+      case 'move-board': openModal(L('整盘移动', 'Shift All Stones'), moveBoardHTML()); break;
+      case 'move-up': shiftPosition(0, -1, L('上移', 'Move Up')); break;
+      case 'move-down': shiftPosition(0, 1, L('下移', 'Move Down')); break;
+      case 'move-left': shiftPosition(-1, 0, L('左移', 'Move Left')); break;
+      case 'move-right': shiftPosition(1, 0, L('右移', 'Move Right')); break;
       case 'edit': {
         stopReplay(true);
         S.editMode = !S.editMode;
@@ -3912,6 +3943,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     pop.style.maxHeight = '';
     pop.style.overflowY = '';
     pop.classList.remove('two-col');
+    pop.classList.remove('tight');
     const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight || document.documentElement.clientHeight;
     let r = pop.getBoundingClientRect();
@@ -3920,6 +3952,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     if (r.height > spaceBelow) {
       pop.classList.add('two-col');
       r = pop.getBoundingClientRect();
+      if (r.height > spaceBelow) {
+        pop.classList.add('tight');
+        r = pop.getBoundingClientRect();
+      }
     }
     let dx = 0;
     if (r.right > vw - 8) dx = (vw - 8) - r.right;
