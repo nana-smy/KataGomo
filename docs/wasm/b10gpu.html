@@ -814,7 +814,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
     handicap: 0, pondering: false, candRange: 3, stopSab: null, balance: null, balanceReq: 0,
-    gpuModel: 'model.b10gomoku3', hashPow: 20, lang: 'zh',
+    gpuModel: 'model.b10gomoku3', hashPow: 'auto', lang: 'zh',
     analysis: null, analysisReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
     swapFirstPending: false, swapFirstResolved: false,
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' },
@@ -843,7 +843,12 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (Number.isFinite(Number(o.candRange))) S.candRange = Math.max(0, Math.min(5, Math.round(Number(o.candRange))));
     if (typeof o.pondering === 'boolean') S.pondering = o.pondering;
     if (o.gpuModel === 'model.b10gomoku3' || o.gpuModel === 'model.b10gomoku2') S.gpuModel = o.gpuModel;
-    if ([16, 17, 18, 19, 20].includes(Number(o.hashPow))) S.hashPow = Number(o.hashPow);
+    if (Number(o.settingsVersion) >= 2) {
+      if (o.hashPow === 'auto' || [16, 17, 18, 19, 20].includes(Number(o.hashPow))) S.hashPow = o.hashPow === 'auto' ? 'auto' : Number(o.hashPow);
+    } else {
+      // 旧版没有自动档：升级后默认使用按设备内存自动选择，用户重新保存后才会固定为手动档
+      S.hashPow = 'auto';
+    }
     if (o.lang === 'zh' || o.lang === 'en') S.lang = o.lang;
     ['showNumbers', 'showCoords', 'showForbidden', 'showClock', 'showLog', 'showAnalysis'].forEach(k => { if (typeof o[k] === 'boolean') S[k] = o[k]; });
     if (BOARD_SKINS[o.boardSkin]) S.boardSkin = o.boardSkin;
@@ -854,13 +859,36 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({
         seconds: S.seconds, analyzeCount: S.analyzeCount, analyzeSeconds: S.analyzeSeconds,
         handicap: S.handicap, pondering: S.pondering, candRange: S.candRange,
-        gpuModel: S.gpuModel, hashPow: S.hashPow, lang: S.lang,
+        settingsVersion: 2, gpuModel: S.gpuModel, hashPow: S.hashPow, lang: S.lang,
         showNumbers: S.showNumbers, showCoords: S.showCoords, showForbidden: S.showForbidden,
         showClock: S.showClock, showLog: S.showLog, showAnalysis: S.showAnalysis,
         boardSkin: S.boardSkin, tapMode: S.tapMode
       }));
     } catch (_) {}
   }
+  const HASH_POW_LABELS = {16:'64K', 17:'128K', 18:'256K', 19:'512K', 20:'1M'};
+  function deviceMemoryGB() {
+    const m = Number(navigator.deviceMemory);
+    return Number.isFinite(m) && m > 0 ? m : 0;
+  }
+  function isTouchDevice() {
+    try {
+      return (Number(navigator.maxTouchPoints) || 0) > 0 || (window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
+    } catch (_) { return false; }
+  }
+  function autoHashPow() {
+    const mem = deviceMemoryGB();
+    const touch = isTouchDevice();
+    if (mem >= 8) return touch ? 19 : 20;   // 8GB+: 手机/平板 512K，桌面 1M
+    if (mem >= 4) return touch ? 18 : 19;   // 4–7GB: 手机/平板 256K，桌面 512K
+    if (mem >= 2) return 17;                // 2–3GB: 128K
+    if (mem > 0) return 16;                 // 1GB 及以下: 64K
+    return touch ? 17 : 18;                 // 无法获取内存: 手机/平板 128K，桌面 256K
+  }
+  function effectiveHashPow() {
+    return S.hashPow === 'auto' ? autoHashPow() : Number(S.hashPow);
+  }
+  function hashPowLabel(v) { return HASH_POW_LABELS[Number(v)] || String(v); }
   const I18N_EN = {
     '五子棋': 'Gomoku',
     '十五路 · FREESTYLE · KataGomo WASM · Miuix': '15×15 · FREESTYLE · KataGomo WASM · Miuix',
@@ -2632,7 +2660,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { try{ localStorage.setItem('kgErr', JSON.stringify({msg:e.message,file:e.filename,line:e.lineno,col:e.colno,stack:String(e.error&&e.error.stack||''),t:Date.now()})); }catch(_){} appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, ponderTime: ponderSeconds(), gpuModel: S.gpuModel, hashPow: S.hashPow});
+    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, ponderTime: ponderSeconds(), gpuModel: S.gpuModel, hashPow: effectiveHashPow()});
   }
 
   // ---------- new/seek/undo ----------
@@ -3285,9 +3313,9 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       '<div class="set-row"><span class="label">棋盘主题</span>' + modalSeg('boardSkin', skins) + '</div>' +
       '<div class="set-row"><span class="label">移动端落子</span>' + modalSeg('tapMode', [['direct', '直接落子'], ['confirm', '二次确认'], ['slide', '滑动确认']]) + '</div>' +
       switchRow('pondering', '后台思考（Pondering）') +
-      '<div class="set-row"><span class="label">置换表缓存</span>' + modalSeg('hashPow', [[16, '64K'], [17, '128K'], [18, '256K'], [19, '512K'], [20, '1M']]) + '</div>' +
+      '<div class="set-row"><span class="label">置换表缓存</span>' + modalSeg('hashPow', [['auto', L('自动','Auto')], [16, '64K'], [17, '128K'], [18, '256K'], [19, '512K'], [20, '1M']]) + '</div>' +
       '<div class="set-row"><span class="label">GPU 推理模型</span>' + modalSeg('gpuModel', [['model.b10gomoku3', 'v3 标准'], ['model.b10gomoku2', 'v2 兼容']]) + '</div>' +
-      '<div class="set-note">' + L('棋力限制 0 为最强，100 为最弱（降低搜索预算并增加落子随机性）。后台思考会在你思考时预先计算；置换表缓存与 GPU 推理模型修改后需要重新装载引擎。置换表条目越小内存占用越低。', 'Handicap 0 is strongest and 100 is weakest (reduces search budget and adds randomness). Pondering precomputes while you think; changing transposition cache or GPU model reloads the engine. Fewer cache entries use less memory.') + '</div>' +
+      '<div class="set-note">' + L('棋力限制 0 为最强，100 为最弱（降低搜索预算并增加落子随机性）。后台思考会在你思考时预先计算；置换表缓存与 GPU 推理模型修改后需要重新装载引擎。置换表条目越小内存占用越低；当前缓存档位：' + hashPowLabel(effectiveHashPow()) + '（自动档会按设备内存和终端类型选择）。', 'Handicap 0 is strongest and 100 is weakest (reduces search budget and adds randomness). Pondering precomputes while you think; changing transposition cache or GPU model reloads the engine. Fewer cache entries use less memory. Active cache size: ' + hashPowLabel(effectiveHashPow()) + ' (Auto selects based on device memory and device type).') + '</div>' +
       switchRow('showNumbers', '显示手数') + switchRow('showCoords', '显示坐标') +
       switchRow('showForbidden', '显示禁手') + switchRow('showClock', '显示棋钟') +
       switchRow('showLog', '显示日志') + switchRow('showAnalysis', '显示分析') +
@@ -3295,12 +3323,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function applySettings() {
     const body = $('modalBody');
-    const oldThreads = S.threads, oldGpuModel = S.gpuModel, oldHashPow = S.hashPow;
+    const oldThreads = S.threads, oldGpuModel = S.gpuModel, oldHashPowValue = effectiveHashPow();
     body.querySelectorAll('[data-seg]').forEach(seg => {
       const on = seg.querySelector('.on');
       if (on) {
         const key = seg.dataset.seg, val = on.dataset.val;
-        S[key] = (key === 'seconds' || key === 'threads' || key === 'level' || key === 'analyzeCount' || key === 'analyzeSeconds' || key === 'handicap' || key === 'candRange' || key === 'hashPow') ? Number(val) : val;
+        if (key === 'hashPow') S[key] = val === 'auto' ? 'auto' : Number(val);
+        else S[key] = (key === 'seconds' || key === 'threads' || key === 'level' || key === 'analyzeCount' || key === 'analyzeSeconds' || key === 'handicap' || key === 'candRange') ? Number(val) : val;
       }
     });
     body.querySelectorAll('[data-range]').forEach(inp => { S[inp.dataset.range] = Number(inp.value) || 0; });
@@ -3310,9 +3339,9 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     updateAll();
     $('threads').textContent = S.threads;
     closeModal();
-    if (Number(oldThreads) !== Number(S.threads) || oldGpuModel !== S.gpuModel || Number(oldHashPow) !== Number(S.hashPow)) {
+    if (Number(oldThreads) !== Number(S.threads) || oldGpuModel !== S.gpuModel || Number(oldHashPowValue) !== Number(effectiveHashPow())) {
       writeTune(S.threads, {}, S.backend, true);
-      const changed = oldGpuModel !== S.gpuModel ? 'GPU 推理模型' : (Number(oldHashPow) !== Number(S.hashPow) ? '置换表缓存' : '线程');
+      const changed = oldGpuModel !== S.gpuModel ? 'GPU 推理模型' : (Number(oldHashPowValue) !== Number(effectiveHashPow()) ? '置换表缓存' : '线程');
       toast(changed + '已修改，正在重新装载引擎');
       initWorker();
     } else {
@@ -3495,7 +3524,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'resource': {
         const tune = readTune();
         const ts = tune && tune.scores ? Object.keys(tune.scores).map(k => k + ' 线程 ' + tune.scores[k] + '/s').join('，') : '';
-        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>GPU 推理模型：<b>' + (S.gpuModel === 'model.b10gomoku2' ? 'v2 兼容' : 'v3 标准') + '</b> · 置换表缓存：<b>' + ({16:'64K',17:'128K',18:'256K',19:'512K',20:'1M'}[S.hashPow] || S.hashPow) + '</b><br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
+        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>GPU 推理模型：<b>' + (S.gpuModel === 'model.b10gomoku2' ? 'v2 兼容' : 'v3 标准') + '</b> · 置换表缓存：<b>' + (S.hashPow === 'auto' ? '自动（' + hashPowLabel(effectiveHashPow()) + '）' : hashPowLabel(effectiveHashPow())) + '</b><br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
       case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>Home / End</b> 首步 / 末步<br><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>空格</b> 开始/停止多候选分析<br><b>A</b> 开始/停止多候选分析<br><b>B / Shift+B</b> 一步 / 二步平衡点<br><b>P</b> 回放 / 停止回放<br><b>`</b> 打开命令控制台</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
