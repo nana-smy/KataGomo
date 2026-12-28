@@ -1,0 +1,30 @@
+{
+  "id": "./b10gpu.html",
+  "name": "五子棋 · KataGomo WASM",
+  "short_name": "KataGomo",
+  "description": "纯静态网页版五子棋 AI，支持 WebGPU / WASM 推理、规则切换、棋谱复盘与离线使用。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./b10gpu.html?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#F3F4F6",
+  "theme_color": "#3482FF",
+  "categories": ["games", "board"],
+  "icons": [
+    {"src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "./icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {
+      "name": "开始对局",
+      "short_name": "对局",
+      "description": "打开 KataGomo 五子棋棋盘",
+      "url": "./b10gpu.html?source=pwa",
+      "icons": [{"src": "./icon-192.png", "sizes": "192x192", "type": "image/png"}]
+    }
+  ]
+}

@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F7F6F2">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="KataGomo">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>五子棋 · KataGomo WASM</title>
 <style>
 
@@ -351,6 +359,7 @@ body.debug .debug-bar{display:flex}
 .boardFoot{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 2px 2px;font-size:12px;color:var(--text-3)}
 .boardFoot b{color:var(--text);font-weight:600}
 .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,12px);opacity:0;pointer-events:none;background:var(--card);color:var(--text);box-shadow:0 10px 34px rgba(0,0,0,.18);border-radius:999px;padding:10px 16px;font-size:13px;transition:.22s var(--spring);z-index:80}
+.update-banner{position:fixed;top:12px;left:50%;transform:translateX(-50%);border:0;border-radius:999px;padding:9px 16px;background:var(--blue);color:#fff;font:600 13px var(--font-sans);box-shadow:0 10px 28px rgba(52,130,255,.35);cursor:pointer;z-index:95;white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 @media (prefers-color-scheme:dark){.loadMask{background:rgba(0,0,0,.68)}}
 
@@ -581,7 +590,7 @@ body.debug .debug-bar{display:flex}
 }
 </style>
 <script>
-if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator){
+if(window.isSecureContext && 'serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload());
   navigator.serviceWorker.register('./coi-serviceworker.js').then(reg=>{
     if(reg.installing)reg.installing.addEventListener('statechange',e=>{if(e.target.state==='activated'&&!navigator.serviceWorker.controller)location.reload();});
@@ -660,6 +669,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       <div class="menu-pop">
         <button data-act="settings">引擎设置</button>
         <button data-act="resource">资源与线程</button>
+        <button data-act="install-app">安装到桌面 / 离线使用</button>
+        <button data-act="check-update">检查更新</button>
         <button data-act="hotkeys">快捷键</button>
       </div>
     </div>
@@ -785,6 +796,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     <div class="modal-body" id="modalBody"></div>
   </div>
 </div>
+<button type="button" class="update-banner" id="updateBanner" data-act="reload-app" hidden>发现新版本 · 点击刷新</button>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -939,6 +951,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     '显示最后一步': 'Show Last Move', '隐藏最后一步': 'Hide Last Move', '显示胜利连线': 'Show Winning Line', '隐藏胜利连线': 'Hide Winning Line',
     '候选估值': 'Candidate eval', '不显示': 'Off', '估值': 'Eval', '胜率': 'Winrate', '高亮最后一步': 'Highlight last move',
     '重置所有设置': 'Reset all settings', '确认重置': 'Confirm Reset',
+    '安装到桌面 / 离线使用': 'Install App / Offline', '已安装到桌面（独立应用）': 'Installed as app', '检查更新': 'Check for updates', '发现新版本 · 点击刷新': 'New version available · Click to reload',
+    '已添加到桌面': 'Added to home screen', '已取消安装': 'Installation cancelled', '当前已作为独立应用运行': 'Already running as an installed app', '当前离线，无法检查更新': 'Offline: cannot check for updates', '当前已是最新版本': 'You are on the latest version', '检查更新失败': 'Update check failed', '发现新版本，请点击顶部按钮刷新': 'New version available — use the button at the top to reload',
     '引擎设置': 'Engine Settings', '资源与线程': 'Resources & Threads', '快捷键': 'Shortcuts', '关于 KataGomo WASM': 'About KataGomo WASM',
     '规则与协议': 'Rules & Protocol', '命令控制台': 'Command Console', '对局': 'Game', '手': 'moves',
     '黑行 · FREESTYLE': 'Black · FREESTYLE', '白行 · FREESTYLE': 'White · FREESTYLE',
@@ -1054,6 +1068,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     });
     const langBtn = document.querySelector('[data-act="lang"]');
     if (langBtn) langBtn.textContent = S.lang === 'en' ? 'Language · English' : '语言 · 简体中文';
+    syncInstallButton();
+    if (!$('updateBanner') || $('updateBanner').hidden) showUpdateBanner(false);
   }
   function setLanguage(lang) {
     S.lang = lang === 'en' ? 'en' : 'zh';
@@ -1133,6 +1149,41 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const t = $('toast'); t.textContent = translateZh(m); t.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2300);
   };
+  // ---------- PWA install, offline status and update notification ----------
+  let deferredInstallPrompt = null;
+  let lastUpdateCheck = 0;
+  function isStandaloneApp() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function syncInstallButton() {
+    const btn = document.querySelector('[data-act="install-app"]');
+    if (!btn) return;
+    btn.textContent = isStandaloneApp() ? L('已安装到桌面（独立应用）', 'Installed as app') : L('安装到桌面 / 离线使用', 'Install App / Offline');
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstallPrompt = e; syncInstallButton(); });
+  window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; syncInstallButton(); toast('已添加到桌面'); });
+  function showUpdateBanner(show) {
+    const b = $('updateBanner'); if (!b) return;
+    b.hidden = !show;
+    if (show) b.textContent = L('发现新版本 · 点击刷新', 'New version available · Click to reload');
+  }
+  function checkForUpdate(manual) {
+    if (!navigator.onLine) { if (manual) toast('当前离线，无法检查更新'); return; }
+    const now = Date.now();
+    if (!manual && now - lastUpdateCheck < 60000) return;
+    lastUpdateCheck = now;
+    try {
+      fetch(location.pathname + '?kgUpdateCheck=' + now, {method: 'HEAD', cache: 'no-store'}).then(r => {
+        if (!r.ok) { if (manual) toast('检查更新失败'); return; }
+        const lm = r.headers.get('last-modified') || r.headers.get('date');
+        const base = document.lastModified;
+        if (lm && base && Date.parse(lm) > Date.parse(base) + 1000) {
+          showUpdateBanner(true);
+          if (manual) toast('发现新版本，请点击顶部按钮刷新');
+        } else if (manual) toast('当前已是最新版本');
+      }).catch(() => { if (manual) toast('检查更新失败'); });
+    } catch (_) { if (manual) toast('检查更新失败'); }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(false); });
+  window.addEventListener('focus', () => checkForUpdate(false));
   const setStatus = m => { $('statusText').innerHTML = m; applyStaticLanguage($('statusText')); };
   const setLoad = (title, sub, p) => {
     $('loadTitle').textContent = translateZh(title); $('loadSub').textContent = translateZh(sub);
@@ -3583,7 +3634,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       '<div class="modal-actions"><button class="btn wide" data-act="copy-sgf">复制</button><button class="btn primary wide" data-act="download-sgf">下载 SGF</button></div>';
   }
   function aboutHTML() {
-    return '<div class="about-box"><b>KataGomo WASM</b> · Miuix 界面<br>C++ KataGo/Gom2024 core + search + neuralnet，经 Emscripten 编译为 WebAssembly；WebGPU 后端可用时走 GPU，否则回退 Eigen。<br><br>功能：新建/载入/保存 SGF、棋谱导航、悔棋/重做、规则与禁手、手数/坐标/棋钟/日志/分析、引擎限时/线程、智子式胜率曲线、局面代码与分享链接、局面 JPEG 导出、设置自动保存、棋盘主题、移动端落子确认/滑动落子。<br><br>棋盘 15 路，b10c128n 网络。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>';
+    return '<div class="about-box"><b>KataGomo WASM</b> · Miuix 界面<br>C++ KataGo/Gom2024 core + search + neuralnet，经 Emscripten 编译为 WebAssembly；WebGPU 后端可用时走 GPU，否则回退 Eigen。<br><br>功能：新建/载入/保存 SGF、棋谱导航、悔棋/重做、规则与禁手、手数/坐标/棋钟/日志/分析、引擎限时/线程、智子式胜率曲线、局面代码与分享链接、局面 JPEG / GIF 导出、设置自动保存、棋盘主题、视角旋转/翻转、自定义配色、移动端落子确认/滑动落子、PWA 安装到桌面与离线缓存、新版本提示。<br><br>棋盘 15 路，b10c128n 网络。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>';
   }
 
   // ---------- actions ----------
@@ -3707,7 +3758,20 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>GPU 推理模型：<b>' + (S.gpuModel === 'model.b10gomoku2' ? 'v2 兼容' : 'v3 标准') + '</b> · 置换表缓存：<b>' + (S.hashPow === 'auto' ? '自动（' + hashPowLabel(effectiveHashPow()) + '）' : hashPowLabel(effectiveHashPow())) + '</b><br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br><b>浏览器能力</b><br>WASM SIMD：<b>' + (caps.simd ? '支持' : '不支持') + '</b> · Relaxed SIMD：<b>' + (caps.relaxedSimd ? '支持' : '不支持') + '</b><br>最大逻辑线程：<b>' + (caps.maxThreads || '未知') + '</b> · SharedArrayBuffer：<b>' + (caps.sharedMemory ? '支持' : '不支持') + '</b> · 跨源隔离：<b>' + (caps.isolated ? '已启用' : '未启用') + '</b><br>WebGPU API：<b>' + (caps.webgpu ? '可用' : '不可用') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
-      case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>Home / End</b> 首步 / 末步<br><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>空格</b> 开始/停止多候选分析<br><b>A</b> 开始/停止多候选分析<br><b>B / Shift+B</b> 一步 / 二步平衡点<br><b>P</b> 回放 / 停止回放<br><b>`</b> 打开命令控制台</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
+      case 'install-app': {
+        if (isStandaloneApp()) { toast('当前已作为独立应用运行'); break; }
+        if (deferredInstallPrompt) {
+          const p = deferredInstallPrompt; deferredInstallPrompt = null;
+          try { p.prompt(); } catch (_) {}
+          Promise.resolve(p.userChoice).then(r => { toast(r && r.outcome === 'accepted' ? '已添加到桌面' : '已取消安装'); syncInstallButton(); }).catch(() => syncInstallButton());
+        } else {
+          openModal(L('安装到桌面', 'Install App'), '<div class="about-box">' + L('浏览器当前没有弹出安装提示。请使用浏览器菜单中的“应用 / 安装此站点为应用”或“添加到主屏幕”。安装后可从桌面独立打开，并可在离线时继续使用已缓存的引擎与模型。<br><br>iOS Safari：点击分享按钮 → 添加到主屏幕。', 'Your browser did not provide an install prompt right now. Use the browser menu such as “Install this site as an app” or “Add to Home screen”. Once installed it opens standalone and can reuse the cached engine and model offline.<br><br>iOS Safari: Share → Add to Home Screen.') + '</div><div class="modal-actions"><button class="btn primary wide" data-act="close">' + L('知道了', 'Got it') + '</button></div>');
+        }
+        break;
+      }
+      case 'check-update': checkForUpdate(true); break;
+      case 'reload-app': location.reload(); break;
+      case 'hotkeys': openModal('快捷键' , '<div class="about-box"><b>Home / End</b> 首步 / 末步<br><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>空格</b> 开始/停止多候选分析<br><b>A</b> 开始/停止多候选分析<br><b>B / Shift+B</b> 一步 / 二步平衡点<br><b>P</b> 回放 / 停止回放<br><b>`</b> 打开命令控制台</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'hint': askEngine('hint'); break;
       case 'balance1': startBalance(1); break;
       case 'balance2': startBalance(2); break;
@@ -4057,6 +4121,9 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   updateAll();
   if (S.lang === 'en') document.title = 'Gomoku · KataGomo WASM';
   applyStaticLanguage();
+  syncInstallButton();
+  setTimeout(() => checkForUpdate(false), 8000);
+  setInterval(() => checkForUpdate(false), 600000);
   initWorker();
 })();
 
