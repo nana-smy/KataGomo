@@ -918,7 +918,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (S.lang !== 'en' || !s) return s;
     if (Object.prototype.hasOwnProperty.call(I18N_EN, s)) return I18N_EN[s];
     let m;
-    if ((m = /^(\d+) 手$/.exec(s))) return m[1] + ' moves';
+    if ((m = /^(\d+) 手$/.exec(s))) return m[1] + (m[1] === '1' ? ' move' : ' moves');
     if ((m = /^第 (\d+) 手 \/ 共 (\d+) 手$/.exec(s))) return 'Move ' + m[1] + ' / ' + m[2];
     if ((m = /^第 (\d+) 手$/.exec(s))) return 'Move ' + m[1];
     if ((m = /^已落子 · ([A-O]\d+)$/.exec(s))) return 'Played · ' + m[1];
@@ -1635,7 +1635,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         box.appendChild(b);
       });
     }
-    $('recordCount').textContent = L(S.moves.length + ' 手', S.moves.length + ' moves');
+    $('recordCount').textContent = L(S.moves.length + ' 手', S.moves.length + (S.moves.length === 1 ? ' move' : ' moves'));
     $('chartRange').textContent = L('第 ' + S.cursor + ' 手 / 共 ' + S.moves.length + ' 手', 'Move ' + S.cursor + ' / ' + S.moves.length);
     $('chartNow').textContent = fmtPct(S.chart[Math.min(S.cursor, S.chart.length - 1)] ? S.chart[Math.min(S.cursor, S.chart.length - 1)].win : 0.5);
   }
