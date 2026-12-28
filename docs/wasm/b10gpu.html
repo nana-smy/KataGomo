@@ -389,6 +389,12 @@ body.debug .debug-bar{display:flex}
 .eng-pv span{min-width:0;font-size:12px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .analysis{margin-top:6px}
 .analysis[hidden]{display:none}
+.balance-row{display:flex;gap:6px;margin-top:8px}
+.balance-row .btn{flex:1;height:32px;padding:0 8px;font-size:11px;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.balance-row kbd{font-size:9px;padding:1px 4px;border-radius:5px;background:rgba(0,0,0,.06);color:var(--text-3)}
+.range-wrap{display:flex;align-items:center;gap:8px;min-width:150px;justify-content:flex-end}
+.range-wrap input[type=range]{width:130px;accent-color:var(--blue)}
+.range-wrap b{min-width:26px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
 .move-list{max-height:352px;overflow-y:auto;padding:0 12px 10px;scrollbar-width:thin}
 .move-item{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;color:var(--text);padding:8px 8px;border-radius:10px;cursor:pointer;text-align:left;font:400 12px var(--font-sans)}
 .move-item:hover{background:var(--card-soft)}
@@ -546,6 +552,7 @@ body.debug .debug-bar{display:flex}
 .pv-token{cursor:pointer;border-bottom:1px dashed transparent;border-radius:3px;transition:color .12s,border-color .12s}
 .pv-token:hover{color:var(--blue-ink);border-bottom-color:currentColor}
 .study-row .study-meta{color:var(--text-3);font-size:10px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.study-pv{grid-column:2/-1;font-size:10px;line-height:1.35;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cmd-out{width:100%;height:200px;resize:vertical;border:1px solid var(--line);border-radius:14px;background:var(--card-soft);color:var(--text-2);padding:10px;font:11px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;margin-bottom:8px}
 .cmd-row{display:flex;gap:6px;margin-bottom:8px}
 .cmd-row input{flex:1;min-width:0;height:34px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);padding:0 10px;font:12px ui-monospace,Menlo,monospace}
@@ -607,6 +614,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         <button data-act="size">棋盘大小</button>
         <button data-act="openingbook">开局库</button>
         <button data-act="edit">摆棋 / 编辑局面</button>
+        <button data-act="balance1">一步平衡点 <kbd>B</kbd></button>
+        <button data-act="balance2">二步平衡点 <kbd>Shift+B</kbd></button>
         <hr>
         <button data-act="about">关于</button>
       </div>
@@ -739,6 +748,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
           <div class="kv"><span>引擎评分</span><b id="analysisScore">均势</b></div>
           <div class="kv"><span>强制胜负</span><b id="forceResult">—</b></div>
         </div>
+        <div class="balance-row" aria-label="平衡点">
+          <button type="button" class="btn" data-act="balance1">一步平衡点 <kbd>B</kbd></button>
+          <button type="button" class="btn" data-act="balance2">二步平衡点 <kbd>Shift+B</kbd></button>
+        </div>
         <div class="study-panel" id="studyPanel" hidden>
           <div class="study-head"><span>多候选分析</span><em id="studyMeta"></em></div>
           <div class="study-list" id="studyList"></div>
@@ -798,6 +811,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     tuning: false, forceRetune: false, tune: null, forceCpu: false,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
+    handicap: 0, pondering: false, candRange: 3, stopSab: null, balance: null, balanceReq: 0,
     analysis: null, analysisReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
     swapFirstPending: false, swapFirstResolved: false,
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' },
@@ -821,7 +835,10 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const o = readSettings();
     if ([1, 3, 6, 10, 15, 30, 60].includes(Number(o.seconds))) S.seconds = Number(o.seconds);
     if ([4, 6, 8, 10, 12, 16].includes(Number(o.analyzeCount))) S.analyzeCount = Number(o.analyzeCount);
-    if ([1, 3, 5, 10, 15, 30].includes(Number(o.analyzeSeconds))) S.analyzeSeconds = Number(o.analyzeSeconds);
+    if ([0, 1, 3, 5, 10, 15, 30].includes(Number(o.analyzeSeconds))) S.analyzeSeconds = Number(o.analyzeSeconds);
+    if (Number.isFinite(Number(o.handicap))) S.handicap = Math.max(0, Math.min(100, Math.round(Number(o.handicap))));
+    if (Number.isFinite(Number(o.candRange))) S.candRange = Math.max(0, Math.min(5, Math.round(Number(o.candRange))));
+    if (typeof o.pondering === 'boolean') S.pondering = o.pondering;
     ['showNumbers', 'showCoords', 'showForbidden', 'showClock', 'showLog', 'showAnalysis'].forEach(k => { if (typeof o[k] === 'boolean') S[k] = o[k]; });
     if (BOARD_SKINS[o.boardSkin]) S.boardSkin = o.boardSkin;
     if (['direct', 'confirm', 'slide'].includes(o.tapMode)) S.tapMode = o.tapMode;
@@ -830,6 +847,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({
         seconds: S.seconds, analyzeCount: S.analyzeCount, analyzeSeconds: S.analyzeSeconds,
+        handicap: S.handicap, pondering: S.pondering, candRange: S.candRange,
         showNumbers: S.showNumbers, showCoords: S.showCoords, showForbidden: S.showForbidden,
         showClock: S.showClock, showLog: S.showLog, showAnalysis: S.showAnalysis,
         boardSkin: S.boardSkin, tapMode: S.tapMode
@@ -1502,14 +1520,16 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     }
     const a = S.analysis;
     panel.hidden = false;
-    meta.textContent = '根节点白胜率 ' + fmtPct(a.win) + ' · ' + Number(a.visits || 0).toLocaleString() + ' visits · ' + (a.elapsed / 1000).toFixed(1) + 's';
+    meta.textContent = '根节点白胜率 ' + fmtPct(a.win) + ' · ' + Number(a.visits || 0).toLocaleString() + ' visits · ' + (a.elapsed / 1000).toFixed(1) + 's' + (a.partial ? ' · 持续分析中' : '');
     list.innerHTML = a.candidates.map((c, i) => {
       const approxWin = Math.max(0, Math.min(1, .5 + Number(c.winLoss || 0) * .5));
-      return '<button type="button" class="study-row" data-act="study-pick:' + c.x + ',' + c.y + '">' +
+      const pvText = Array.isArray(c.pv) && c.pv.length ? c.pv.map(m => coord(m.x, m.y)).join(' → ') : '';
+      return '<button type="button" class="study-row" data-act="study-pick:' + c.x + ',' + c.y + '" title="' + (pvText ? '变化：' + pvText : '') + '">' +
         '<span class="study-rank" style="background:' + studyColor(i) + '">' + (i + 1) + '</span>' +
         '<b>' + coord(c.x, c.y) + '</b>' +
         '<span class="study-eval">白胜率≈' + (approxWin * 100).toFixed(1) + '%</span>' +
-        '<span class="study-meta">' + Number(c.visits || 0).toLocaleString() + ' visits · 先验 ' + (Number(c.policy || 0) * 100).toFixed(1) + '%</span></button>';
+        '<span class="study-meta">' + Number(c.visits || 0).toLocaleString() + ' visits · 先验 ' + (Number(c.policy || 0) * 100).toFixed(1) + '%</span>' +
+        (pvText ? '<span class="study-pv">' + escText(pvText) + '</span>' : '') + '</button>';
     }).join('');
   }
   function startStudy() {
@@ -1519,24 +1539,35 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (S.tuning) { toast('线程调优中，请稍候'); return; }
     const req = ++S.req;
     S.analysisReq = req; S.thinking = true; S.hint = null; S.analysis = null;
-    S.forceResult = null; S.previewMove = null; S.bestlineMoves = [];
+    S.forceResult = null; S.previewMove = null; S.bestlineMoves = []; S.balance = null;
+    const infinite = Number(S.analyzeSeconds) === 0;
+    if (infinite && (!S.stopSab || typeof SharedArrayBuffer === 'undefined')) { toast('当前浏览器不支持无限分析'); S.analysisReq = 0; S.thinking = false; return; }
+    if (infinite && S.stopSab) Atomics.store(new Int32Array(S.stopSab), 0, 0);
     $('thinking').classList.add('show');
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
-    worker.postMessage({type: 'analyze', req, moves, color: currentSide(), seconds: Number(S.analyzeSeconds) || 3, count: Number(S.analyzeCount) || 6});
-    appendLog('analyze · ' + (S.analyzeCount || 6) + ' candidates · ' + (S.analyzeSeconds || 3) + 's');
-    setStatus('正在分析候选…');
+    worker.postMessage({type: 'analyze', req, moves, color: currentSide(), seconds: infinite ? 1 : (Number(S.analyzeSeconds) || 3), infinite, count: Number(S.analyzeCount) || 6});
+    appendLog('analyze · ' + (S.analyzeCount || 6) + ' candidates · ' + (infinite ? '∞' : (S.analyzeSeconds || 3) + 's'));
+    setStatus(infinite ? '正在进行无限分析（可随时停止）…' : '正在分析候选…');
     updateEngineCard();
   }
   function stopStudy() {
+    if (S.balanceReq) {
+      S.req++; S.balanceReq = 0; S.balance = null; S.thinking = false;
+      $('thinking').classList.remove('show');
+      setStatus('已停止平衡点计算');
+      updateEngineCard();
+      toast('已停止平衡点计算');
+      return;
+    }
     if (!S.thinking || !S.analysisReq) { toast('当前没有进行中的分析'); return; }
+    if (S.stopSab) { try { Atomics.store(new Int32Array(S.stopSab), 0, 1); } catch (_) {} }
     S.req++; S.analysisReq = 0; S.thinking = false;
     $('thinking').classList.remove('show');
     setStatus('已停止分析');
     updateEngineCard();
-    toast('已停止分析（后台搜索收尾后释放）');
+    toast('已停止分析');
   }
-  function finishStudy(d, ms, visits, win) {
-    S.analysisReq = 0;
+  function collectStudyData(d, ms, visits, win) {
     const occupied = boardArray();
     const side = currentSide();
     const list = (Array.isArray(d.candidates) ? d.candidates : []).map(c => {
@@ -1544,23 +1575,131 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (m.x < 0 || m.y < 0 || m.x >= N || m.y >= N) return null;
       if (occupied[m.y * N + m.x]) return null;
       if ((S.rule === 'renju' || S.rule === 'soosorv') && side === 1 && forbiddenAt(m.x, m.y, 1)) return null;
-      return {x: m.x, y: m.y, visits: Number(c.visits) || 0, policy: Number(c.policy) || 0, winLoss: Number(c.winLoss) || 0};
+      const pv = (Array.isArray(c.pv) ? c.pv : [c.move]).map(p => {
+        const pm = parse(p); return (pm && pm.x >= 0 && pm.x < N && pm.y >= 0 && pm.y < N) ? pm : null;
+      }).filter(Boolean);
+      return {x: m.x, y: m.y, visits: Number(c.visits) || 0, policy: Number(c.policy) || 0, winLoss: Number(c.winLoss) || 0, pv};
     }).filter(Boolean);
     S.analysis = {
       win: Number.isFinite(win) ? win : .5, loss: Number(d.loss) || 0, winLoss: Number(d.winLoss) || 0,
-      visits: Number.isFinite(visits) ? visits : 0, elapsed: ms, side, candidates: list
+      visits: Number.isFinite(visits) ? visits : 0, elapsed: ms, side, candidates: list, partial: !!d.partial
     };
-    S.forceResult = Number.isFinite(Number(d.vcfResult)) ? { result: Number(d.vcfResult), steps: Number(d.vcfSteps) || 0 } : null;
+    S.forceResult = Number.isFinite(Number(d.vcfResult)) ? { result: Number(d.vcfResult), steps: Number(d.vcfSteps) || 0, oppResult: Number(d.vcfOppResult), oppSteps: Number(d.vcfOppSteps) || 0 } : null;
     const lastM = S.moves[S.moves.length - 1];
     if (S.cursor === S.moves.length && lastM && (lastM.win == null || !Number.isFinite(Number(lastM.win))) && Number.isFinite(win)) lastM.win = win;
-    S.bestline = list.length ? list.map((c, i) => (i + 1) + '.' + coord(c.x, c.y)).join(' → ') : '无可用候选';
-    S.bestlineMoves = [];
+    if (list.length && list[0].pv && list[0].pv.length) {
+      S.bestline = list[0].pv.map(p => coord(p.x, p.y)).join(' → ');
+      S.bestlineMoves = list[0].pv.slice(0, 12);
+    } else {
+      S.bestline = list.length ? list.map((c, i) => (i + 1) + '.' + coord(c.x, c.y)).join(' → ') : '无可用候选';
+      S.bestlineMoves = [];
+    }
     $('winrate').textContent = fmtPct(S.analysis.win);
     $('visits').textContent = S.analysis.visits.toLocaleString();
     $('nps').textContent = Math.round(S.analysis.visits / Math.max(0.001, ms / 1000)) + '/s';
+    return list;
+  }
+  function finishStudy(d, ms, visits, win) {
+    S.analysisReq = 0;
+    const list = collectStudyData(d, ms, visits, win);
     appendLog('study · ' + list.length + ' candidates · ' + S.analysis.visits + ' visits');
     setStatus('分析完成 · ' + list.length + ' 个候选');
     updateAll();
+  }
+  function updateStudyPartial(d, ms, visits, win) {
+    collectStudyData(d, ms, visits, win);
+    $('thinkTime').textContent = (ms / 1000).toFixed(1) + 's';
+    setStatus('无限分析中 · ' + S.analysis.visits.toLocaleString() + ' visits（点击“停止分析”结束）');
+    updateAll();
+  }
+  function balanceRequest(movesCsv, count, seconds) {
+    const req = ++S.req;
+    S.balanceReq = req; S.thinking = true;
+    $('thinking').classList.add('show');
+    $('thinking').querySelector('span:last-child').textContent = 'KataGomo 正在计算平衡点…';
+    worker.postMessage({type: 'analyze', req, moves: movesCsv, color: currentSide(), seconds, count});
+    updateEngineCard();
+  }
+  function startBalance(mode) {
+    if (!S.ready || !worker) { toast('引擎尚未就绪'); return; }
+    if (S.thinking) { toast('请等待当前搜索结束'); return; }
+    if (S.editMode) { toast('摆棋模式不计算平衡点'); return; }
+    if (S.tuning) { toast('线程调优中，请稍候'); return; }
+    if (openingActive()) { toast('开局协议流程中不支持平衡点'); return; }
+    if (S.cursor !== S.moves.length) { toast('请先回到棋谱末尾'); return; }
+    if (S.gameOver) { toast('棋局已结束'); return; }
+    S.balance = {mode: Number(mode) || 1, stage: 'initial', list: [], results: [], idx: 0, cur: null};
+    const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
+    const sec = Number(S.analyzeSeconds) > 0 ? Math.max(1, Math.min(Number(S.analyzeSeconds), 5)) : 3;
+    setStatus(mode === 2 ? '正在寻找二步平衡点…' : '正在寻找一步平衡点…');
+    appendLog('balance · ' + (mode === 2 ? 'two-step' : 'one-step'));
+    balanceRequest(moves, 10, sec);
+  }
+  function runNextBalanceEval() {
+    const b = S.balance; if (!b) return;
+    if (b.idx >= b.list.length) { finishBalanceApply(); return; }
+    const cand = b.list[b.idx];
+    const reply = cand.pv && cand.pv[1] ? cand.pv[1] : null;
+    if (!reply) { b.results.push({cand, reply: null, winLoss: cand.winLoss}); b.idx++; runNextBalanceEval(); return; }
+    const side = currentSide();
+    const seq = S.moves.slice(0, S.cursor).map(m => ({x: m.x, y: m.y, c: m.c}));
+    seq.push({x: cand.x, y: cand.y, c: side});
+    seq.push({x: reply.x, y: reply.y, c: 3 - side});
+    b.stage = 'eval'; b.cur = {cand, reply};
+    const csv = seq.map(m => coord(m.x, m.y) + ':' + m.c).join(',');
+    const sec = Math.max(1, Math.min(Number(S.analyzeSeconds) || 3, 4));
+    setStatus('二步平衡点 · 评估候选 ' + (b.idx + 1) + '/' + b.list.length + ' · ' + coord(cand.x, cand.y) + ' → ' + coord(reply.x, reply.y));
+    balanceRequest(csv, 4, sec);
+  }
+  function finishBalanceApply() {
+    const b = S.balance; if (!b) return;
+    S.balance = null; S.thinking = false; $('thinking').classList.remove('show');
+    if (b.mode === 1) {
+      if (!b.list.length) { setStatus('没有可用的平衡点候选'); toast('没有可用候选'); updateEngineCard(); return; }
+      const best = b.list.reduce((a, c) => Math.abs(c.winLoss) < Math.abs(a.winLoss) ? c : a);
+      const wr = Math.max(0, Math.min(1, .5 + best.winLoss * .5));
+      const side = currentSide();
+      const made = applyMove(best.x, best.y, side, false);
+      if (made) {
+        setStatus('一步平衡点 <b>' + coord(best.x, best.y) + '</b> · 估计白胜率 ' + fmtPct(wr));
+        toast('一步平衡点 ' + coord(best.x, best.y) + ' · 白胜率≈' + (wr * 100).toFixed(1) + '%');
+        if (!S.gameOver) maybeAI();
+      }
+      return;
+    }
+    if (!b.results.length) { setStatus('没有可用的二步平衡点候选'); toast('没有可用候选'); updateEngineCard(); return; }
+    const best = b.results.reduce((a, c) => Math.abs(c.winLoss) < Math.abs(a.winLoss) ? c : a);
+    const wr = Math.max(0, Math.min(1, .5 + best.winLoss * .5));
+    const side = currentSide();
+    const made1 = applyMove(best.cand.x, best.cand.y, side, false);
+    let made2 = null;
+    if (made1 && best.reply) made2 = applyMove(best.reply.x, best.reply.y, 3 - side, false);
+    setStatus('二步平衡点 <b>' + coord(best.cand.x, best.cand.y) + (best.reply ? ' → ' + coord(best.reply.x, best.reply.y) : '') + '</b> · 估计白胜率 ' + fmtPct(wr));
+    toast('二步平衡点 ' + coord(best.cand.x, best.cand.y) + (best.reply ? ' → ' + coord(best.reply.x, best.reply.y) : '') + ' · 白胜率≈' + (wr * 100).toFixed(1) + '%');
+    if (!S.gameOver) maybeAI();
+  }
+  function handleBalanceResult(d, ms, visits, win) {
+    const b = S.balance;
+    if (!b) return;
+    if (d.error) { S.balance = null; setStatus('平衡点计算失败：' + d.error); toast('平衡点计算失败'); updateEngineCard(); return; }
+    if (b.stage === 'eval') {
+      const cur = b.cur;
+      b.results.push({cand: cur.cand, reply: cur.reply, winLoss: Number(d.winLoss) || 0, win: Number(d.win) || 0.5});
+      b.idx++;
+      if (b.idx < b.list.length) runNextBalanceEval();
+      else finishBalanceApply();
+      return;
+    }
+    const list = collectStudyData(d, ms, visits, win);
+    if (!list.length) { S.balance = null; setStatus('没有可用的平衡点候选'); updateEngineCard(); return; }
+    if (b.mode === 1) {
+      b.list = list;
+      finishBalanceApply();
+    } else {
+      b.list = list.slice(0, Math.min(4, list.length));
+      b.idx = 0; b.results = [];
+      runNextBalanceEval();
+    }
   }
   function updateEditBar() {
     const bar = $('editBar'); if (!bar) return;
@@ -1594,7 +1733,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
   function forceText(f) {
     if (!f) return '—';
     if (f.result === 1) return f.steps > 0 ? 'VCF +' + f.steps : 'VCF 胜';
-    if (f.result === 3) return 'VCF 超限';
+    if (Number(f.oppResult) === 1) return f.oppSteps > 0 ? 'VCF -' + f.oppSteps : 'VCF 负';
+    if (f.result === 3 || Number(f.oppResult) === 3) return 'VCF 超限';
     return '无 VCF';
   }
   function renderBestline() {
@@ -1631,12 +1771,13 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     $('forceResult').textContent = forceText(S.forceResult);
     $('engState').textContent = S.thinking ? '搜索中' : S.ready ? '就绪' : '装载中';
     $('engState').classList.toggle('live', S.ready && !S.thinking);
-    if (S.thinking) $('thinking').querySelector('span:last-child').textContent = S.analysisReq ? 'KataGomo 正在分析候选…' : 'KataGomo 正在搜索…';
+    if (S.thinking) $('thinking').querySelector('span:last-child').textContent = S.balanceReq ? 'KataGomo 正在计算平衡点…' : S.analysisReq ? 'KataGomo 正在分析候选…' : 'KataGomo 正在搜索…';
     $('depth').textContent = atEnd && S.analysis.candidates ? S.analysis.candidates.length + ' 个' : '—';
     const studyBtn = $('studyBtn');
     if (studyBtn) {
-      studyBtn.textContent = S.analysisReq ? '停止分析' : '开始分析';
-      studyBtn.dataset.act = S.analysisReq ? 'study-stop' : 'study';
+      const activeStudy = !!(S.analysisReq || S.balanceReq);
+      studyBtn.textContent = activeStudy ? '停止分析' : '开始分析';
+      studyBtn.dataset.act = activeStudy ? 'study-stop' : 'study';
     }
     const t = $('analysisBox');
     if (!S.showAnalysis) t.setAttribute('hidden', ''); else t.removeAttribute('hidden');
@@ -1949,6 +2090,13 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (S.cursor !== S.moves.length) return;
     if (S.turn === S.ai) setTimeout(aiMove, 80);
   }
+  function ponderSeconds() { return Math.max(2, Math.min(30, Number(S.seconds) || 5)); }
+  function stopPonder() { if (worker && S.ready) { try { worker.postMessage({type:'stopponder'}); } catch (_) {} } }
+  function maybePonder() {
+    if (!S.pondering || !S.ready || !worker || S.thinking || S.gameOver || S.editMode) return;
+    if (S.cursor !== S.moves.length || S.turn !== S.human || openingActive()) return;
+    try { worker.postMessage({type:'ponder'}); } catch (_) {}
+  }
   function aiMove() {
     if (!S.ready || S.thinking || S.gameOver || S.editMode) return;
     if (S.cursor !== S.moves.length || S.turn !== S.ai) return;
@@ -1989,9 +2137,18 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         }
       }
       scheduleReview(60);
+      if (!S.thinking && S.pondering) setTimeout(maybePonder, 120);
       return;
     }
     if (d.req !== S.req || !S.thinking) return;
+    if (d.partial) {
+      if (d.req === S.analysisReq) {
+        const pms = Number(d.elapsed) || 0;
+        const pvisits = Number.isFinite(Number(d.newVisits)) ? Number(d.newVisits) : (Number(d.visits) || 0);
+        updateStudyPartial(d, pms, pvisits, Number(d.win));
+      }
+      return;
+    }
     S.thinking = false;
     const forcedMove = !!S.forceEngineMove;
     const moveColor = S.pendingMoveColor || S.ai;
@@ -2016,7 +2173,8 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     S.previewMove = null;
     if (d.req !== S.analysisReq && d.kind !== 'choice' && d.kind !== 'analyze') S.forceResult = null;
     appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${visits} visits · ${(ms / 1000).toFixed(1)}s`);
-    if (d.error) { S.analysisReq = 0; setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
+    if (d.error) { S.analysisReq = 0; S.balanceReq = 0; S.balance = null; setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
+    if (d.req === S.balanceReq) { S.balanceReq = 0; handleBalanceResult(d, ms, visits, win); return; }
     if (d.req === S.analysisReq) { finishStudy(d, ms, visits, win); return; }
     if (d.kind === 'choice') {
       if (d.error) { setStatus('引擎选色失败，使用启发式选色'); soosorvFirstChoose(); return; }
@@ -2065,6 +2223,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       updateAll();
       if (!forcedMove) maybeAI();
       scheduleReview(160);
+      if (!forcedMove && !S.gameOver && S.turn === S.human && S.pondering) setTimeout(maybePonder, 320);
     }
   }
 
@@ -2113,7 +2272,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const cand = t.cands[t.idx];
     t.cur = cand; t.req = ++S.req;
     setLoad('正在自动调优线程', `测试 ${cand} 线程（${t.idx + 1}/${t.cands.length}）…`, 92 + Math.round(t.idx / t.cands.length * 5));
-    worker.postMessage({type: 'retune', threads: cand});
+    worker.postMessage({type: 'retune', threads: cand, handicap: S.handicap, candRange: S.candRange, ponderTime: ponderSeconds()});
   }
   function onRetuneDone(d) {
     const t = S.tune; if (!t) return;
@@ -2153,7 +2312,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     writeTune(best, t.scores, S.backend, false);
     setLoad('正在自动调优线程', `最优 ${best} 线程（${Math.max(0, Math.round(bestScore))} visits/s），正在应用…`, 98);
     t.finalizing = true;
-    worker.postMessage({type: 'retune', threads: best});
+    worker.postMessage({type: 'retune', threads: best, handicap: S.handicap, candRange: S.candRange, ponderTime: ponderSeconds()});
   }
   async function initWorker() {
     S.nnFallback = '';
@@ -2182,12 +2341,13 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     const gen = ++S.workerGen;
     if (worker) { try { worker.terminate(); } catch (_) {} }
     S.req++;
-    S.thinking = false;
+    S.thinking = false; S.balance = null; S.balanceReq = 0;
+    if (!S.stopSab && typeof SharedArrayBuffer !== 'undefined') { try { S.stopSab = new SharedArrayBuffer(4); } catch (_) { S.stopSab = null; } }
     S.tuning = false; S.tune = null;
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule92');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule93');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);
@@ -2322,7 +2482,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { try{ localStorage.setItem('kgErr', JSON.stringify({msg:e.message,file:e.filename,line:e.lineno,col:e.colno,stack:String(e.error&&e.error.stack||''),t:Date.now()})); }catch(_){} appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu, touchPoints: Number(navigator.maxTouchPoints)||0});
+    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, ponderTime: ponderSeconds()});
   }
 
   // ---------- new/seek/undo ----------
@@ -2331,6 +2491,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     cancelReview();
     clearChartTip();
     S.pendingMove = null; S.previewMove = null; S.bestlineMoves = []; S.forceResult = null;
+    S.balance = null; S.balanceReq = 0; stopPonder();
     S.moves = []; S.cursor = 0; S.redo = []; S.gameOver = false;
     S.editMode = false; S.editColor = 'auto'; clearStudy();
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
@@ -2370,6 +2531,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function seek(i, keepReplay) {
     if (!keepReplay) stopReplay(true);
+    stopPonder();
     if (S.chartHover != null && S.chartHover !== i) clearChartTip();
     i = Math.max(0, Math.min(S.moves.length, i));
     const atEnd = i === S.moves.length;
@@ -2388,6 +2550,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function undo() {
     if (!S.moves.length) return;
+    stopPonder();
     if (S.cursor <= 0) { toast('已在开局，没有可悔的着法'); return; }
     stopReplay(true);
     clearChartTip();
@@ -2414,6 +2577,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function redo() {
     if (!S.redo.length) return;
+    stopPonder();
     if (S.cursor !== S.moves.length) return;
     stopReplay(true);
     clearChartTip();
@@ -2805,18 +2969,25 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function switchRow(key, label) {
     return '<div class="set-row"><span class="label">' + label + '</span><label class="switch"><input type="checkbox" data-sw="' + key + '" ' + (S[key] ? 'checked' : '') + '><span class="track"></span></label></div>';
   }
+  function modalRange(key, min, max, step, suffix) {
+    const v = Number(S[key]) || 0;
+    return '<div class="range-wrap"><input type="range" data-range="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '"><b>' + v + (suffix || '') + '</b></div>';
+  }
   function settingsHTML() {
     const skins = Object.keys(BOARD_SKINS).map(k => [k, BOARD_SKINS[k].name]);
     return '<div class="set-note">首次启动会自动测试 ' + TUNE_CANDS.join(' / ') + ' 线程并记住本机最优值；也可以手动改线程数。线程数修改后需要重新装载引擎。以下设置会自动保存在本机浏览器。</div>' +
       '<div class="set-row"><span class="label">每步限时</span>' + modalSeg('seconds', [[1, '1s'], [3, '3s'], [6, '6s'], [10, '10s'], [15, '15s'], [30, '30s'], [60, '60s']]) + '</div>' +
       '<div class="set-row"><span class="label">线程数</span>' + modalSeg('threads', THREAD_OPTS.map(function(t){return [t, String(t)];})) + '</div>' +
       '<div class="set-row"><span class="label">自动调优</span><button type="button" class="btn wide" data-act="retune-threads" style="height:30px;padding:0 12px;font-size:12px">重新测试 ' + TUNE_CANDS.join(' / ') + ' 线程</button></div>' +
+      '<div class="set-row"><span class="label">棋力限制</span>' + modalRange('handicap', 0, 100, 5) + '</div>' +
+      '<div class="set-row"><span class="label">选点范围</span>' + modalSeg('candRange', [[0, '两圈'], [1, '两圈半'], [2, '三圈'], [3, '三圈半'], [4, '四圈'], [5, '全盘']]) + '</div>' +
       '<div class="set-row"><span class="label">分析候选数</span>' + modalSeg('analyzeCount', [[4, '4'], [6, '6'], [8, '8'], [10, '10'], [12, '12'], [16, '16']]) + '</div>' +
-      '<div class="set-row"><span class="label">分析限时</span>' + modalSeg('analyzeSeconds', [[1, '1s'], [3, '3s'], [5, '5s'], [10, '10s'], [15, '15s'], [30, '30s']]) + '</div>' +
+      '<div class="set-row"><span class="label">分析限时</span>' + modalSeg('analyzeSeconds', [[1, '1s'], [3, '3s'], [5, '5s'], [10, '10s'], [15, '15s'], [30, '30s'], [0, '∞']]) + '</div>' +
       '<div class="set-row"><span class="label">棋盘主题</span>' + modalSeg('boardSkin', skins) + '</div>' +
       '<div class="set-row"><span class="label">移动端落子</span>' + modalSeg('tapMode', [['direct', '直接落子'], ['confirm', '二次确认'], ['slide', '滑动确认']]) + '</div>' +
-      '<div class="set-row"><span class="label">最大深度</span><span class="value">由引擎限时控制 · 当前不可设</span></div>' +
-      '<div class="set-row"><span class="label">哈希表大小</span><span class="value">browser cache · 固定</span></div>' +
+      switchRow('pondering', '后台思考（Pondering）') +
+      '<div class="set-row"><span class="label">哈希表 / 搜索树</span><span class="value">浏览器动态内存 · 自动管理</span></div>' +
+      '<div class="set-note">棋力限制 0 为最强，100 为最弱（降低搜索预算并增加落子随机性）。后台思考会在你思考时预先计算，需要重新装载后完全生效。</div>' +
       switchRow('showNumbers', '显示手数') + switchRow('showCoords', '显示坐标') +
       switchRow('showForbidden', '显示禁手') + switchRow('showClock', '显示棋钟') +
       switchRow('showLog', '显示日志') + switchRow('showAnalysis', '显示分析') +
@@ -2829,9 +3000,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       const on = seg.querySelector('.on');
       if (on) {
         const key = seg.dataset.seg, val = on.dataset.val;
-        S[key] = (key === 'seconds' || key === 'threads' || key === 'level' || key === 'analyzeCount' || key === 'analyzeSeconds') ? Number(val) : val;
+        S[key] = (key === 'seconds' || key === 'threads' || key === 'level' || key === 'analyzeCount' || key === 'analyzeSeconds' || key === 'handicap' || key === 'candRange') ? Number(val) : val;
       }
     });
+    body.querySelectorAll('[data-range]').forEach(inp => { S[inp.dataset.range] = Number(inp.value) || 0; });
     body.querySelectorAll('[data-sw]').forEach(inp => { S[inp.dataset.sw] = inp.checked; });
     writeSettings();
     syncPreferenceUI();
@@ -2842,7 +3014,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       writeTune(S.threads, {}, S.backend, true);
       toast('线程已改为 ' + S.threads + '，正在重新装载引擎');
       initWorker();
-    } else toast('设置已应用');
+    } else {
+      if (worker && S.ready) {
+        try { worker.postMessage({type:'options', handicap: S.handicap, candRange: S.candRange, ponderTime: ponderSeconds()}); } catch (_) {}
+      }
+      if (!S.pondering) stopPonder(); else if (S.ready && !S.thinking && S.turn === S.human) setTimeout(maybePonder, 80);
+      toast('设置已应用');
+    }
   }
   function rulesHTML() {
     const list = [
@@ -3008,11 +3186,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'resource': {
         const tune = readTune();
         const ts = tune && tune.scores ? Object.keys(tune.scores).map(k => k + ' 线程 ' + tune.scores[k] + '/s').join('，') : '';
-        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
+        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
-      case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>Home / End</b> 首步 / 末步<br><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>空格</b> 开始/停止多候选分析<br><b>A</b> 开始/停止多候选分析<br><b>P</b> 回放 / 停止回放<br><b>`</b> 打开命令控制台</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
+      case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>Home / End</b> 首步 / 末步<br><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>空格</b> 开始/停止多候选分析<br><b>A</b> 开始/停止多候选分析<br><b>B / Shift+B</b> 一步 / 二步平衡点<br><b>P</b> 回放 / 停止回放<br><b>`</b> 打开命令控制台</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
       case 'hint': askEngine('hint'); break;
+      case 'balance1': startBalance(1); break;
+      case 'balance2': startBalance(2); break;
       case 'undo': undo(); break;
       case 'redo': redo(); break;
       case 'first': seek(0); break;
@@ -3260,6 +3440,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const idx = Math.round((e.clientX - r.left - 30) / Math.max(1, r.width - 44) * Math.max(1, S.moves.length));
     seek(Math.max(0, Math.min(S.moves.length, idx)));
   });
+  document.addEventListener('input', e => {
+    if (e.target && e.target.matches && e.target.matches('[data-range]')) {
+      const b = e.target.parentElement && e.target.parentElement.querySelector('b');
+      if (b) b.textContent = e.target.value;
+    }
+  });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       if (!$('modal').hidden) { e.preventDefault(); closeModal(); return; }
@@ -3281,6 +3467,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     else if (e.key.toLowerCase() === 'u') undo();
     else if (e.key.toLowerCase() === 'r') newGame();
     else if (e.key.toLowerCase() === 'a') { if (S.analysisReq) stopStudy(); else startStudy(); }
+    else if (e.key.toLowerCase() === 'b') { e.preventDefault(); startBalance(e.shiftKey ? 2 : 1); }
     else if (e.key.toLowerCase() === 'p') toggleReplay();
     else if (e.key === 'Enter') askEngine('hint');
   });

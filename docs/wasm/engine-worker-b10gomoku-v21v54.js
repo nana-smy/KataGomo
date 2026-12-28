@@ -1,7 +1,7 @@
 const KG_VER='r15';
 importScripts('dist/gpu/katago.js?v='+KG_VER);
 let M=null, ready=false, board=15, gRule='freestyle', gModelPath='/model.bin.gz';
-let LAST_N=1, gpuWorker=null, gpuSAB=null, GPUReady=false, SAB=null, CTRL=null, F32=null;
+let LAST_N=1, gpuWorker=null, gpuSAB=null, GPUReady=false, SAB=null, CTRL=null, F32=null, STOP_CTRL=null;
 const GPU_IN=4;
 // v81: 槽位默认由本地启发式（Eigen/无GPU路径），GPU 路径以 gpu-worker 回传的 slots 为准
 let TOUCH_POINTS=-1;
@@ -44,6 +44,7 @@ self.onmessage=async(e)=>{
   try{
     if(d.type==='init'){
       board=d.board||15;
+      if(d.stopSab){try{STOP_CTRL=new Int32Array(d.stopSab);}catch(e){STOP_CTRL=null;}}
       if(d.touchPoints!==undefined){TOUCH_POINTS=Number(d.touchPoints)||0;if(!GPUReady){} }
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu && !d.forceCpu){
@@ -97,6 +98,9 @@ self.onmessage=async(e)=>{
       const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[mpath,'/gtp.cfg',board,Math.min(SLOTS,Math.max(1,Number(d.threads)||8)),ruleId]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
       let basicRule=-1; try{basicRule=M.ccall('kg_get_basic_rule','number',[],[]);}catch(e){}
+      try{M.ccall('kg_set_handicap','number',['number'],[Number(d.handicap)||0]);}catch(e){}
+      try{M.ccall('kg_set_ponder_time','number',['number'],[Number(d.ponderTime)||5]);}catch(e){}
+      try{M.ccall('kg_set_candidate_range','number',['number'],[(d.candRange===undefined?5:Number(d.candRange))]);}catch(e){}
       if(GPUReady && gpuWorker) gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer});
       self.Module=M; self.Module.kgGpuEval=self.kgGpuEval; M.kgGpuEval=self.kgGpuEval;
     try{postMessage({type:'debug',text:'modFn='+(typeof self.Module.kgGpuEval)+' mFn='+(typeof M.kgGpuEval)+' basicRule='+basicRule});}catch(e){}
@@ -110,8 +114,28 @@ self.onmessage=async(e)=>{
         const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[gModelPath,'/gtp.cfg',board,nt,gRule]);
         if(rc!==0){postMessage({type:'retune-done',ok:false,error:M.ccall('kg_last_error','string',[],[]),threads:nt});return;}
         let basicRule=-1; try{basicRule=M.ccall('kg_get_basic_rule','number',[],[]);}catch(e){}
+        try{M.ccall('kg_set_handicap','number',['number'],[Number(d.handicap)||0]);}catch(e){}
+        try{M.ccall('kg_set_ponder_time','number',['number'],[Number(d.ponderTime)||5]);}catch(e){}
+        try{M.ccall('kg_set_candidate_range','number',['number'],[(d.candRange===undefined?5:Number(d.candRange))]);}catch(e){}
         postMessage({type:'retune-done',ok:true,threads:nt,basicRule});
       }catch(err){postMessage({type:'retune-done',ok:false,error:String(err&&err.message||err),threads:d.threads});}
+      return;
+    }
+    if(d.type==='options'){
+      if(M){
+        try{if(d.handicap!==undefined)M.ccall('kg_set_handicap','number',['number'],[Number(d.handicap)||0]);}catch(e){}
+        try{if(d.ponderTime!==undefined)M.ccall('kg_set_ponder_time','number',['number'],[Number(d.ponderTime)||5]);}catch(e){}
+        try{if(d.candRange!==undefined)M.ccall('kg_set_candidate_range','number',['number'],[Number(d.candRange)]);}catch(e){}
+      }
+      postMessage({type:'options-ok'});return;
+    }
+    if(d.type==='ponder'){
+      if(!ready||!M){postMessage({type:'ponder-ok',ok:false});return;}
+      try{M.ccall('kg_ponder','number',[],[]);postMessage({type:'ponder-ok',ok:true});}catch(e){postMessage({type:'ponder-ok',ok:false,error:String(e)});}
+      return;
+    }
+    if(d.type==='stopponder'){
+      if(M){try{M.ccall('kg_stop_search','number',[],[]);}catch(e){}}
       return;
     }
     if(d.type==='reset'){ if(ready&&M){ try{M.ccall('kg_reset','number',[],[]);postMessage({type:'reset-ok'});}catch(e){postMessage({type:'reset-err',error:String(e)});} } return; }
@@ -119,6 +143,32 @@ self.onmessage=async(e)=>{
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
       const t0=performance.now();
       const count=Math.max(1,Math.min(16,Number(d.count)||8));
+      const inf=!!d.infinite || Number(d.seconds)<=0;
+      if(inf && !STOP_CTRL){
+        const raw=M.ccall('kg_analyze','string',['string','number','number','number'],[d.moves||'',d.color||1,30,count]);
+        let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
+        result.req=d.req;result.kind=d.mode==='choice'?'choice':'analyze';result.elapsed=Math.round(performance.now()-t0);result.infinite=true;
+        if(result.error)result.error=String(result.error).slice(0,200);
+        postMessage({type:'result',...result});return;
+      }
+      if(inf && STOP_CTRL){
+        Atomics.store(STOP_CTRL,0,0);
+        let raw=M.ccall('kg_analyze','string',['string','number','number','number'],[d.moves||'',d.color||1,1.0,count]);
+        let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
+        if(!result.error){
+          for(let chunk=0;chunk<3600;chunk++){
+            result.req=d.req;result.kind=d.mode==='choice'?'choice':'analyze';result.elapsed=Math.round(performance.now()-t0);result.partial=true;result.infinite=true;
+            postMessage({type:'result',...result});
+            if(Atomics.load(STOP_CTRL,0)===1)break;
+            raw=M.ccall('kg_analyze_continue','string',['number','number'],[1.0,count]);
+            try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
+            if(result.error)break;
+          }
+        }
+        result.req=d.req;result.kind=d.mode==='choice'?'choice':'analyze';result.elapsed=Math.round(performance.now()-t0);result.partial=false;result.infinite=true;result.stopped=!!STOP_CTRL&&Atomics.load(STOP_CTRL,0)===1;
+        if(result.error)result.error=String(result.error).slice(0,200);
+        postMessage({type:'result',...result});return;
+      }
       const raw=M.ccall('kg_analyze','string',['string','number','number','number'],[d.moves||'',d.color||1,Number(d.seconds)||3,count]);
       let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
       result.req=d.req;result.kind=d.mode==='choice'?'choice':'analyze';result.elapsed=Math.round(performance.now()-t0);
