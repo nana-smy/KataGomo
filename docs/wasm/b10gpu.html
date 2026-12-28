@@ -433,6 +433,7 @@ body.debug .debug-bar{display:flex}
 .rule-opt .rdesc{font-size:10px;color:var(--text-3)}
 .rule-opt input{accent-color:var(--blue)}
 .load-text{width:100%;height:180px;resize:vertical;border:1px solid var(--line);border-radius:14px;background:var(--card-soft);color:var(--text);padding:10px;font:12px/1.6 ui-monospace,Menlo,monospace}
+.gif-input{width:96px;height:34px;border:1px solid var(--line);border-radius:10px;background:var(--card-soft);color:var(--text);padding:0 10px;font:500 13px var(--font-sans);text-align:right}
 .load-file{font-size:12px;color:var(--text-2);padding:6px 2px 10px}
 .about-box{font-size:12px;line-height:1.8;color:var(--text-2);padding:4px 8px}
 .about-box b{color:var(--text)}
@@ -609,6 +610,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
         <button data-act="copy">复制棋谱</button>
         <button data-act="share">局面代码 / 分享</button>
         <button data-act="export-jpeg">导出局面图片</button>
+        <button data-act="export-gif">导出 GIF 动图</button>
         <hr>
         <button data-act="rule">规则设置</button>
         <button data-act="size">棋盘大小</button>
@@ -812,6 +814,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
     handicap: 0, pondering: false, candRange: 3, stopSab: null, balance: null, balanceReq: 0,
+    gpuModel: 'model.b10gomoku3', hashPow: 20, lang: 'zh',
     analysis: null, analysisReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
     swapFirstPending: false, swapFirstResolved: false,
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' },
@@ -839,6 +842,9 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (Number.isFinite(Number(o.handicap))) S.handicap = Math.max(0, Math.min(100, Math.round(Number(o.handicap))));
     if (Number.isFinite(Number(o.candRange))) S.candRange = Math.max(0, Math.min(5, Math.round(Number(o.candRange))));
     if (typeof o.pondering === 'boolean') S.pondering = o.pondering;
+    if (o.gpuModel === 'model.b10gomoku3' || o.gpuModel === 'model.b10gomoku2') S.gpuModel = o.gpuModel;
+    if ([16, 17, 18, 19, 20].includes(Number(o.hashPow))) S.hashPow = Number(o.hashPow);
+    if (o.lang === 'zh' || o.lang === 'en') S.lang = o.lang;
     ['showNumbers', 'showCoords', 'showForbidden', 'showClock', 'showLog', 'showAnalysis'].forEach(k => { if (typeof o[k] === 'boolean') S[k] = o[k]; });
     if (BOARD_SKINS[o.boardSkin]) S.boardSkin = o.boardSkin;
     if (['direct', 'confirm', 'slide'].includes(o.tapMode)) S.tapMode = o.tapMode;
@@ -848,11 +854,96 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({
         seconds: S.seconds, analyzeCount: S.analyzeCount, analyzeSeconds: S.analyzeSeconds,
         handicap: S.handicap, pondering: S.pondering, candRange: S.candRange,
+        gpuModel: S.gpuModel, hashPow: S.hashPow, lang: S.lang,
         showNumbers: S.showNumbers, showCoords: S.showCoords, showForbidden: S.showForbidden,
         showClock: S.showClock, showLog: S.showLog, showAnalysis: S.showAnalysis,
         boardSkin: S.boardSkin, tapMode: S.tapMode
       }));
     } catch (_) {}
+  }
+  const I18N_EN = {
+    '五子棋': 'Gomoku',
+    '十五路 · FREESTYLE · KataGomo WASM · Miuix': '15×15 · FREESTYLE · KataGomo WASM · Miuix',
+    '引擎就绪': 'Engine Ready',
+    '引擎错误': 'Engine Error',
+    '游戏': 'Game', '执子': 'Side', '显示': 'Display', '语言 · 简体中文': 'Language · 简体中文', '设置': 'Settings', '帮助': 'Help',
+    '新建棋局': 'New Game', '载入 SGF': 'Load SGF', '保存 SGF': 'Save SGF', '复制棋谱': 'Copy Game', '局面代码 / 分享': 'Position Code / Share',
+    '导出局面图片': 'Export Position Image', '导出 GIF 动图': 'Export Animated GIF', '规则设置': 'Rules', '棋盘大小': 'Board Size', '开局库': 'Openings',
+    '摆棋 / 编辑局面': 'Setup / Edit Position', '一步平衡点': '1-move Balance', '二步平衡点': '2-move Balance', '关于': 'About',
+    '人执黑 · AI 执白': 'Human Black · AI White', '人执白 · AI 执黑': 'Human White · AI Black', '交换执子': 'Swap Sides', '认输': 'Resign', '提和': 'Offer Draw',
+    '显示手数': 'Show Move Numbers', '隐藏手数': 'Hide Move Numbers', '显示坐标': 'Show Coordinates', '隐藏坐标': 'Hide Coordinates',
+    '显示禁手': 'Show Forbidden', '隐藏禁手': 'Hide Forbidden', '显示棋钟': 'Show Clock', '隐藏棋钟': 'Hide Clock',
+    '显示日志': 'Show Log', '隐藏日志': 'Hide Log', '显示分析': 'Show Analysis', '隐藏分析': 'Hide Analysis',
+    '引擎设置': 'Engine Settings', '资源与线程': 'Resources & Threads', '快捷键': 'Shortcuts', '关于 KataGomo WASM': 'About KataGomo WASM',
+    '规则与协议': 'Rules & Protocol', '命令控制台': 'Command Console', '对局': 'Game', '手': 'moves',
+    '黑行 · FREESTYLE': 'Black · FREESTYLE', '白行 · FREESTYLE': 'White · FREESTYLE',
+    '正在装载 KataGomo': 'Loading KataGomo', '加载搜索基线模型…': 'Loading search model…',
+    '落子': 'Play', '点击棋盘开始': 'Click board to start', '悔棋': 'Undo', '重做': 'Redo', '新局': 'New Game', 'AI 提示': 'AI Hint', '开始分析': 'Analyze', '停止分析': 'Stop',
+    '摆棋：': 'Setup:', '交替': 'Alternate', '黑子': 'Black', '白子': 'White', '橡皮': 'Eraser', '清空': 'Clear',
+    '旋转90°': 'Rotate 90°', '左右翻转': 'Flip H', '上下翻转': 'Flip V',
+    '智子式复盘': 'AI Review', '胜率曲线': 'Win Rate Curve', '白方胜率': 'White win rate', '黑方胜率': 'Black win rate',
+    '点击曲线可跳到对应手数': 'Click curve to jump to a move', '对局双方': 'Players', '菜单「执子」可切换': 'Switch in Side menu',
+    '你执黑': 'You are Black', '你执白': 'You are White', '行棋': 'To play', '白': 'White', '黑': 'Black',
+    '新局开始 · 黑先 · 你执黑': 'New game · Black to play', '引擎': 'Engine', '就绪': 'Ready', '白方胜率 · 本地估计': 'White win rate · local estimate',
+    'KataGomo 正在搜索…': 'KataGomo is searching…', '最佳线': 'Best Line', '等待分析': 'Waiting for analysis', '速度': 'Speed', '候选': 'Candidates',
+    '规则': 'Rule', '局面': 'Position', '黑先': 'Black to play', '白先': 'White to play', '引擎评分': 'Evaluation', '均势': 'Even',
+    '强制胜负': 'Forced Result', '多候选分析': 'Multi-PV Analysis', '棋谱': 'Moves', '还没有落子。': 'No moves yet.', '点击棋盘开始，或载入 SGF。': 'Click the board to start, or load an SGF.', '完成': 'Done',
+    '关闭': 'Close', '取消': 'Cancel', '应用设置': 'Apply Settings', '应用规则': 'Apply Rules', '知道了': 'Got it',
+    '每步限时': 'Time per move', '线程数': 'Threads', '自动调优': 'Auto-tuning', '重新测试': 'Re-test',
+    '棋力限制': 'Handicap', '选点范围': 'Candidate Range', '两圈': '2 rings', '两圈半': '2.5 rings', '三圈': '3 rings', '三圈半': '3.5 rings', '四圈': '4 rings', '全盘': 'Whole board',
+    '分析候选数': 'Analysis candidates', '分析限时': 'Analysis time', '棋盘主题': 'Board theme', '移动端落子': 'Mobile move input',
+    '直接落子': 'Direct', '二次确认': 'Confirm', '滑动确认': 'Slide to confirm', '后台思考（Pondering）': 'Pondering', '置换表缓存': 'Transposition Cache',
+    'GPU 推理模型': 'GPU Model', 'v3 标准': 'v3 Standard', 'v2 兼容': 'v2 Compatible',
+    '经典木纹': 'Classic Wood', '浅木': 'Light Wood', '深木': 'Dark Wood', '灰蓝': 'Slate', '青灰': 'Mint',
+    '显示棋钟': 'Show Clock', '显示日志': 'Show Log', '显示分析': 'Show Analysis',
+    '当前没有棋着可导出': 'No moves to export', '正在生成 GIF 动图…': 'Generating GIF…',
+    '起始手数': 'Start move', '每帧时长（毫秒）': 'Frame delay (ms)', '生成 GIF': 'Generate GIF',
+    '将当前棋谱从指定起始手数到末手导出为高分辨率动态 GIF；每帧显示该手之后的局面，帧时长可按需调整。': 'Export the game from the chosen move to the last move as a high-resolution animated GIF. Each frame shows the position after that move.',
+    '深度分析': 'Deep Analysis', '询问引擎': 'Ask Engine', '编辑局面': 'Edit Position', '重置': 'Reset', '当前界面语言：简体中文': 'Current language: English'
+  };
+  const langOrig = new WeakMap();
+  function L(zh, en) { return S.lang === 'en' ? en : zh; }
+  function applyStaticLanguage(scope) {
+    const root = scope || document.body;
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      const p = n.parentElement;
+      if (!p || p.tagName === 'SCRIPT' || p.tagName === 'STYLE') continue;
+      const raw = n.nodeValue;
+      const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw);
+      if (!m || !m[2]) continue;
+      const key = m[2];
+      if (!langOrig.has(n)) {
+        if (!Object.prototype.hasOwnProperty.call(I18N_EN, key)) continue;
+        langOrig.set(n, key);
+      }
+      n.nodeValue = m[1] + (S.lang === 'en' ? I18N_EN[langOrig.get(n)] : langOrig.get(n)) + m[3];
+    }
+    root.querySelectorAll('[title],[placeholder]').forEach(el => {
+      ['title', 'placeholder'].forEach(attr => {
+        const val = el.getAttribute(attr);
+        if (!val) return;
+        const storeKey = '__zh_' + attr;
+        if (el.dataset[storeKey] === undefined) {
+          if (!Object.prototype.hasOwnProperty.call(I18N_EN, val)) return;
+          el.dataset[storeKey] = val;
+        }
+        el.setAttribute(attr, S.lang === 'en' ? I18N_EN[el.dataset[storeKey]] : el.dataset[storeKey]);
+      });
+    });
+    const langBtn = document.querySelector('[data-act="lang"]');
+    if (langBtn) langBtn.textContent = S.lang === 'en' ? 'Language · English' : '语言 · 简体中文';
+  }
+  function setLanguage(lang) {
+    S.lang = lang === 'en' ? 'en' : 'zh';
+    writeSettings();
+    document.title = S.lang === 'en' ? 'Gomoku · KataGomo WASM' : '五子棋 · KataGomo WASM';
+    syncPreferenceUI();
+    updateAll();
+    applyStaticLanguage();
+    toast(S.lang === 'en' ? 'Language switched to English' : '当前界面语言：简体中文');
   }
   function syncPreferenceUI() {
     const wrap = $('boardWrap');
@@ -860,12 +951,14 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
     if (boardEl) boardEl.style.touchAction = S.tapMode === 'slide' ? 'none' : 'manipulation';
     const log = $('engLog'); if (log) log.classList.toggle('show', !!S.showLog);
     const label = (act, on, a, b) => { const el = document.querySelector('[data-act="' + act + '"]'); if (el) el.textContent = on ? b : a; };
-    label('toggle-numbers', S.showNumbers, '显示手数', '隐藏手数');
-    label('toggle-coords', S.showCoords, '显示坐标', '隐藏坐标');
-    label('toggle-forbidden', S.showForbidden, '显示禁手', '隐藏禁手');
-    label('toggle-clock', S.showClock, '显示棋钟', '隐藏棋钟');
-    label('toggle-log', S.showLog, '显示日志', '隐藏日志');
-    label('toggle-analysis', S.showAnalysis, '显示分析', '隐藏分析');
+    label('toggle-numbers', S.showNumbers, L('显示手数', 'Show Move Numbers'), L('隐藏手数', 'Hide Move Numbers'));
+    label('toggle-coords', S.showCoords, L('显示坐标', 'Show Coordinates'), L('隐藏坐标', 'Hide Coordinates'));
+    label('toggle-forbidden', S.showForbidden, L('显示禁手', 'Show Forbidden'), L('隐藏禁手', 'Hide Forbidden'));
+    label('toggle-clock', S.showClock, L('显示棋钟', 'Show Clock'), L('隐藏棋钟', 'Hide Clock'));
+    label('toggle-log', S.showLog, L('显示日志', 'Show Log'), L('隐藏日志', 'Hide Log'));
+    label('toggle-analysis', S.showAnalysis, L('显示分析', 'Show Analysis'), L('隐藏分析', 'Hide Analysis'));
+    const langBtn = document.querySelector('[data-act="lang"]');
+    if (langBtn) langBtn.textContent = S.lang === 'en' ? 'Language · English' : '语言 · 简体中文';
   }
   applySavedSettings();
   let worker = null, metrics = {size: 0, pad: 0, cell: 0}, cmdLines = [];
@@ -2485,7 +2578,7 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { try{ localStorage.setItem('kgErr', JSON.stringify({msg:e.message,file:e.filename,line:e.lineno,col:e.colno,stack:String(e.error&&e.error.stack||''),t:Date.now()})); }catch(_){} appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, ponderTime: ponderSeconds()});
+    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, ponderTime: ponderSeconds(), gpuModel: S.gpuModel, hashPow: S.hashPow});
   }
 
   // ---------- new/seek/undo ----------
@@ -2824,6 +2917,153 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     toast('已导出高分辨率 JPEG 图片');
     return true;
   }
+  let GIF_PALETTE = null;
+  function gifPalette() {
+    if (GIF_PALETTE) return GIF_PALETTE;
+    const p = new Uint8Array(256 * 3);
+    for (let r = 0; r < 6; r++) for (let g = 0; g < 6; g++) for (let bl = 0; bl < 6; bl++) {
+      const i = (r * 36 + g * 6 + bl) * 3;
+      p[i] = Math.round(r * 51); p[i + 1] = Math.round(g * 51); p[i + 2] = Math.round(bl * 51);
+    }
+    p[255 * 3] = 0; p[255 * 3 + 1] = 0; p[255 * 3 + 2] = 0;
+    GIF_PALETTE = p; return p;
+  }
+  function gifLZW(pixels) {
+    const MIN = 8, CLEAR = 256, EOI = 257;
+    let codeSize = 9, next = 258, dict = new Map();
+    const out = []; let bitBuf = 0, bitCnt = 0;
+    const emit = code => {
+      bitBuf |= code << bitCnt; bitCnt += codeSize;
+      while (bitCnt >= 8) { out.push(bitBuf & 255); bitBuf >>>= 8; bitCnt -= 8; }
+    };
+    emit(CLEAR);
+    if (!pixels.length) { emit(EOI); if (bitCnt > 0) out.push(bitBuf & 255); return out; }
+    let prefix = pixels[0];
+    for (let i = 1; i < pixels.length; i++) {
+      const c = pixels[i], key = (prefix << 8) | c;
+      const found = dict.get(key);
+      if (found !== undefined) { prefix = found; continue; }
+      emit(prefix);
+      if (next < 4096) {
+        dict.set(key, next++);
+        if (next > (1 << codeSize) && codeSize < 12) codeSize++;
+      } else {
+        emit(CLEAR); dict = new Map(); next = 258; codeSize = 9;
+      }
+      prefix = c;
+    }
+    emit(prefix); emit(EOI);
+    if (bitCnt > 0) out.push(bitBuf & 255);
+    return out;
+  }
+  function buildAnimatedGif(frames, w, h, delayMs) {
+    const pal = gifPalette();
+    const out = [];
+    const push16 = v => { out.push(v & 255, (v >> 8) & 255); };
+    const pushStr = s => { for (let i = 0; i < s.length; i++) out.push(s.charCodeAt(i)); };
+    pushStr('GIF89a'); push16(w); push16(h); out.push(0xF7, 0, 0);
+    for (let i = 0; i < 768; i++) out.push(pal[i]);
+    out.push(0x21, 0xFF, 0x0B); pushStr('NETSCAPE2.0'); out.push(0x03, 0x01, 0, 0, 0);
+    const delay = Math.max(2, Math.round((Number(delayMs) || 300) / 10));
+    for (let fi = 0; fi < frames.length; fi++) {
+      const px = frames[fi];
+      out.push(0x21, 0xF9, 0x04, 0x05); push16(delay); out.push(255, 0);
+      out.push(0x2C); push16(0); push16(0); push16(w); push16(h); out.push(0);
+      out.push(8);
+      const lzw = gifLZW(px);
+      for (let i = 0; i < lzw.length; i += 255) {
+        const n = Math.min(255, lzw.length - i);
+        out.push(n);
+        for (let j = 0; j < n; j++) out.push(lzw[i + j]);
+      }
+      out.push(0);
+    }
+    out.push(0x3B);
+    return new Uint8Array(out);
+  }
+  function exportGIFHTML() {
+    const total = S.moves.length;
+    return '<div class="set-note">将当前棋谱从指定起始手数到末手导出为高分辨率动态 GIF；每帧显示该手之后的局面，帧时长可按需调整。</div>' +
+      '<div class="set-row"><span class="label">起始手数</span><input class="gif-input" id="gifStart" type="number" min="0" max="' + total + '" step="1" value="' + Math.max(0, total > 40 ? total - 40 : 0) + '"></div>' +
+      '<div class="set-row"><span class="label">每帧时长（毫秒）</span><input class="gif-input" id="gifDelay" type="number" min="20" max="2000" step="20" value="300"></div>' +
+      '<div class="modal-actions"><button class="btn wide" data-act="close">取消</button><button class="btn primary wide" data-act="do-export-gif">生成 GIF</button></div>';
+  }
+  function exportAnimatedGIF(start, delayMs) {
+    if (!S.moves.length) { toast('当前没有棋着可导出'); return false; }
+    draw();
+    const end = S.moves.length;
+    start = Math.max(0, Math.min(end, Math.floor(Number(start) || 0)));
+    delayMs = Math.max(20, Math.min(2000, Math.round(Number(delayMs) || 300)));
+    const size = 420;
+    const out = document.createElement('canvas'); out.width = size; out.height = size;
+    const octx = out.getContext('2d', {willReadFrequently: true});
+    const savedCursor = S.cursor, savedRedo = S.redo.slice();
+    const frames = [];
+    try {
+      const hist = new Map();
+      const addHist = data => {
+        for (let p = 0; p < data.length; p += 4) {
+          const r = data[p], g = data[p + 1], b = data[p + 2];
+          const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+          let h = hist.get(key);
+          if (!h) { h = {n: 0, r: 0, g: 0, b: 0}; hist.set(key, h); }
+          h.n++; h.r += r; h.g += g; h.b += b;
+        }
+      };
+      S.cursor = start; S.redo = []; draw();
+      octx.drawImage(board, 0, 0, size, size); addHist(octx.getImageData(0, 0, size, size).data);
+      if (end !== start) {
+        S.cursor = end; S.redo = []; draw();
+        octx.drawImage(board, 0, 0, size, size); addHist(octx.getImageData(0, 0, size, size).data);
+      }
+      const top = Array.from(hist.values()).sort((a, b) => b.n - a.n).slice(0, 255);
+      const pal = new Uint8Array(256 * 3);
+      const pr = new Uint8Array(256), pg = new Uint8Array(256), pb = new Uint8Array(256);
+      for (let i = 0; i < top.length; i++) {
+        pr[i] = Math.round(top[i].r / top[i].n); pg[i] = Math.round(top[i].g / top[i].n); pb[i] = Math.round(top[i].b / top[i].n);
+        pal[i * 3] = pr[i]; pal[i * 3 + 1] = pg[i]; pal[i * 3 + 2] = pb[i];
+      }
+      GIF_PALETTE = pal;
+      const qcache = new Int16Array(32768).fill(-1);
+      const quant = data => {
+        const res = new Uint8Array(size * size);
+        for (let i = 0, p = 0; i < res.length; i++, p += 4) {
+          const r = data[p], g = data[p + 1], b = data[p + 2];
+          const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+          let qi = qcache[key];
+          if (qi < 0) {
+            let best = 0, bd = 1e9;
+            for (let k = 0; k < top.length; k++) {
+              const dr = r - pr[k], dg = g - pg[k], db = b - pb[k];
+              const d = dr * dr * 2 + dg * dg * 4 + db * db;
+              if (d < bd) { bd = d; best = k; }
+            }
+            qi = best; qcache[key] = qi;
+          }
+          res[i] = qi;
+        }
+        return res;
+      };
+      let prevRaw = null;
+      for (let step = start; step <= end; step++) {
+        S.cursor = step; S.redo = []; draw();
+        octx.drawImage(board, 0, 0, size, size);
+        const cur = quant(octx.getImageData(0, 0, size, size).data);
+        const frame = new Uint8Array(size * size);
+        for (let i = 0; i < cur.length; i++) frame[i] = prevRaw && prevRaw[i] === cur[i] ? 255 : cur[i];
+        frames.push(frame);
+        prevRaw = cur;
+      }
+    } finally {
+      S.cursor = savedCursor; S.redo = savedRedo;
+      updateAll();
+    }
+    toast('正在生成 GIF 动图…');
+    const bytes = buildAnimatedGif(frames, size, size, delayMs);
+    downloadBlob(new Blob([bytes], {type: 'image/gif'}), 'katagomo-animation-' + Date.now() + '.gif');
+    toast('已导出 GIF 动图 · ' + frames.length + ' 帧');
+    return true;
+  }
   function consumeHashPosition() {
     if (hashPositionTried) return false;
     hashPositionTried = true;
@@ -2851,6 +3091,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         hb.setAttribute('data-close', '');
       }
     }
+    applyStaticLanguage($('modal'));
     $('modal').hidden = false;
     const mc = $('modal').querySelector('.modal-card');
     if (mc) mc.scrollTop = 0;
@@ -2977,20 +3218,22 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     return '<div class="range-wrap"><input type="range" data-range="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '"><b>' + v + (suffix || '') + '</b></div>';
   }
   function settingsHTML() {
-    const skins = Object.keys(BOARD_SKINS).map(k => [k, BOARD_SKINS[k].name]);
-    return '<div class="set-note">首次启动会自动测试 ' + TUNE_CANDS.join(' / ') + ' 线程并记住本机最优值；也可以手动改线程数。线程数修改后需要重新装载引擎。以下设置会自动保存在本机浏览器。</div>' +
+    const skinEn = {wood:'Classic Wood', light:'Light Wood', darkwood:'Dark Wood', slate:'Slate', mint:'Mint'};
+    const skins = Object.keys(BOARD_SKINS).map(k => [k, S.lang === 'en' ? skinEn[k] : BOARD_SKINS[k].name]);
+    return '<div class="set-note">' + L('首次启动会自动测试 ', 'On first launch KataGomo tests ') + TUNE_CANDS.join(' / ') + L(' 线程并记住本机最优值；也可以手动改线程数。线程数修改后需要重新装载引擎。以下设置会自动保存在本机浏览器。', ' threads and remembers the best value. You can also choose threads manually; changing threads reloads the engine. Settings below are saved in this browser.') + '</div>' +
       '<div class="set-row"><span class="label">每步限时</span>' + modalSeg('seconds', [[1, '1s'], [3, '3s'], [6, '6s'], [10, '10s'], [15, '15s'], [30, '30s'], [60, '60s']]) + '</div>' +
       '<div class="set-row"><span class="label">线程数</span>' + modalSeg('threads', THREAD_OPTS.map(function(t){return [t, String(t)];})) + '</div>' +
-      '<div class="set-row"><span class="label">自动调优</span><button type="button" class="btn wide" data-act="retune-threads" style="height:30px;padding:0 12px;font-size:12px">重新测试 ' + TUNE_CANDS.join(' / ') + ' 线程</button></div>' +
+      '<div class="set-row"><span class="label">自动调优</span><button type="button" class="btn wide" data-act="retune-threads" style="height:30px;padding:0 12px;font-size:12px">' + L('重新测试 ', 'Re-test ') + TUNE_CANDS.join(' / ') + L(' 线程', ' threads') + '</button></div>' +
       '<div class="set-row"><span class="label">棋力限制</span>' + modalRange('handicap', 0, 100, 5) + '</div>' +
-      '<div class="set-row"><span class="label">选点范围</span>' + modalSeg('candRange', [[0, '两圈'], [1, '两圈半'], [2, '三圈'], [3, '三圈半'], [4, '四圈'], [5, '全盘']]) + '</div>' +
+      '<div class="set-row"><span class="label">选点范围</span>' + modalSeg('candRange', [[0, L('两圈','2 rings')], [1, L('两圈半','2.5 rings')], [2, L('三圈','3 rings')], [3, L('三圈半','3.5 rings')], [4, L('四圈','4 rings')], [5, L('全盘','Whole board')]]) + '</div>' +
       '<div class="set-row"><span class="label">分析候选数</span>' + modalSeg('analyzeCount', [[4, '4'], [6, '6'], [8, '8'], [10, '10'], [12, '12'], [16, '16']]) + '</div>' +
       '<div class="set-row"><span class="label">分析限时</span>' + modalSeg('analyzeSeconds', [[1, '1s'], [3, '3s'], [5, '5s'], [10, '10s'], [15, '15s'], [30, '30s'], [0, '∞']]) + '</div>' +
       '<div class="set-row"><span class="label">棋盘主题</span>' + modalSeg('boardSkin', skins) + '</div>' +
       '<div class="set-row"><span class="label">移动端落子</span>' + modalSeg('tapMode', [['direct', '直接落子'], ['confirm', '二次确认'], ['slide', '滑动确认']]) + '</div>' +
       switchRow('pondering', '后台思考（Pondering）') +
-      '<div class="set-row"><span class="label">哈希表 / 搜索树</span><span class="value">浏览器动态内存 · 自动管理</span></div>' +
-      '<div class="set-note">棋力限制 0 为最强，100 为最弱（降低搜索预算并增加落子随机性）。后台思考会在你思考时预先计算，需要重新装载后完全生效。</div>' +
+      '<div class="set-row"><span class="label">置换表缓存</span>' + modalSeg('hashPow', [[16, '64K'], [17, '128K'], [18, '256K'], [19, '512K'], [20, '1M']]) + '</div>' +
+      '<div class="set-row"><span class="label">GPU 推理模型</span>' + modalSeg('gpuModel', [['model.b10gomoku3', 'v3 标准'], ['model.b10gomoku2', 'v2 兼容']]) + '</div>' +
+      '<div class="set-note">' + L('棋力限制 0 为最强，100 为最弱（降低搜索预算并增加落子随机性）。后台思考会在你思考时预先计算；置换表缓存与 GPU 推理模型修改后需要重新装载引擎。置换表条目越小内存占用越低。', 'Handicap 0 is strongest and 100 is weakest (reduces search budget and adds randomness). Pondering precomputes while you think; changing transposition cache or GPU model reloads the engine. Fewer cache entries use less memory.') + '</div>' +
       switchRow('showNumbers', '显示手数') + switchRow('showCoords', '显示坐标') +
       switchRow('showForbidden', '显示禁手') + switchRow('showClock', '显示棋钟') +
       switchRow('showLog', '显示日志') + switchRow('showAnalysis', '显示分析') +
@@ -2998,12 +3241,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function applySettings() {
     const body = $('modalBody');
-    const oldThreads = S.threads;
+    const oldThreads = S.threads, oldGpuModel = S.gpuModel, oldHashPow = S.hashPow;
     body.querySelectorAll('[data-seg]').forEach(seg => {
       const on = seg.querySelector('.on');
       if (on) {
         const key = seg.dataset.seg, val = on.dataset.val;
-        S[key] = (key === 'seconds' || key === 'threads' || key === 'level' || key === 'analyzeCount' || key === 'analyzeSeconds' || key === 'handicap' || key === 'candRange') ? Number(val) : val;
+        S[key] = (key === 'seconds' || key === 'threads' || key === 'level' || key === 'analyzeCount' || key === 'analyzeSeconds' || key === 'handicap' || key === 'candRange' || key === 'hashPow') ? Number(val) : val;
       }
     });
     body.querySelectorAll('[data-range]').forEach(inp => { S[inp.dataset.range] = Number(inp.value) || 0; });
@@ -3013,9 +3256,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     updateAll();
     $('threads').textContent = S.threads;
     closeModal();
-    if (Number(oldThreads) !== Number(S.threads)) {
+    if (Number(oldThreads) !== Number(S.threads) || oldGpuModel !== S.gpuModel || Number(oldHashPow) !== Number(S.hashPow)) {
       writeTune(S.threads, {}, S.backend, true);
-      toast('线程已改为 ' + S.threads + '，正在重新装载引擎');
+      const changed = oldGpuModel !== S.gpuModel ? 'GPU 推理模型' : (Number(oldHashPow) !== Number(S.hashPow) ? '置换表缓存' : '线程');
+      toast(changed + '已修改，正在重新装载引擎');
       initWorker();
     } else {
       if (worker && S.ready) {
@@ -3123,6 +3367,14 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'copy': copySGF(toSGF()); break;
       case 'share': openModal('局面代码 / 分享', shareHTML()); break;
       case 'export-jpeg': exportPositionJPEG(); break;
+      case 'export-gif': openModal('导出 GIF 动图', exportGIFHTML()); break;
+      case 'do-export-gif': {
+        const st = Number(document.getElementById('gifStart')?.value) || 0;
+        const dl = Number(document.getElementById('gifDelay')?.value) || 300;
+        closeModal();
+        exportAnimatedGIF(st, dl);
+        break;
+      }
       case 'copy-pos-code': { const el = $('posCode'); copyText(el ? el.value : positionCode(), '局面代码已复制', '复制失败，请手动选择文本'); break; }
       case 'copy-share-link': { const el = $('shareUrlText'); copyText(el ? el.textContent : shareURL(), '分享链接已复制', '复制失败，请手动选择链接'); break; }
       case 'do-load-pos': {
@@ -3184,12 +3436,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'toggle-clock': S.showClock = !S.showClock; writeSettings(); syncPreferenceUI(); tickClock(); toast(S.showClock ? '显示棋钟' : '隐藏棋钟'); break;
       case 'toggle-log': S.showLog = !S.showLog; writeSettings(); syncPreferenceUI(); toast(S.showLog ? '显示日志' : '隐藏日志'); break;
       case 'toggle-analysis': S.showAnalysis = !S.showAnalysis; writeSettings(); syncPreferenceUI(); updateEngineCard(); toast(S.showAnalysis ? '显示分析' : '隐藏分析'); break;
-      case 'lang': toast('当前界面语言：简体中文'); break;
+      case 'lang': setLanguage(S.lang === 'en' ? 'zh' : 'en'); break;
       case 'settings': openModal('引擎设置', settingsHTML(), 'apply-settings'); break;
       case 'resource': {
         const tune = readTune();
         const ts = tune && tune.scores ? Object.keys(tune.scores).map(k => k + ' 线程 ' + tune.scores[k] + '/s').join('，') : '';
-        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
+        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>GPU 推理模型：<b>' + (S.gpuModel === 'model.b10gomoku2' ? 'v2 兼容' : 'v3 标准') + '</b> · 置换表缓存：<b>' + ({16:'64K',17:'128K',18:'256K',19:'512K',20:'1M'}[S.hashPow] || S.hashPow) + '</b><br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
       case 'hotkeys': openModal('快捷键', '<div class="about-box"><b>Home / End</b> 首步 / 末步<br><b>← / →</b> 前一步 / 后一步<br><b>U</b> 悔棋<br><b>R</b> 新局<br><b>Enter</b> 引擎提示<br><b>空格</b> 开始/停止多候选分析<br><b>A</b> 开始/停止多候选分析<br><b>B / Shift+B</b> 一步 / 二步平衡点<br><b>P</b> 回放 / 停止回放<br><b>`</b> 打开命令控制台</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>'); break;
@@ -3512,7 +3764,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
 
   // expose minimal debug surface
-  window.KG = {S, seek, newGame, loadSGF, toSGF, applyMove, aiMove, askEngine, maybeAI, updateAll, positionCode, loadPositionCode, exportPositionJPEG, writeSettings, syncPreferenceUI, jumpFromPreviewElement};
+  window.KG = {S, seek, newGame, loadSGF, toSGF, applyMove, aiMove, askEngine, maybeAI, updateAll, positionCode, loadPositionCode, exportPositionJPEG, exportAnimatedGIF, setLanguage, writeSettings, syncPreferenceUI, jumpFromPreviewElement};
 
   // remote bridge for cross-engine testing (localStorage poll)
   setInterval(()=>{try{
@@ -3528,6 +3780,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   syncPreferenceUI();
   S.chart = [{i: 0, win: .5, label: '开局'}];
   updateAll();
+  if (S.lang === 'en') document.title = 'Gomoku · KataGomo WASM';
+  applyStaticLanguage();
   initWorker();
 })();
 

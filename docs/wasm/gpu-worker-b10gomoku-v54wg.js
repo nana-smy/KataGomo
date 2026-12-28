@@ -1387,6 +1387,7 @@ const GPU = {
   weights:new Map(), tensors:new Map(), prepared:[], pipelines:{}, gpuBytes:0, staging:[]
 };
 
+let MODEL_BASE = 'model.b10gomoku3';
 async function loadModel() {
   const adapter = await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
   if (!adapter) throw new Error('no WebGPU adapter');
@@ -1397,7 +1398,7 @@ async function loadModel() {
   if (hasTS) reqFeats.push('timestamp-query');
   const device = await adapter.requestDevice({requiredFeatures: reqFeats});
   GPU.adapter = adapter; GPU.device = device; GPU.hasTS = hasTS;
-  const meta = await (await fetch('./dist/model.b10gomoku3.json', {cache:'no-store'})).json();
+  const meta = await (await fetch('./dist/' + MODEL_BASE + '.json', {cache:'no-store'})).json();
   GPU.meta = meta;
   const slotPlan = computeSlots(adapter, meta);
   SLOTS = slotPlan.slots; MAXB = SLOTS; BATCH_MAX = SLOTS;
@@ -1405,13 +1406,13 @@ async function loadModel() {
   const GH = 'https://ghfast.top/https://raw.githubusercontent.com/nana-smy/KataGomo/Gom2024/docs/wasm/dist/';
   const isLocal = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
   let res = null;
-  const localUrl = './dist/model.b10gomoku3.f16.bin.gz';
+  const localUrl = './dist/' + MODEL_BASE + '.f16.bin.gz';
   if (isLocal) {
     try { res = await fetch(localUrl, {cache:'force-cache'}); } catch (_) { res = null; }
     if (!res || !res.ok) res = null;
   }
   if (!res) {
-    try { res = await fetch(GH + 'model.b10gomoku3.f16.bin.gz', {cache:'force-cache'}); } catch (_) { res = null; }
+    try { res = await fetch(GH + MODEL_BASE + '.f16.bin.gz', {cache:'force-cache'}); } catch (_) { res = null; }
   }
   if (!res || !res.ok) res = await fetch(localUrl, {cache:'force-cache'});
   if (!res.ok) throw new Error('weights HTTP ' + res.status);
@@ -1706,6 +1707,7 @@ self.onmessage = async (e) => {
   const msg = e.data;
   try {
     if (msg.type === 'init') {
+      if (msg.modelBase) { const mb = String(msg.modelBase); if (/^model\.b10gomoku[0-9]*$/.test(mb)) MODEL_BASE = mb; }
       if (msg.touchPoints !== undefined) TOUCH_POINTS = Number(msg.touchPoints) || 0;
       await loadModel();
       self.postMessage({type:'ready', bytes:(self.__profRes||'noprof'), gpuBytes:GPU.gpuBytes, slots:SLOTS, profile:GPU.profile});

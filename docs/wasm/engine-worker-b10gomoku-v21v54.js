@@ -49,7 +49,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:d.modelBuffer?88:2,text:'启动神经网络后端…'});
       if(navigator.gpu && !d.forceCpu){
         try{
-          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v9v54.js?v=v84a':'gpu-worker.js?v=20261212b10'));
+          gpuWorker=new Worker(d.nnWorker==='onnx'?'onnx-worker.js?v=20261212nano4':(d.nnWorker==='gpu-b10'?'gpu-worker-b10-port-fix-gomoku-v9v54.js?v=v84b':'gpu-worker.js?v=20261212b10'));
           let gpuSlots=0, gpuProfile=null;
           await new Promise((res,rej)=>{
             const tm=setTimeout(()=>rej(new Error('GPU init timeout')),120000);
@@ -59,7 +59,7 @@ self.onmessage=async(e)=>{
               else if(ev.data.type==='error'){clearTimeout(tm);rej(new Error(ev.data.error));}
             };
             gpuWorker.onerror=(ev)=>{clearTimeout(tm);rej(new Error(ev.message||'gpu worker error'));};
-            gpuWorker.postMessage({type:'init', touchPoints: TOUCH_POINTS>=0?TOUCH_POINTS:(Number(navigator.maxTouchPoints)||0)});
+            gpuWorker.postMessage({type:'init', modelBase:(d.gpuModel==='model.b10gomoku2'?'model.b10gomoku2':'model.b10gomoku3'), touchPoints: TOUCH_POINTS>=0?TOUCH_POINTS:(Number(navigator.maxTouchPoints)||0)});
           });
           if(gpuSlots>0){SLOTS=Math.max(1,Math.min(64,gpuSlots));MAXB=SLOTS;}
           self.__gpuSlots=SLOTS; self.__gpuProfile=gpuProfile;
@@ -87,6 +87,7 @@ self.onmessage=async(e)=>{
       // GPU path: single NN server thread so all search threads' queries funnel into one batch
       // (multiple Eigen server threads each call the WebGPU bridge and get serialized, forcing batch=1).
       if(GPUReady) cfg += '\nnumEigenThreadsPerModel = 1\n';
+      if(d.hashPow){const hp=Number(d.hashPow);if(hp>=14&&hp<=22){if(/^\s*nnCacheSizePowerOfTwo\s*=/m.test(cfg))cfg=cfg.replace(/^\s*nnCacheSizePowerOfTwo\s*=.*$/m,'nnCacheSizePowerOfTwo = '+hp);else cfg+='\nnnCacheSizePowerOfTwo = '+hp+'\n';}}
       if(!GPUReady){SLOTS=fallbackSlots();MAXB=SLOTS;}
       M=await createKataGo({kgGpuSAB:gpuSAB,kgGpuCtrl:8,mainScriptUrlOrBlob:new URL('dist/gpu/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL((f==='katago.wasm'?'dist/gpu/':'dist/')+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
       M.kgGpuEval=self.kgGpuEval; M.kgGpuEvalCalls=self.kgGpuEvalCalls; const mpath=d.modelIsText?'/model.txt.gz':'/model.bin.gz';
