@@ -40,6 +40,8 @@ static int64_t webPlayoutBudget(double seconds) {
   int64_t budget = static_cast<int64_t>(seconds * 8000.0);
   if(budget < 5000) budget = 5000;
   if(budget > WEB_MAX_PLAYOUTS) budget = WEB_MAX_PLAYOUTS;
+  if(g_maxNodes > 0 && budget > g_maxNodes) budget = g_maxNodes;
+  if(budget < 1) budget = 1;
   return budget;
 }
 static int g_boardSize = 15;
@@ -48,6 +50,7 @@ static vector<Loc> g_curMoves;
 static Player g_curToPlay = P_BLACK;
 static int g_handicap = 0;
 static int g_candidateRange = 5;
+static int64_t g_maxNodes = 0;
 static double g_ponderSeconds = 5.0;
 static string g_lastError;
 static char g_result[512];
@@ -271,6 +274,12 @@ void kg_set_candidate_range(int r) {
   if(r < 0) r = 0;
   if(r > 5) r = 5;
   g_candidateRange = r;
+}
+
+void kg_set_max_nodes(double nodes) {
+  if(!(nodes > 0)) { g_maxNodes = 0; return; }
+  if(nodes > (double)WEB_MAX_PLAYOUTS) nodes = (double)WEB_MAX_PLAYOUTS;
+  g_maxNodes = (int64_t)(nodes + 0.5);
 }
 
 void kg_stop_search() {
