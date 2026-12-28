@@ -1366,9 +1366,12 @@ if(!crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigato
       ctx.fillStyle = skin.coord; ctx.font = `${Math.max(9, s / 46)}px ui-monospace,Menlo,monospace`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (let i = 0; i < N; i++) {
-        const lx = viewInv(i, N - 1)[0], ly = viewInv(0, i)[1];
-        ctx.fillText(COL[lx], p + i * c, s - p * .52);
-        ctx.fillText(String(N - ly), p * .48, p + i * c);
+        const b0 = viewInv(i, N - 1), b1 = viewInv(i, 0);
+        const l0 = viewInv(0, i), l1 = viewInv(N - 1, i);
+        const bLabel = b0[0] === b1[0] ? COL[b0[0]] : String(N - b0[1]);
+        const lLabel = l0[0] === l1[0] ? COL[l0[0]] : String(N - l0[1]);
+        ctx.fillText(bLabel, p + i * c, s - p * .52);
+        ctx.fillText(lLabel, p * .48, p + i * c);
       }
     }
     const vm = visibleMoves();
