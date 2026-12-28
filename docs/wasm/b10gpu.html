@@ -363,6 +363,8 @@ body.debug .debug-bar{display:flex}
 .menu>button span{color:var(--text-3);font-size:10px;margin-left:2px}
 .menu-pop{position:absolute;left:0;top:calc(100% + 8px);min-width:214px;padding:7px;background:var(--card);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.18);display:none}
 .menu.open .menu-pop{display:block}
+.menu.open .menu-pop.two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4px;width:min(440px,calc(100vw - 24px))}
+.menu-pop.two-col hr{grid-column:1/-1;width:100%}
 .menu-pop button{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:var(--text);font:400 13px var(--font-sans);text-align:left;padding:9px 10px;border-radius:10px;cursor:pointer;white-space:nowrap}
 .menu-pop button:hover{background:var(--blue-soft);color:var(--blue-ink)}
 .menu-pop hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
@@ -3845,17 +3847,23 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     pop.style.left = '0px';
     pop.style.maxHeight = '';
     pop.style.overflowY = '';
+    pop.classList.remove('two-col');
     const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight || document.documentElement.clientHeight;
     let r = pop.getBoundingClientRect();
+    const spaceBelow = vh - r.top - 8;
+    // 视口较矮时优先改成双列，让较长菜单的全部按钮直接可见；仍放不下才内部滚动。
+    if (r.height > spaceBelow) {
+      pop.classList.add('two-col');
+      r = pop.getBoundingClientRect();
+    }
     let dx = 0;
     if (r.right > vw - 8) dx = (vw - 8) - r.right;
     if (r.left + dx < 8) dx += 8 - (r.left + dx);
     if (dx) pop.style.left = (pop.offsetLeft + dx) + 'px';
-    // 视口较矮或页面放大时，菜单在自身内部滚动，避免底部菜单项被窗口裁掉
-    const spaceBelow = vh - r.top - 8;
-    if (r.height > spaceBelow) {
-      pop.style.maxHeight = Math.max(96, Math.floor(spaceBelow)) + 'px';
+    const spaceAfter = vh - r.top - 8;
+    if (r.height > spaceAfter) {
+      pop.style.maxHeight = Math.max(96, Math.floor(spaceAfter)) + 'px';
       pop.style.overflowY = 'auto';
     }
   }
