@@ -59,7 +59,7 @@ self.onmessage=async(e)=>{
               else if(ev.data.type==='error'){clearTimeout(tm);rej(new Error(ev.data.error));}
             };
             gpuWorker.onerror=(ev)=>{clearTimeout(tm);rej(new Error(ev.message||'gpu worker error'));};
-            gpuWorker.postMessage({type:'init', modelBase:(d.gpuModel==='model.b10gomoku2'?'model.b10gomoku2':'model.b10gomoku3'), touchPoints: TOUCH_POINTS>=0?TOUCH_POINTS:(Number(navigator.maxTouchPoints)||0)});
+            gpuWorker.postMessage({type:'init', modelBase:(d.gpuModel==='model.b10gomoku2'?'model.b10gomoku2':(d.gpuModel==='model.b10gomoku'?'model.b10gomoku':'model.b10gomoku3')), touchPoints: TOUCH_POINTS>=0?TOUCH_POINTS:(Number(navigator.maxTouchPoints)||0)});
           });
           if(gpuSlots>0){SLOTS=Math.max(1,Math.min(64,gpuSlots));MAXB=SLOTS;}
           self.__gpuSlots=SLOTS; self.__gpuProfile=gpuProfile;

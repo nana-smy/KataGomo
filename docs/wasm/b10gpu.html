@@ -872,7 +872,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if (Number.isFinite(Number(o.candRange))) S.candRange = Math.max(0, Math.min(5, Math.round(Number(o.candRange))));
     if (Number.isFinite(Number(o.maxNodes))) S.maxNodes = Math.max(0, Math.min(240000, Math.round(Number(o.maxNodes))));
     if (typeof o.pondering === 'boolean') S.pondering = o.pondering;
-    if (o.gpuModel === 'model.b10gomoku3' || o.gpuModel === 'model.b10gomoku2') S.gpuModel = o.gpuModel;
+    if (o.gpuModel === 'model.b10gomoku3' || o.gpuModel === 'model.b10gomoku2' || o.gpuModel === 'model.b10gomoku') S.gpuModel = o.gpuModel;
     if (Number(o.settingsVersion) >= 2) {
       if (o.hashPow === 'auto' || [16, 17, 18, 19, 20].includes(Number(o.hashPow))) S.hashPow = o.hashPow === 'auto' ? 'auto' : Number(o.hashPow);
     } else {
@@ -984,7 +984,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     '棋力限制': 'Handicap', '选点范围': 'Candidate Range', '两圈': '2 rings', '两圈半': '2.5 rings', '三圈': '3 rings', '三圈半': '3.5 rings', '四圈': '4 rings', '全盘': 'Whole board',
     '分析候选数': 'Analysis candidates', '分析限时': 'Analysis time', '棋盘主题': 'Board theme', '移动端落子': 'Mobile move input',
     '直接落子': 'Direct', '二次确认': 'Confirm', '滑动确认': 'Slide to confirm', '后台思考（Pondering）': 'Pondering', '置换表缓存': 'Transposition Cache',
-    'GPU 推理模型': 'GPU Model', 'v3 标准': 'v3 Standard', 'v2 兼容': 'v2 Compatible',
+    'GPU 推理模型': 'GPU Model', 'v3 标准': 'v3 Standard', 'v2 兼容': 'v2 Compatible', 'v1 经典': 'v1 Classic',
     '经典木纹': 'Classic Wood', '浅木': 'Light Wood', '深木': 'Dark Wood', '灰蓝': 'Slate', '青灰': 'Mint',
     '显示棋钟': 'Show Clock', '显示日志': 'Show Log', '显示分析': 'Show Analysis',
     '当前没有棋着可导出': 'No moves to export', '正在生成 GIF 动图…': 'Generating GIF…',
@@ -3538,7 +3538,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       '<div class="set-row"><span class="label">移动端落子</span>' + modalSeg('tapMode', [['direct', '直接落子'], ['confirm', '二次确认'], ['slide', '滑动确认']]) + '</div>' +
       switchRow('pondering', '后台思考（Pondering）') +
       '<div class="set-row"><span class="label">置换表缓存</span>' + modalSeg('hashPow', [['auto', L('自动','Auto')], [16, '64K'], [17, '128K'], [18, '256K'], [19, '512K'], [20, '1M']]) + '</div>' +
-      '<div class="set-row"><span class="label">GPU 推理模型</span>' + modalSeg('gpuModel', [['model.b10gomoku3', 'v3 标准'], ['model.b10gomoku2', 'v2 兼容']]) + '</div>' +
+      '<div class="set-row"><span class="label">GPU 推理模型</span>' + modalSeg('gpuModel', [['model.b10gomoku3', 'v3 标准'], ['model.b10gomoku2', 'v2 兼容'], ['model.b10gomoku', 'v1 经典']]) + '</div>' +
       '<div class="set-note">' + L('棋力限制 0 为最强，100 为最弱（降低搜索预算并增加落子随机性）；最大节点数超过 0 时优先按该节点上限截断，实际耗时可能低于限时。后台思考会在你思考时预先计算；置换表缓存与 GPU 推理模型修改后需要重新装载引擎。置换表条目越小内存占用越低；当前缓存档位：' + hashPowLabel(effectiveHashPow()) + '（自动档会按设备内存和终端类型选择）。', 'Handicap 0 is strongest and 100 is weakest (reduces search budget and adds randomness). A non-zero max node limit caps the search first, so it may finish earlier than the time limit. Pondering precomputes while you think; changing transposition cache or GPU model reloads the engine. Fewer cache entries use less memory. Active cache size: ' + hashPowLabel(effectiveHashPow()) + ' (Auto selects based on device memory and device type).') + '</div>' +
       switchRow('showNumbers', '显示手数') + switchRow('showCoords', '显示坐标') +
       switchRow('showForbidden', '显示禁手') + switchRow('showClock', '显示棋钟') +
@@ -3789,7 +3789,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         const tune = readTune();
         const ts = tune && tune.scores ? Object.keys(tune.scores).map(k => k + ' 线程 ' + tune.scores[k] + '/s').join('，') : '';
         const caps = browserCaps();
-        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>GPU 推理模型：<b>' + (S.gpuModel === 'model.b10gomoku2' ? 'v2 兼容' : 'v3 标准') + '</b> · 置换表缓存：<b>' + (S.hashPow === 'auto' ? '自动（' + hashPowLabel(effectiveHashPow()) + '）' : hashPowLabel(effectiveHashPow())) + '</b><br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br><b>浏览器能力</b><br>WASM SIMD：<b>' + (caps.simd ? '支持' : '不支持') + '</b> · Relaxed SIMD：<b>' + (caps.relaxedSimd ? '支持' : '不支持') + '</b><br>最大逻辑线程：<b>' + (caps.maxThreads || '未知') + '</b> · SharedArrayBuffer：<b>' + (caps.sharedMemory ? '支持' : '不支持') + '</b> · 跨源隔离：<b>' + (caps.isolated ? '已启用' : '未启用') + '</b><br>WebGPU API：<b>' + (caps.webgpu ? '可用' : '不可用') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
+        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>GPU 推理模型：<b>' + (S.gpuModel === 'model.b10gomoku2' ? 'v2 兼容' : (S.gpuModel === 'model.b10gomoku' ? 'v1 经典' : 'v3 标准')) + '</b> · 置换表缓存：<b>' + (S.hashPow === 'auto' ? '自动（' + hashPowLabel(effectiveHashPow()) + '）' : hashPowLabel(effectiveHashPow())) + '</b><br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br><b>浏览器能力</b><br>WASM SIMD：<b>' + (caps.simd ? '支持' : '不支持') + '</b> · Relaxed SIMD：<b>' + (caps.relaxedSimd ? '支持' : '不支持') + '</b><br>最大逻辑线程：<b>' + (caps.maxThreads || '未知') + '</b> · SharedArrayBuffer：<b>' + (caps.sharedMemory ? '支持' : '不支持') + '</b> · 跨源隔离：<b>' + (caps.isolated ? '已启用' : '未启用') + '</b><br>WebGPU API：<b>' + (caps.webgpu ? '可用' : '不可用') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
       case 'install-app': {
