@@ -1388,6 +1388,12 @@ const GPU = {
 };
 
 let MODEL_BASE = 'model.b10gomoku3';
+async function fetchTimed(url, ms, opts) {
+  const ac = new AbortController();
+  const tm = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, Object.assign({}, opts || {}, {signal: ac.signal})); }
+  finally { clearTimeout(tm); }
+}
 async function loadModel() {
   const adapter = await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
   if (!adapter) throw new Error('no WebGPU adapter');
@@ -1398,7 +1404,10 @@ async function loadModel() {
   if (hasTS) reqFeats.push('timestamp-query');
   const device = await adapter.requestDevice({requiredFeatures: reqFeats});
   GPU.adapter = adapter; GPU.device = device; GPU.hasTS = hasTS;
-  const meta = await (await fetch('./dist/' + MODEL_BASE + '.json', {cache:'no-store'})).json();
+  self.postMessage({type:'gpu-debug', text:'读取 GPU 模型配置…'});
+  const metaRes = await fetchTimed('./dist/' + MODEL_BASE + '.json', 15000, {cache:'no-store'});
+  if (!metaRes.ok) throw new Error('meta HTTP ' + metaRes.status);
+  const meta = await metaRes.json();
   GPU.meta = meta;
   const slotPlan = computeSlots(adapter, meta);
   SLOTS = slotPlan.slots; MAXB = SLOTS; BATCH_MAX = SLOTS;
@@ -1407,15 +1416,16 @@ async function loadModel() {
   const isLocal = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
   let res = null;
   const localUrl = './dist/' + MODEL_BASE + '.f16.bin.gz';
-  if (isLocal) {
-    try { res = await fetch(localUrl, {cache:'force-cache'}); } catch (_) { res = null; }
-    if (!res || !res.ok) res = null;
-  }
+  self.postMessage({type:'gpu-debug', text:'下载 GPU 权重…'});
+  // 同源 Pages 优先：CDN 可用性更稳定，避免第三方镜像卡死
+  try { res = await fetchTimed(localUrl, 45000, {cache:'force-cache'}); } catch (_) { res = null; }
+  if (!res || !res.ok) res = null;
   if (!res) {
-    try { res = await fetch(GH + MODEL_BASE + '.f16.bin.gz', {cache:'force-cache'}); } catch (_) { res = null; }
+    self.postMessage({type:'gpu-debug', text:'切换权重备用源…'});
+    try { res = await fetchTimed(GH + MODEL_BASE + '.f16.bin.gz', 12000, {cache:'force-cache'}); } catch (_) { res = null; }
   }
-  if (!res || !res.ok) res = await fetch(localUrl, {cache:'force-cache'});
-  if (!res.ok) throw new Error('weights HTTP ' + res.status);
+  if (!res || !res.ok) throw new Error('weights unavailable' + (res ? ' HTTP ' + res.status : ''));
+  self.postMessage({type:'gpu-debug', text:'解压 GPU 权重…'});
   const blob = await res.blob();
   const stream = blob.stream().pipeThrough(new DecompressionStream('gzip'));
   const buf = await new Response(stream).arrayBuffer();
