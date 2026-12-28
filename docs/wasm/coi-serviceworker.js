@@ -1,5 +1,5 @@
 /* KataGomo service worker: COOP/COEP header injection + offline app-shell cache. */
-const KG_CACHE = 'kg-offline-v1';
+const KG_CACHE = 'kg-offline-v2';
 const KG_CORE = ['./b10gpu.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 function withCOI(res) {
