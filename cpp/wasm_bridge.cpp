@@ -292,7 +292,11 @@ static bool applyCandidateRange() {
         }
       }
       // 非法/异常历史若没有任何合法开局点就不额外封锁，避免引擎完全无着可走。
-      if(allowedOpening > 0) { bVec.swap(openB); wVec.swap(openW); }
+      if(allowedOpening > 0) {
+        if(openB[Board::PASS_LOC] == 0) openB[Board::PASS_LOC] = 1;
+        if(openW[Board::PASS_LOC] == 0) openW[Board::PASS_LOC] = 1;
+        bVec.swap(openB); wVec.swap(openW);
+      }
     }
   }
   g_bot->setAvoidMoveUntilByLoc(bVec, wVec);

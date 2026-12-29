@@ -839,6 +839,7 @@ void Search::getAnalysisData(
 
   //Fill the rest of the moves directly from policy
   if(numChildren < minMovesToTryToGet) {
+    const std::vector<int>& avoidMoveUntilByLoc = rootPla == P_BLACK ? avoidMoveUntilByLocBlack : avoidMoveUntilByLocWhite;
     //A bit inefficient, but no big deal
     for(int i = 0; i<minMovesToTryToGet - numChildren; i++) {
       int bestPos = -1;
@@ -846,6 +847,19 @@ void Search::getAnalysisData(
       for(int pos = 0; pos<NNPos::MAX_NN_POLICY_SIZE; pos++) {
         if(policyProbs[pos] < bestPolicy)
           continue;
+
+        Loc loc = NNPos::posToLoc(pos,rootBoard.x_size,rootBoard.y_size,nnXLen,nnYLen);
+        if(loc == Board::NULL_LOC)
+          continue;
+        if(!rootHistory.isLegal(rootBoard,loc,rootPla))
+          continue;
+        if(!isAllowedRootMove(loc))
+          continue;
+        if(avoidMoveUntilByLoc.size() > 0) {
+          assert(avoidMoveUntilByLoc.size() >= Board::MAX_ARR_SIZE);
+          if(avoidMoveUntilByLoc[loc] > 0)
+            continue;
+        }
 
         bool alreadyUsed = false;
         for(int j = 0; j<buf.size(); j++) {
