@@ -2502,14 +2502,14 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
   function aiMove() {
     if (!S.ready || S.thinking || S.gameOver || S.editMode) return;
     if (S.cursor !== S.moves.length || S.turn !== S.ai) return;
-    if (S.moves.length === 0) { const m = applyMove(7, 7, S.ai, true); if (m) { S.evalLast = 0.5; maybeAI(); } return; }
+    if (S.moves.length === 0) { const m = applyMove(Math.floor((N - 1) / 2), Math.floor((N - 1) / 2), S.ai, true); if (m) { S.evalLast = 0.5; maybeAI(); } return; }
     askEngine('move');
   }
   function askEngine(kind, forceColor) {
     if (S.editMode) { toast('摆棋模式不进行 AI 搜索'); return; }
     if (!S.ready || S.thinking || S.gameOver || !worker) return;
     const searchColor = kind === 'hint' ? S.turn : (forceColor || S.ai);
-    if (kind === 'move' && S.moves.length === 0) { applyMove(7, 7, searchColor, true); S.evalLast = 0.5; updateAll(); return; }
+    if (kind === 'move' && S.moves.length === 0) { applyMove(Math.floor((N - 1) / 2), Math.floor((N - 1) / 2), searchColor, true); S.evalLast = 0.5; updateAll(); return; }
     const req = ++S.req;
     S.thinking = true; S.hint = null;
     S.forceEngineMove = kind === 'move' && !!forceColor;
@@ -2750,9 +2750,63 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule96');
-    let buf = S.modelBuffer || null;
-    if (!buf) {
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule97');
+    const isBig = N !== 15;
+    const BIG_BYTES = 97489810;
+    let buf = isBig ? (S.modelBufferBig || null) : (S.modelBuffer || null);
+    if (isBig && !buf) {
+      setLoad('正在装载 KataGomo', '下载多尺寸权重 0 / 93 MB', 5);
+      try {
+        const isLocalBig = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+        const idbOpenBig = () => new Promise(res => {
+          const r = indexedDB.open('kg-model', 1);
+          r.onupgradeneeded = () => r.result.createObjectStore('blobs');
+          r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+        });
+        let bb = null;
+        if (!isLocalBig) {
+          const db = await idbOpenBig();
+          if (db) bb = await new Promise(res => {
+            const q = db.transaction('blobs', 'readonly').objectStore('blobs').get('b18');
+            q.onsuccess = () => res(q.result || null); q.onerror = () => res(null);
+          });
+          if (bb && bb.byteLength !== BIG_BYTES) bb = null;
+        }
+        if (!bb) {
+          const r = await fetch('dist/tworule_20x_b18.bin.gz');
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const chunks = []; let got = 0;
+          if (r.body) {
+            const rd = r.body.getReader();
+            while (true) {
+              const {done, value} = await rd.read();
+              if (done) break;
+              chunks.push(value); got += value.length;
+              setLoad('正在装载 KataGomo', `下载多尺寸权重 ${Math.round(got/1048576)} / 93 MB`, 5 + got / BIG_BYTES * 80);
+              if (gen !== S.workerGen) return;
+            }
+          } else { const ab = await r.arrayBuffer(); chunks.push(new Uint8Array(ab)); got = ab.byteLength; }
+          bb = new Uint8Array(got); let off = 0;
+          for (const c of chunks) { bb.set(c, off); off += c.length; }
+          if (!isLocalBig && got === BIG_BYTES) {
+            const db = await idbOpenBig();
+            if (db) { try { db.transaction('blobs', 'readwrite').objectStore('blobs').put(bb.buffer, 'b18'); } catch (_) {} }
+          }
+        }
+        buf = bb;
+        S.modelBufferBig = buf.buffer;
+        setLoad('正在装载 KataGomo', '多尺寸权重已下载，正在启动后端…', 88);
+      } catch (err) {
+        if (gen !== S.workerGen) return;
+        S.ready = false;
+        $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
+        $('engineBadge').classList.remove('live');
+        setLoad('引擎装载失败', '权重下载失败：' + err.message, 0);
+        setStatus('权重下载失败：' + err.message);
+        appendLog('ERROR ' + err.message);
+        return;
+      }
+    } else if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);
       const B10 = false;
       try {
@@ -2894,7 +2948,8 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { try{ localStorage.setItem('kgErr', JSON.stringify({msg:e.message,file:e.filename,line:e.lineno,col:e.colno,stack:String(e.error&&e.error.stack||''),t:Date.now()})); }catch(_){} appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', model: 'dist/b10_freestyle15x.bin.gz', cfg: 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu || N !== 15, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, ponderTime: ponderSeconds(), gpuModel: S.gpuModel, hashPow: effectiveHashPow()});
+    worker.postMessage({type: 'init', model: isBig ? 'dist/tworule_20x_b18.bin.gz' : 'dist/b10_freestyle15x.bin.gz', cfg: isBig ? 'dist/gtp-wasm.cfg' : 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: isBig ? S.modelBufferBig : S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu || isBig, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, ponderTime: ponderSeconds(), gpuModel: S.gpuModel, hashPow: effectiveHashPow()});
+    if (isBig) S.modelBufferBig = null;
   }
 
   // ---------- new/seek/undo ----------
@@ -3211,7 +3266,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function boardSizeHTML() {
     let opts = '';
     for (let n = 5; n <= 22; n++) opts += '<option value="' + n + '"' + (n === N ? ' selected' : '') + '>' + n + ' × ' + n + '</option>';
-    return '<div class="set-note">' + L('支持 5–22 路棋盘。切换尺寸会开始新局并重新装载引擎；非 15 路暂使用 Eigen CPU 推理（WebGPU 为 15 路专用）。', 'Supports board sizes 5–22. Switching starts a new game and reloads the engine; non-15 sizes currently use Eigen CPU inference (WebGPU is 15×15 only).') + '</div>' +
+    return '<div class="set-note">' + L('支持 5–22 路棋盘。切换尺寸会开始新局并重新装载引擎；15 路使用 b10c128n（支持 WebGPU），其他尺寸自动使用专用多尺寸 b18c384n 权重（20×20，Eigen CPU，首次约下载 93MB，后续走本地缓存）。', 'Supports board sizes 5–22. Switching starts a new game and reloads the engine; 15×15 uses b10c128n (WebGPU capable), other sizes use the dedicated multi-size b18c384n weights (20×20, Eigen CPU, ~93MB first download, then cached locally).') + '</div>' +
       '<div class="set-row"><span class="label">' + L('棋盘尺寸', 'Board size') + '</span><select id="boardSizeSel" style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:500 13px var(--font-sans)">' + opts + '</select></div>' +
       '<div class="modal-actions"><button class="btn wide" data-act="close">' + L('取消', 'Cancel') + '</button><button class="btn primary wide" data-act="apply-size">' + L('应用', 'Apply') + '</button></div>';
   }
@@ -3726,7 +3781,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       '<div class="modal-actions"><button class="btn wide" data-act="copy-sgf">复制</button><button class="btn primary wide" data-act="download-sgf">下载 SGF</button></div>';
   }
   function aboutHTML() {
-    return '<div class="about-box"><b>KataGomo WASM</b> · Miuix 界面<br>C++ KataGo/Gom2024 core + search + neuralnet，经 Emscripten 编译为 WebAssembly；WebGPU 后端可用时走 GPU，否则回退 Eigen。<br><br>功能：新建/载入/保存 SGF、棋谱导航、悔棋/重做、规则与禁手、手数/坐标/棋钟/日志/分析、引擎限时/线程、智子式胜率曲线、局面代码与分享链接、局面 JPEG / GIF 导出、设置自动保存、棋盘主题、视角旋转/翻转、整盘四向移动、自定义配色、移动端落子确认/滑动落子、5–22 路棋盘、思考细节显示、PWA 安装到桌面与离线缓存、新版本提示、最大节点数限制。<br><br>棋盘 15 路，b10c128n 网络。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>';
+    return '<div class="about-box"><b>KataGomo WASM</b> · Miuix 界面<br>C++ KataGo/Gom2024 core + search + neuralnet，经 Emscripten 编译为 WebAssembly；WebGPU 后端可用时走 GPU，否则回退 Eigen。<br><br>功能：新建/载入/保存 SGF、棋谱导航、悔棋/重做、规则与禁手、手数/坐标/棋钟/日志/分析、引擎限时/线程、智子式胜率曲线、局面代码与分享链接、局面 JPEG / GIF 导出、设置自动保存、棋盘主题、视角旋转/翻转、整盘四向移动、自定义配色、移动端落子确认/滑动落子、5–22 路棋盘、思考细节显示、PWA 安装到桌面与离线缓存、新版本提示、最大节点数限制。<br><br>网络：15×15 使用 b10c128n（WebGPU/Eigen），其他尺寸使用 b18c384n 多尺寸权重（Eigen）。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>';
   }
 
   // ---------- actions ----------
@@ -3854,7 +3909,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         const tune = readTune();
         const ts = tune && tune.scores ? Object.keys(tune.scores).map(k => k + ' 线程 ' + tune.scores[k] + '/s').join('，') : '';
         const caps = browserCaps();
-        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：b10c128n · 15×15<br>GPU 推理模型：<b>' + (S.gpuModel === 'model.b10gomoku2' ? 'v2 兼容' : (S.gpuModel === 'model.b10gomoku' ? 'v1 经典' : 'v3 标准')) + '</b> · 置换表缓存：<b>' + (S.hashPow === 'auto' ? '自动（' + hashPowLabel(effectiveHashPow()) + '）' : hashPowLabel(effectiveHashPow())) + '</b><br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br><b>浏览器能力</b><br>WASM SIMD：<b>' + (caps.simd ? '支持' : '不支持') + '</b> · Relaxed SIMD：<b>' + (caps.relaxedSimd ? '支持' : '不支持') + '</b><br>最大逻辑线程：<b>' + (caps.maxThreads || '未知') + '</b> · SharedArrayBuffer：<b>' + (caps.sharedMemory ? '支持' : '不支持') + '</b> · 跨源隔离：<b>' + (caps.isolated ? '已启用' : '未启用') + '</b><br>WebGPU API：<b>' + (caps.webgpu ? '可用' : '不可用') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
+        openModal('资源与线程', '<div class="about-box">后端：<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>线程：<b>' + S.threads + '</b>' + (ts ? '（自动调优：' + ts + '）' : '') + '<br>批槽位：<b>' + (S.slots || '—') + '</b> · 模型：' + (N === 15 ? 'b10c128n · 15×15' : 'b18c384n · 20×20 多尺寸') + '<br>GPU 推理模型（15 路）：<b>' + (S.gpuModel === 'model.b10gomoku2' ? 'v2 兼容' : (S.gpuModel === 'model.b10gomoku' ? 'v1 经典' : 'v3 标准')) + '</b> · 置换表缓存：<b>' + (S.hashPow === 'auto' ? '自动（' + hashPowLabel(effectiveHashPow()) + '）' : hashPowLabel(effectiveHashPow())) + '</b><br>棋力限制：<b>' + S.handicap + '</b> · 选点范围：<b>' + ['两圈','两圈半','三圈','三圈半','四圈','全盘'][S.candRange] + '</b> · 后台思考：<b>' + (S.pondering ? '开' : '关') + '</b><br><br><b>浏览器能力</b><br>WASM SIMD：<b>' + (caps.simd ? '支持' : '不支持') + '</b> · Relaxed SIMD：<b>' + (caps.relaxedSimd ? '支持' : '不支持') + '</b><br>最大逻辑线程：<b>' + (caps.maxThreads || '未知') + '</b> · SharedArrayBuffer：<b>' + (caps.sharedMemory ? '支持' : '不支持') + '</b> · 跨源隔离：<b>' + (caps.isolated ? '已启用' : '未启用') + '</b><br>WebGPU API：<b>' + (caps.webgpu ? '可用' : '不可用') + '</b><br><br>WebGPU 可用时神经网络在 GPU 上执行；否则使用 WASM Eigen。首次启动会测试 ' + TUNE_CANDS.join('/') + ' 线程并记住最优值；低内存设备可在设置里手动降低线程数。</div><div class="modal-actions"><button class="btn primary wide" data-act="close">知道了</button></div>');
         break;
       }
       case 'install-app': {
