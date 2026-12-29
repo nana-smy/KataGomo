@@ -299,12 +299,23 @@ static bool applyCandidateRange() {
   return true;
 }
 
+static void applySearchDepth() {
+  if(g_bot == nullptr) return;
+  if(Search* search = const_cast<Search*>(g_bot->getSearch())) {
+    if(search->searchParams.maxDepth != g_maxDepth) {
+      search->searchParams.maxDepth = g_maxDepth;
+      search->clearSearch();
+    }
+  }
+}
+
 static bool preparePosition(const vector<ReplayMove>& target, string& error) {
   if(!sameTarget(target)) {
     if(!replayTargetMoves(target, error)) return false;
   } else {
     g_bot->stopAndWait();
   }
+  applySearchDepth();
   applyCandidateRange();
   return true;
 }
@@ -407,11 +418,6 @@ void kg_set_max_depth(int depth) {
   if(depth < 0) depth = 0;
   if(depth > 64) depth = 64;
   g_maxDepth = depth;
-  if(g_bot != nullptr) {
-    if(Search* search = const_cast<Search*>(g_bot->getSearch())) {
-      search->searchParams.maxDepth = g_maxDepth;
-    }
-  }
 }
 
 void kg_stop_search() {
@@ -780,6 +786,7 @@ const char* kg_analyze_continue(double seconds, int count) {
       return g_analyzeResult.c_str();
     }
     g_bot->stopAndWait();
+    applySearchDepth();
     int analyzeCount = count;
     if(analyzeCount < 1) analyzeCount = 1;
     if(analyzeCount > 16) analyzeCount = 16;
