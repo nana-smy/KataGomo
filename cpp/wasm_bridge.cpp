@@ -64,7 +64,7 @@ static int g_handicap = 0;
 static int g_candidateRange = 5;
 static double g_ponderSeconds = 5.0;
 static string g_lastError;
-static char g_result[512];
+static char g_result[32768];
 static string g_analyzeResult;
 
 static vector<string> split(const string& s, char delim) {
@@ -433,7 +433,7 @@ const char* kg_genmove_status() {
       }
       return g_result;
     }
-    { std::lock_guard<std::mutex> lk(g_rtMutex); g_result = g_rtJson.c_str(); }
+    { std::lock_guard<std::mutex> lk(g_rtMutex); snprintf(g_result, sizeof(g_result), "%s", g_rtJson.c_str()); }
     return g_result;
   } catch(const std::exception& e) {
     snprintf(g_result, sizeof(g_result), "{\"running\":false,\"error\":\"%s\"}", e.what()); return g_result;
