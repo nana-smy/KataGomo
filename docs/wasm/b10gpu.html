@@ -2752,7 +2752,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule98');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule99');
     const isBig = N !== 15;
     const BIG_BYTES = 97489810;
     let buf = isBig ? (S.modelBufferBig || null) : (S.modelBuffer || null);
@@ -4085,6 +4085,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const pop = wrap.querySelector('.menu-pop');
     if (!pop) return;
     pop.style.left = '0px';
+    pop.style.right = 'auto';
     pop.style.maxHeight = '';
     pop.style.overflowY = '';
     pop.classList.remove('two-col');
@@ -4099,6 +4100,14 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       r = pop.getBoundingClientRect();
       if (r.height > spaceBelow) {
         pop.classList.add('tight');
+        r = pop.getBoundingClientRect();
+      }
+    }
+    if (r.right > vw - 8) {
+      const wrapRect = wrap.getBoundingClientRect();
+      if (wrapRect.right - r.width >= 8 && wrapRect.right <= vw - 8) {
+        pop.style.left = 'auto';
+        pop.style.right = '0px';
         r = pop.getBoundingClientRect();
       }
     }
@@ -4125,7 +4134,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const menuBtn = e.target.closest('[data-menu]');
     if (menuBtn) {
       const wrap = menuBtn.closest('.menu');
-      document.querySelectorAll('.menu').forEach(m => { if (m !== wrap) { m.classList.remove('open'); const p = m.querySelector('.menu-pop'); if (p) p.style.left = ''; } });
+      document.querySelectorAll('.menu').forEach(m => { if (m !== wrap) { m.classList.remove('open'); const p = m.querySelector('.menu-pop'); if (p) { p.style.left = ''; p.style.right = ''; } } });
       wrap.classList.toggle('open');
       if (wrap.classList.contains('open')) {
         const popEl = wrap.querySelector('.menu-pop');
