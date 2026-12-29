@@ -947,7 +947,7 @@ bool Search::runSinglePlayout(SearchThread& thread, double upperBoundVisitsLeft)
   thread.upperBoundVisitsLeft = upperBoundVisitsLeft;
 
   bool posesWithChildBuf[NNPos::MAX_NN_POLICY_SIZE];
-  bool finishedPlayout = playoutDescend(thread,*rootNode,posesWithChildBuf,true);
+  bool finishedPlayout = playoutDescend(thread,*rootNode,posesWithChildBuf,true,0);
 
   //Restore thread state back to the root state
   thread.pla = rootPla;
@@ -962,7 +962,8 @@ bool Search::runSinglePlayout(SearchThread& thread, double upperBoundVisitsLeft)
 bool Search::playoutDescend(
   SearchThread& thread, SearchNode& node,
   bool posesWithChildBuf[NNPos::MAX_NN_POLICY_SIZE],
-  bool isRoot
+  bool isRoot,
+  int depth
 ) {
   //Hit terminal node, finish
   //forceNonTerminal marks special nodes where we cannot end the game. This includes the root, since if we are searching a position
@@ -987,6 +988,27 @@ bool Search::playoutDescend(
       addLeafValue(node, winLossValue, noResultValue, weight, true, false);
       return true;
     
+  }
+
+  //Depth cap: stop expanding at maxDepth and use the node's NN value as a leaf.
+  const int depthLimit = searchParams.maxDepth;
+  if(depthLimit > 0 && depth >= depthLimit) {
+    int limitedState = node.state.load(std::memory_order_acquire);
+    if(limitedState == SearchNode::STATE_UNEVALUATED) {
+      bool suc = initNodeNNOutput(thread,node,isRoot,false,false);
+      if(!suc)
+        return false;
+      if(!node.state.compare_exchange_strong(limitedState, SearchNode::STATE_EVALUATING, std::memory_order_seq_cst))
+        return false;
+      node.initializeChildren();
+      node.state.store(SearchNode::STATE_EXPANDED0, std::memory_order_seq_cst);
+      return true;
+    }
+    else if(limitedState == SearchNode::STATE_EVALUATING) {
+      return false;
+    }
+    addCurrentNNOutputAsLeafValue(node,false);
+    return true;
   }
 
   int nodeState = node.state.load(std::memory_order_acquire);
@@ -1190,7 +1212,7 @@ bool Search::playoutDescend(
   }
 
   //Recurse!
-  bool finishedPlayout = playoutDescend(thread,*child,posesWithChildBuf,false);
+  bool finishedPlayout = playoutDescend(thread,*child,posesWithChildBuf,false,depth+1);
   //Update this node stats
   if(finishedPlayout) {
     nodeState = node.state.load(std::memory_order_acquire);

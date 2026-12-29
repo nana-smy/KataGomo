@@ -1,4 +1,4 @@
-const KG_VER='r18';
+const KG_VER='r19';
 importScripts('dist/gpu/katago.js?v='+KG_VER);
 let M=null, ready=false, board=15, gRule='freestyle', gModelPath='/model.bin.gz';
 let RTPOLL=null, RTREQ=0, RTKIND='move', RTSTART=0;
@@ -106,6 +106,7 @@ self.onmessage=async(e)=>{
       try{M.ccall('kg_set_ponder_time','number',['number'],[Number(d.ponderTime)||5]);}catch(e){}
       try{M.ccall('kg_set_candidate_range','number',['number'],[(d.candRange===undefined?5:Number(d.candRange))]);}catch(e){}
       try{M.ccall('kg_set_max_nodes','number',['number'],[Number(d.maxNodes)||0]);}catch(e){}
+      try{M.ccall('kg_set_max_depth','number',['number'],[Number(d.maxDepth)||0]);}catch(e){}
       if(GPUReady && gpuWorker) gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer});
       self.Module=M; self.Module.kgGpuEval=self.kgGpuEval; M.kgGpuEval=self.kgGpuEval;
     try{postMessage({type:'debug',text:'modFn='+(typeof self.Module.kgGpuEval)+' mFn='+(typeof M.kgGpuEval)+' basicRule='+basicRule});}catch(e){}
@@ -123,6 +124,7 @@ self.onmessage=async(e)=>{
         try{M.ccall('kg_set_ponder_time','number',['number'],[Number(d.ponderTime)||5]);}catch(e){}
         try{M.ccall('kg_set_candidate_range','number',['number'],[(d.candRange===undefined?5:Number(d.candRange))]);}catch(e){}
         try{M.ccall('kg_set_max_nodes','number',['number'],[Number(d.maxNodes)||0]);}catch(e){}
+        try{M.ccall('kg_set_max_depth','number',['number'],[Number(d.maxDepth)||0]);}catch(e){}
         postMessage({type:'retune-done',ok:true,threads:nt,basicRule});
       }catch(err){postMessage({type:'retune-done',ok:false,error:String(err&&err.message||err),threads:d.threads});}
       return;
@@ -133,6 +135,7 @@ self.onmessage=async(e)=>{
         try{if(d.ponderTime!==undefined)M.ccall('kg_set_ponder_time','number',['number'],[Number(d.ponderTime)||5]);}catch(e){}
         try{if(d.candRange!==undefined)M.ccall('kg_set_candidate_range','number',['number'],[Number(d.candRange)]);}catch(e){}
         try{if(d.maxNodes!==undefined)M.ccall('kg_set_max_nodes','number',['number'],[Number(d.maxNodes)||0]);}catch(e){}
+        try{if(d.maxDepth!==undefined)M.ccall('kg_set_max_depth','number',['number'],[Number(d.maxDepth)||0]);}catch(e){}
       }
       postMessage({type:'options-ok'});return;
     }

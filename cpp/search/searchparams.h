@@ -100,6 +100,7 @@ struct SearchParams {
   int64_t maxVisits; //Max number of playouts from the root to think for, counting earlier playouts from tree reuse
   int64_t maxPlayouts; //Max number of playouts from the root to think for, not counting earlier playouts from tree reuse
   double maxTime; //Max number of seconds to think for
+  int maxDepth; //Max search depth in plies from root, 0 = unlimited
 
   //Same caps but when pondering
   int64_t maxVisitsPondering;

@@ -58,6 +58,8 @@ static int64_t webPlayoutBudget(double seconds) {
 }
 static int g_boardSize = 15;
 static int g_basicRule = Rules::BASICRULE_FREESTYLE;
+static int g_maxDepth = 0;
+static int g_openingProtocol = 0; // 0 none, 1 swap2, 2 swapfirst, 3 soosorv-8
 static vector<Loc> g_curMoves;
 static Player g_curToPlay = P_BLACK;
 static int g_handicap = 0;
@@ -88,6 +90,22 @@ static int basicRuleFromWebId(const char* ruleId) {
   if(upper == "SWAP2") return Rules::BASICRULE_STANDARD;
   if(upper == "SOOSORV" || upper == "SOOSORV8") return Rules::BASICRULE_RENJU;
   return Rules::BASICRULE_FREESTYLE;
+}
+
+static string upperWebId(const char* ruleId) {
+  string upper;
+  if(ruleId != nullptr) {
+    for(const char* p = ruleId; *p != '\0'; ++p) upper.push_back((char)toupper((unsigned char)*p));
+  }
+  return upper;
+}
+
+static int openingProtocolFromWebId(const char* ruleId) {
+  string upper = upperWebId(ruleId);
+  if(upper == "SWAP2") return 1;
+  if(upper == "SWAPFIRST" || upper == "SWAPFIRST1" || upper == "SWAPAFTERFIRST") return 2;
+  if(upper == "SOOSORV" || upper == "SOOSORV8" || upper == "SOOSORV-8") return 3;
+  return 0;
 }
 
 static Loc parseCoord(const string& raw, int boardSize) {
@@ -153,10 +171,72 @@ static bool replayTargetMoves(const vector<ReplayMove>& target, string& error) {
   return true;
 }
 
+// Soosorv-8 标准 26 开局（15x15 归一化坐标，中心为 7,7）：{w2x,w2y,b3x,b3y}
+static const int OPENING_BOOK_26[26][4] = {
+  {7,6,7,5},{7,6,8,5},{7,6,9,5},{7,6,8,6},{7,6,9,6},{7,6,8,7},{7,6,9,7},
+  {7,6,7,8},{7,6,8,8},{7,6,9,8},{7,6,7,9},{7,6,8,9},{7,6,9,9},
+  {8,6,9,5},{8,6,9,6},{8,6,8,7},{8,6,9,7},{8,6,6,8},{8,6,7,8},{8,6,8,8},
+  {8,6,9,8},{8,6,5,9},{8,6,6,9},{8,6,7,9},{8,6,8,9},{8,6,9,9}
+};
+
+static void openingBookSymmetry(int t, int x, int y, int& ox, int& oy) {
+  const int c = 14;
+  switch(t) {
+    case 0: ox=x; oy=y; break;
+    case 1: ox=c-x; oy=y; break;
+    case 2: ox=x; oy=c-y; break;
+    case 3: ox=c-x; oy=c-y; break;
+    case 4: ox=y; oy=x; break;
+    case 5: ox=c-y; oy=x; break;
+    case 6: ox=y; oy=c-x; break;
+    default: ox=c-y; oy=c-x; break;
+  }
+}
+
+static bool isStandardOpeningAt(int size, int b1x, int b1y, int w2x, int w2y, int b3x, int b3y) {
+  const int cx = (size - 1) / 2;
+  const int cy = (size - 1) / 2;
+  if(b1x != cx || b1y != cy) return false;
+  const int nx2 = w2x - cx + 7, ny2 = w2y - cy + 7;
+  const int nx3 = b3x - cx + 7, ny3 = b3y - cy + 7;
+  for(int t = 0; t < 8; t++) {
+    int wx, wy, bx, by;
+    openingBookSymmetry(t, nx2, ny2, wx, wy);
+    openingBookSymmetry(t, nx3, ny3, bx, by);
+    for(int i = 0; i < 26; i++) {
+      if(OPENING_BOOK_26[i][0] == wx && OPENING_BOOK_26[i][1] == wy &&
+         OPENING_BOOK_26[i][2] == bx && OPENING_BOOK_26[i][3] == by) return true;
+    }
+  }
+  return false;
+}
+
+// 仅 Soosorv-8 前三手：黑1天元，白2在 3x3，黑3在 5x5 且构成 26 标准开局之一。
+static bool openingRootMoveAllowed(int x, int y, int stoneCount) {
+  if(g_openingProtocol != 3) return true;
+  const int size = g_boardSize;
+  const int cx = (size - 1) / 2;
+  const int cy = (size - 1) / 2;
+  if(stoneCount <= 0) return x == cx && y == cy;
+  if(stoneCount == 1) return max(abs(x - cx), abs(y - cy)) <= 1;
+  if(stoneCount == 2) {
+    if(g_lastTarget.size() < 2) return true;
+    Loc b1 = g_lastTarget[0].loc;
+    Loc w2 = g_lastTarget[1].loc;
+    if(b1 == Board::NULL_LOC || b1 == Board::PASS_LOC || w2 == Board::NULL_LOC || w2 == Board::PASS_LOC) return true;
+    if(max(abs(x - cx), abs(y - cy)) > 2) return false;
+    return isStandardOpeningAt(size,
+      Location::getX(b1, size), Location::getY(b1, size),
+      Location::getX(w2, size), Location::getY(w2, size), x, y);
+  }
+  return true;
+}
+
 static bool applyCandidateRange() {
   if(g_bot == nullptr) return false;
   vector<int> bVec, wVec;
-  if(g_candidateRange < 5) {
+  const bool hasRange = g_candidateRange < 5;
+  if(hasRange) {
     const Board& board = g_bot->getRootBoard();
     const int sz = board.x_size;
     int stoneCount = 0;
@@ -188,6 +268,33 @@ static bool applyCandidateRange() {
       bVec[Board::NULL_LOC] = 0; wVec[Board::NULL_LOC] = 0;
     }
   }
+
+  // 引擎级 Soosorv-8 开局约束：用 avoidMoveUntil=1 仅在根节点禁用非法开局点，不影响后续 CFG 搜索。
+  if(g_openingProtocol == 3) {
+    const Board& board = g_bot->getRootBoard();
+    const int sz = board.x_size;
+    int stoneCount = 0;
+    for(int y = 0; y < board.y_size; y++) for(int x = 0; x < sz; x++) {
+      if(board.colors[Location::getLoc(x, y, sz)] != C_EMPTY) stoneCount++;
+    }
+    if(stoneCount < 3) {
+      vector<int> baseB = bVec.empty() ? vector<int>(Board::MAX_ARR_SIZE, 0) : bVec;
+      vector<int> baseW = wVec.empty() ? vector<int>(Board::MAX_ARR_SIZE, 0) : wVec;
+      vector<int> openB = baseB, openW = baseW;
+      int allowedOpening = 0;
+      for(int y = 0; y < board.y_size; y++) for(int x = 0; x < sz; x++) {
+        Loc loc = Location::getLoc(x, y, sz);
+        if(board.colors[loc] != C_EMPTY) continue;
+        if(openingRootMoveAllowed(x, y, stoneCount)) allowedOpening++;
+        else {
+          if(openB[loc] == 0) openB[loc] = 1;
+          if(openW[loc] == 0) openW[loc] = 1;
+        }
+      }
+      // 非法/异常历史若没有任何合法开局点就不额外封锁，避免引擎完全无着可走。
+      if(allowedOpening > 0) { bVec.swap(openB); wVec.swap(openW); }
+    }
+  }
   g_bot->setAvoidMoveUntilByLoc(bVec, wVec);
   return true;
 }
@@ -217,10 +324,12 @@ int kg_init(const char* modelPath, const char* configPath, int boardSize, int th
     g_logger.reset(new Logger(g_cfg.get()));
     g_rand.reset(new Rand());
     g_basicRule = basicRuleFromWebId(ruleId);
+    g_openingProtocol = openingProtocolFromWebId(ruleId);
     Rules rules = Setup::loadSingleRules(*g_cfg);
     rules.basicRule = g_basicRule;
     SearchParams params = Setup::loadSingleParams(*g_cfg, Setup::SETUP_FOR_GTP);
     if(threads > 0) params.numThreads = threads;
+    params.maxDepth = g_maxDepth;
     params.maxPlayouts = std::min<int64_t>(params.maxPlayouts, WEB_MAX_PLAYOUTS);
     params.maxPlayoutsPondering = std::min<int64_t>(params.maxPlayoutsPondering, WEB_MAX_PLAYOUTS);
     params.maxTimePondering = g_ponderSeconds;
@@ -251,6 +360,7 @@ int kg_init(const char* modelPath, const char* configPath, int boardSize, int th
 const char* kg_last_error() { return g_lastError.c_str(); }
 
 int kg_get_basic_rule() { return g_basicRule; }
+int kg_get_opening_protocol() { return g_openingProtocol; }
 
 void kg_reset() {
   if(g_bot == nullptr) return;
@@ -291,6 +401,17 @@ void kg_set_max_nodes(double nodes) {
   if(!(nodes > 0)) { g_maxNodes = 0; return; }
   if(nodes > (double)WEB_MAX_PLAYOUTS) nodes = (double)WEB_MAX_PLAYOUTS;
   g_maxNodes = (int64_t)(nodes + 0.5);
+}
+
+void kg_set_max_depth(int depth) {
+  if(depth < 0) depth = 0;
+  if(depth > 64) depth = 64;
+  g_maxDepth = depth;
+  if(g_bot != nullptr) {
+    if(Search* search = const_cast<Search*>(g_bot->getSearch())) {
+      search->searchParams.maxDepth = g_maxDepth;
+    }
+  }
 }
 
 void kg_stop_search() {
@@ -341,6 +462,8 @@ static string buildGenMoveFinal(const Loc move) {
   gm << "{\"running\":false,\"move\":\"" << coord << "\",\"visits\":" << newVisits
      << ",\"rootVisits\":" << rootVisits << ",\"newVisits\":" << newVisits
      << ",\"basicRule\":" << g_basicRule
+     << ",\"openingProtocol\":" << g_openingProtocol
+     << ",\"maxDepth\":" << g_maxDepth
      << ",\"win\":" << (haveValues ? values.winValue : 0.0)
      << ",\"loss\":" << (haveValues ? values.lossValue : 0.0)
      << ",\"noResult\":" << (haveValues ? values.noResultValue : 0.0)
@@ -489,6 +612,8 @@ const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyM
     gm << "{\"move\":\"" << coord << "\",\"visits\":" << newVisits
        << ",\"rootVisits\":" << rootVisits << ",\"newVisits\":" << newVisits
        << ",\"basicRule\":" << g_basicRule
+       << ",\"openingProtocol\":" << g_openingProtocol
+       << ",\"maxDepth\":" << g_maxDepth
        << ",\"win\":" << (haveValues ? values.winValue : 0.0)
        << ",\"loss\":" << (haveValues ? values.lossValue : 0.0)
        << ",\"noResult\":" << (haveValues ? values.noResultValue : 0.0)
@@ -566,6 +691,8 @@ static const char* buildAnalyzeJson(int analyzeCount) {
       << ",\"loss\":" << (haveRootValues ? rootValues.lossValue : 0.0)
       << ",\"winLoss\":" << (haveRootValues ? rootValues.winLossValue : 0.0)
       << ",\"visits\":" << rootVisits
+      << ",\"openingProtocol\":" << g_openingProtocol
+      << ",\"maxDepth\":" << g_maxDepth
       << ",\"vcfResult\":" << vcfResult
       << ",\"vcfSteps\":" << vcfSteps
       << ",\"vcfOppResult\":" << oppVcfResult

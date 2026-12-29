@@ -842,7 +842,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     tuning: false, forceRetune: false, tune: null, forceCpu: false,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
-    handicap: 0, pondering: false, candRange: 3, maxNodes: 0, stopSab: null, balance: null, balanceReq: 0,
+    handicap: 0, pondering: false, candRange: 3, maxNodes: 0, maxDepth: 0, stopSab: null, balance: null, balanceReq: 0,
     gpuModel: 'model.b10gomoku3', hashPow: 'auto', lang: 'zh',
     analysis: null, realtime: null, analysisReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
     swapFirstPending: false, swapFirstResolved: false,
@@ -873,6 +873,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if (Number.isFinite(Number(o.handicap))) S.handicap = Math.max(0, Math.min(100, Math.round(Number(o.handicap))));
     if (Number.isFinite(Number(o.candRange))) S.candRange = Math.max(0, Math.min(5, Math.round(Number(o.candRange))));
     if (Number.isFinite(Number(o.maxNodes))) S.maxNodes = Math.max(0, Math.min(240000, Math.round(Number(o.maxNodes))));
+    if (Number.isFinite(Number(o.maxDepth))) S.maxDepth = Math.max(0, Math.min(64, Math.round(Number(o.maxDepth))));
     if (typeof o.pondering === 'boolean') S.pondering = o.pondering;
     if (o.gpuModel === 'model.b10gomoku3' || o.gpuModel === 'model.b10gomoku2' || o.gpuModel === 'model.b10gomoku') S.gpuModel = o.gpuModel;
     if (Number(o.settingsVersion) >= 2) {
@@ -901,7 +902,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({
         seconds: S.seconds, analyzeCount: S.analyzeCount, analyzeSeconds: S.analyzeSeconds,
-        handicap: S.handicap, pondering: S.pondering, candRange: S.candRange, maxNodes: S.maxNodes,
+        handicap: S.handicap, pondering: S.pondering, candRange: S.candRange, maxNodes: S.maxNodes, maxDepth: S.maxDepth,
         settingsVersion: 2, gpuModel: S.gpuModel, hashPow: S.hashPow, lang: S.lang,
         showNumbers: S.showNumbers, showCoords: S.showCoords, showForbidden: S.showForbidden,
         showClock: S.showClock, showLog: S.showLog, showAnalysis: S.showAnalysis,
@@ -1645,7 +1646,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     {category: '斜止', code: 'I13', name: '流星', w: [8, 6], b3: [9, 9]}
   ];
   function openingSymmetries(x, y) {
-    const c = N - 1;
+    const c = 14; // 开局库固定在 15x15 归一化坐标（中心 7,7），不能用实际 N-1
     return [[x, y], [c - x, y], [x, c - y], [c - x, c - y],
       [y, x], [c - y, x], [y, c - x], [c - y, c - x]];
   }
@@ -2677,7 +2678,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     const cand = t.cands[t.idx];
     t.cur = cand; t.req = ++S.req;
     setLoad('正在自动调优线程', `测试 ${cand} 线程（${t.idx + 1}/${t.cands.length}）…`, 92 + Math.round(t.idx / t.cands.length * 5));
-    worker.postMessage({type: 'retune', threads: cand, handicap: S.handicap, candRange: S.candRange, ponderTime: ponderSeconds()});
+    worker.postMessage({type: 'retune', threads: cand, handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, maxDepth: S.maxDepth, ponderTime: ponderSeconds()});
   }
   function onRetuneDone(d) {
     const t = S.tune; if (!t) return;
@@ -2717,7 +2718,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     writeTune(best, t.scores, S.backend, false);
     setLoad('正在自动调优线程', `最优 ${best} 线程（${Math.max(0, Math.round(bestScore))} visits/s），正在应用…`, 98);
     t.finalizing = true;
-    worker.postMessage({type: 'retune', threads: best, handicap: S.handicap, candRange: S.candRange, ponderTime: ponderSeconds()});
+    worker.postMessage({type: 'retune', threads: best, handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, maxDepth: S.maxDepth, ponderTime: ponderSeconds()});
   }
   async function initWorker() {
     S.nnFallback = '';
@@ -2752,7 +2753,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule99');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule100');
     const isBig = N !== 15;
     const BIG_BYTES = 97489810;
     let buf = isBig ? (S.modelBufferBig || null) : (S.modelBuffer || null);
@@ -2950,7 +2951,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { try{ localStorage.setItem('kgErr', JSON.stringify({msg:e.message,file:e.filename,line:e.lineno,col:e.colno,stack:String(e.error&&e.error.stack||''),t:Date.now()})); }catch(_){} appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
-    worker.postMessage({type: 'init', model: isBig ? 'dist/tworule_20x_b18.bin.gz' : 'dist/b10_freestyle15x.bin.gz', cfg: isBig ? 'dist/gtp-wasm.cfg' : 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: isBig ? S.modelBufferBig : S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu || isBig, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, ponderTime: ponderSeconds(), gpuModel: S.gpuModel, hashPow: effectiveHashPow()});
+    worker.postMessage({type: 'init', model: isBig ? 'dist/tworule_20x_b18.bin.gz' : 'dist/b10_freestyle15x.bin.gz', cfg: isBig ? 'dist/gtp-wasm.cfg' : 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: isBig ? S.modelBufferBig : S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu || isBig, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, maxDepth: S.maxDepth, ponderTime: ponderSeconds(), gpuModel: S.gpuModel, hashPow: effectiveHashPow()});
     if (isBig) S.modelBufferBig = null;
   }
 
@@ -3569,7 +3570,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
           '  clear | close                   清空控制台输出/关闭窗口'); break;
         case 'clear': { cmdLines = []; const o = $('cmdOut'); if (o) o.value = ''; break; }
         case 'status': ok('规则 ' + ruleName() + ' · ' + N + '×' + N + ' · ' + S.moves.length + ' 手 · 行棋 ' + (S.turn === 1 ? '黑' : '白') +
-          ' · 人执' + (S.human === 1 ? '黑' : '白') + ' · 每步限时 ' + S.seconds + 's' + (S.maxNodes > 0 ? ' · 最多 ' + (S.maxNodes / 1000) + 'k 节点' : '') + ' · 分析 ' + S.analyzeSeconds + 's/' + S.analyzeCount + '候选' +
+          ' · 人执' + (S.human === 1 ? '黑' : '白') + ' · 每步限时 ' + S.seconds + 's' + (S.maxNodes > 0 ? ' · 最多 ' + (S.maxNodes / 1000) + 'k 节点' : '') + (S.maxDepth > 0 ? ' · 最大深度 ' + S.maxDepth : '') + ' · 分析 ' + S.analyzeSeconds + 's/' + S.analyzeCount + '候选' +
           ' · visits ' + ($('visits').textContent || '—') + ' · 白胜率 ' + ($('winrate').textContent || '—')); break;
         case 'new': act('new'); ok('已新建棋局'); break;
         case 'undo': act('undo'); ok('已请求悔棋'); break;
@@ -3662,6 +3663,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     return '<div class="set-note">' + L('首次启动会自动测试 ', 'On first launch KataGomo tests ') + TUNE_CANDS.join(' / ') + L(' 线程并记住本机最优值；也可以手动改线程数。线程数修改后需要重新装载引擎。以下设置会自动保存在本机浏览器。', ' threads and remembers the best value. You can also choose threads manually; changing threads reloads the engine. Settings below are saved in this browser.') + '</div>' +
       '<div class="set-row"><span class="label">' + L('每步限时(秒)', 'Time per move (s)') + '</span>' + modalRange('seconds', 0.5, 120, 0.5, 's') + '</div>' +
       '<div class="set-row"><span class="label">' + L('最大节点数（千，0=不限）', 'Max nodes (thousands, 0=unlimited)') + '</span><input type="number" data-num="maxNodes" min="0" max="240" step="5" value="' + (S.maxNodes / 1000) + '" style="width:96px;height:32px;padding:0 8px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font:500 13px var(--font-sans);text-align:right"></div>' +
+      '<div class="set-row"><span class="label">' + L('最大搜索深度（层，0=不限）', 'Max search depth (plies, 0=unlimited)') + '</span><input type="number" data-int="maxDepth" data-min="0" data-max="64" min="0" max="64" step="1" value="' + (Number(S.maxDepth) || 0) + '" style="width:96px;height:32px;padding:0 8px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font:500 13px var(--font-sans);text-align:right"></div>' +
       '<div class="set-row"><span class="label">' + L('局时（0=不限）', 'Match time (0=off)') + '</span>' + modalRange('matchTime', 0, 3600, 30, 's') + '</div>' +
       '<div class="set-row"><span class="label">线程数</span>' + modalSeg('threads', THREAD_OPTS.map(function(t){return [t, String(t)];})) + '</div>' +
       '<div class="set-row"><span class="label">自动调优</span><button type="button" class="btn wide" data-act="retune-threads" style="height:30px;padding:0 12px;font-size:12px">' + L('重新测试 ', 'Re-test ') + TUNE_CANDS.join(' / ') + L(' 线程', ' threads') + '</button></div>' +
@@ -3677,7 +3679,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       switchRow('pondering', '后台思考（Pondering）') +
       '<div class="set-row"><span class="label">置换表缓存</span>' + modalSeg('hashPow', [['auto', L('自动','Auto')], [16, '64K'], [17, '128K'], [18, '256K'], [19, '512K'], [20, '1M']]) + '</div>' +
       '<div class="set-row"><span class="label">GPU 推理模型</span>' + modalSeg('gpuModel', [['model.b10gomoku3', 'v3 标准'], ['model.b10gomoku2', 'v2 兼容'], ['model.b10gomoku', 'v1 经典']]) + '</div>' +
-      '<div class="set-note">' + L('棋力限制 0 为最强，100 为最弱（降低搜索预算并增加落子随机性）；最大节点数超过 0 时优先按该节点上限截断，实际耗时可能低于限时。后台思考会在你思考时预先计算；置换表缓存与 GPU 推理模型修改后需要重新装载引擎。置换表条目越小内存占用越低；当前缓存档位：' + hashPowLabel(effectiveHashPow()) + '（自动档会按设备内存和终端类型选择）。', 'Handicap 0 is strongest and 100 is weakest (reduces search budget and adds randomness). A non-zero max node limit caps the search first, so it may finish earlier than the time limit. Pondering precomputes while you think; changing transposition cache or GPU model reloads the engine. Fewer cache entries use less memory. Active cache size: ' + hashPowLabel(effectiveHashPow()) + ' (Auto selects based on device memory and device type).') + '</div>' +
+      '<div class="set-note">' + L('棋力限制 0 为最强，100 为最弱（降低搜索预算并增加落子随机性）；最大节点数超过 0 时优先按该节点上限截断，最大搜索深度超过 0 时到达该层不再展开并以当前局面估值作为叶子，实际耗时可能低于限时。后台思考会在你思考时预先计算；置换表缓存与 GPU 推理模型修改后需要重新装载引擎。置换表条目越小内存占用越低；当前缓存档位：' + hashPowLabel(effectiveHashPow()) + '（自动档会按设备内存和终端类型选择）。', 'Handicap 0 is strongest and 100 is weakest (reduces search budget and adds randomness). A non-zero max node limit caps the search first; a non-zero max depth stops expanding at that ply and uses the NN value as a leaf, so it may finish earlier than the time limit. Pondering precomputes while you think; changing transposition cache or GPU model reloads the engine. Fewer cache entries use less memory. Active cache size: ' + hashPowLabel(effectiveHashPow()) + ' (Auto selects based on device memory and device type).') + '</div>' +
       switchRow('showNumbers', '显示手数') + switchRow('showCoords', '显示坐标') +
       switchRow('showForbidden', '显示禁手') + switchRow('showClock', '显示棋钟') +
       switchRow('showLog', '显示日志') + switchRow('showAnalysis', '显示分析') + switchRow('showDetail', '显示思考细节') +
@@ -3699,6 +3701,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     });
     body.querySelectorAll('[data-range]').forEach(inp => { S[inp.dataset.range] = Number(inp.value) || 0; });
     body.querySelectorAll('[data-num]').forEach(inp => { const v = Number(inp.value); const n = Math.max(0, Math.min(240, Number.isFinite(v) ? v : 0)); S[inp.dataset.num] = Math.round(n * 1000); });
+    body.querySelectorAll('[data-int]').forEach(inp => { const v = Number(inp.value); const mn = Number(inp.dataset.min) || 0, mx = Number(inp.dataset.max) || 64; S[inp.dataset.int] = Math.max(mn, Math.min(mx, Number.isFinite(v) ? Math.round(v) : 0)); });
     body.querySelectorAll('[data-sw]').forEach(inp => { S[inp.dataset.sw] = inp.checked; });
     if (body.dataset.resetColors === '1') S.colors = {};
     body.querySelectorAll('[data-color]').forEach(inp => {
@@ -3718,7 +3721,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       initWorker();
     } else {
       if (worker && S.ready) {
-        try { worker.postMessage({type:'options', handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, ponderTime: ponderSeconds()}); } catch (_) {}
+        try { worker.postMessage({type:'options', handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, maxDepth: S.maxDepth, ponderTime: ponderSeconds()}); } catch (_) {}
       }
       if (!S.pondering) stopPonder(); else if (S.ready && !S.thinking && S.turn === S.human) setTimeout(maybePonder, 80);
       toast('设置已应用');
@@ -3735,7 +3738,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     ];
     return '<div class="rule-grid">' + list.map(r =>
       '<label class="rule-opt ' + (S.rule === r[0] ? 'on' : '') + '"><span><span class="rname">' + r[1] + '</span><br><span class="rdesc">' + r[2] + '</span></span><input type="radio" name="rule" value="' + r[0] + '" ' + (S.rule === r[0] ? 'checked' : '') + '></label>').join('') +
-      '</div><div class="set-note">无禁手/标准/有禁手已传入 WASM 引擎参与搜索；Swap2、交换第一手与 Soosorv-8 的前端开局流程已接通，26 种开局已在前端按 D4 对称识别，引擎级开局约束仍待补齐。</div>' +
+      '</div><div class="set-note">无禁手/标准/有禁手已传入 WASM 引擎参与搜索；Swap2、交换第一手与 Soosorv-8 的前端开局流程已接通，26 种开局已按 D4 对称识别，Soosorv-8 前三手在 WASM 搜索层强制校验合法开局点。</div>' +
       '<div class="modal-actions"><button class="btn wide" data-act="close">取消</button><button class="btn primary wide" data-act="apply-rule">应用规则</button></div>';
   }
   function applyRule() {

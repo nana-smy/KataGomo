@@ -69,6 +69,7 @@ SearchParams::SearchParams()
    maxVisits(((int64_t)1) << 50),
    maxPlayouts(((int64_t)1) << 50),
    maxTime(1.0e20),
+   maxDepth(0),
    maxVisitsPondering(((int64_t)1) << 50),
    maxPlayoutsPondering(((int64_t)1) << 50),
    maxTimePondering(1.0e20),
@@ -232,6 +233,7 @@ void SearchParams::printParams(std::ostream& out) {
   PRINTPARAM(maxVisits);
   PRINTPARAM(maxPlayouts);
   PRINTPARAM(maxTime);
+  PRINTPARAM(maxDepth);
 
 
   PRINTPARAM(maxVisitsPondering);
