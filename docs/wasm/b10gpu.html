@@ -1651,12 +1651,14 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
   }
   function recognizeOpening(b1, w2, b3) {
     if (!b1 || !w2 || !b3) return null;
-    const b1Positions = openingSymmetries(b1.x, b1.y);
+    const c = Math.floor((N - 1) / 2), off = c - 7;
+    const n1 = {x:b1.x - off, y:b1.y - off}, n2 = {x:w2.x - off, y:w2.y - off}, n3 = {x:b3.x - off, y:b3.y - off};
+    const b1Positions = openingSymmetries(n1.x, n1.y);
     for (let i = 0; i < b1Positions.length; i++) {
       const [bx, by] = b1Positions[i];
       if (bx !== 7 || by !== 7) continue;
-      const [wx, wy] = openingSymmetries(w2.x, w2.y)[i];
-      const [b3x, b3y] = openingSymmetries(b3.x, b3.y)[i];
+      const [wx, wy] = openingSymmetries(n2.x, n2.y)[i];
+      const [b3x, b3y] = openingSymmetries(n3.x, n3.y)[i];
       const found = OPENING_BOOK.find(book =>
         book.w[0] === wx && book.w[1] === wy &&
         book.b3[0] === b3x && book.b3[1] === b3y);
@@ -1665,7 +1667,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     return null;
   }
   function openingMoveLegal(x, y) {
-    const center = (N - 1) / 2;
+    const center = Math.floor((N - 1) / 2);
     const n = S.moves.length;
     if (n === 0) return x === center && y === center;
     if (n === 1) return Math.max(Math.abs(x - center), Math.abs(y - center)) <= 1;
@@ -2750,7 +2752,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule97');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule98');
     const isBig = N !== 15;
     const BIG_BYTES = 97489810;
     let buf = isBig ? (S.modelBufferBig || null) : (S.modelBuffer || null);
@@ -3191,7 +3193,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function positionCode() {
     const moves = S.moves.slice(0, S.cursor);
     const body = moves.map(m => m.x.toString(36) + m.y.toString(36) + (m.c === 1 ? '1' : '2')).join('');
-    return 'kg1.' + (POS_RULE_CODES[S.rule] || 'f') + '.' + body;
+    return 'kg2.' + (POS_RULE_CODES[S.rule] || 'f') + '.' + N + '.' + body;
   }
   function shareURL() {
     return location.origin + location.pathname + '#pos=' + encodeURIComponent(positionCode());
@@ -3210,36 +3212,54 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       code = decodeURIComponent(code.slice(5));
     }
     const parts = code.split('.');
-    if (parts.length !== 3 || parts[0] !== 'kg1') return {error: '局面代码格式不正确，应以 kg1. 开头'};
+    if (!(parts[0] === 'kg1' && parts.length === 3) && !(parts[0] === 'kg2' && parts.length === 4)) return {error: '局面代码格式不正确，应以 kg2. 开头'};
     const rule = POS_RULE_BY_CODE[parts[1]];
     if (!rule) return {error: '局面代码包含未知规则'};
-    const body = parts[2];
+    let codeN = N;
+    let body = parts[2];
+    if (parts[0] === 'kg2') {
+      codeN = Number(parts[2]);
+      if (!Number.isInteger(codeN) || codeN < 5 || codeN > 22) return {error: '局面代码包含不支持的棋盘尺寸'};
+      body = parts[3];
+    }
     if (body.length % 3 !== 0) return {error: '局面代码长度不完整'};
-    const moves = [], occ = new Uint8Array(N * N);
+    const moves = [], occ = new Uint8Array(codeN * codeN);
     for (let i = 0; i < body.length; i += 3) {
       const x = parseInt(body[i], 36), y = parseInt(body[i + 1], 36), c = body[i + 2] === '1' ? 1 : body[i + 2] === '2' ? 2 : 0;
-      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x >= N || y < 0 || y >= N) return {error: '局面代码坐标越界'};
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x >= codeN || y < 0 || y >= codeN) return {error: '局面代码坐标越界'};
       if (!c) return {error: '局面代码颜色不合法'};
       if (occ[y * N + x]) return {error: '局面代码存在重复落点：' + coord(x, y)};
       occ[y * N + x] = c;
       moves.push({x, y, c});
     }
-    return {rule, moves};
+    return {rule, moves, boardSize: codeN};
   }
   function loadPositionCode(raw, silent) {
     const decoded = decodePositionCode(raw);
     if (decoded.error) { toast(decoded.error); return false; }
     const oldRule = S.rule;
+    const wantN = decoded.boardSize || N;
+    const sizeChanged = wantN !== N;
+    if (sizeChanged) {
+      N = wantN;
+      try { localStorage.setItem('kgBoardSize', String(N)); } catch (_) {}
+      resetBoard();
+      S.rule = decoded.rule;
+      updateAll(); resize(); syncPreferenceUI();
+      initWorker();
+    }
     if (!decoded.moves.length) {
       S.rule = decoded.rule;
-      newGame();
+      if (!sizeChanged) newGame();
       if (oldRule !== S.rule) initWorker();
       if (!silent) toast('空局面已载入 · 规则 ' + ruleName());
       return true;
     }
     const body = decoded.moves.map(m => ';' + (m.c === 1 ? 'B' : 'W') + '[' + String.fromCharCode(97 + m.x) + String.fromCharCode(97 + m.y) + ']').join('');
     const sgf = '(;GM[1]FF[4]SZ[' + N + ']RU[' + (SGF_RULES[decoded.rule] || 'FREESTYLE') + ']' + body + ')';
+    if (sizeChanged) S.rule = decoded.rule;
     if (!loadSGF(sgf)) return false;
+    if (!sizeChanged && oldRule !== S.rule) initWorker();
     if (!silent) toast('局面已载入 · ' + decoded.moves.length + ' 手 · ' + ruleName());
     return true;
   }
@@ -3285,7 +3305,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function shareHTML() {
     const code = positionCode(), url = shareURL();
     const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
-    return '<div class="set-note">局面代码只包含规则与当前视图的落子序列；可直接编辑代码后点击“应用代码”还原局面，或使用分享链接打开自动还原。设置与棋盘皮肤会自动保存在本机浏览器。</div>' +
+    return '<div class="set-note">局面代码包含规则、棋盘尺寸与当前视图的落子序列；可直接编辑代码后点击“应用代码”还原局面，或使用分享链接打开自动还原。设置与棋盘皮肤会自动保存在本机浏览器。</div>' +
       '<div class="set-row"><span class="label">当前局面</span><span class="value">' + S.cursor + ' 手 · ' + ruleName() + '</span></div>' +
       '<div class="set-note">' + L('当前局面代码（可直接编辑）', 'Position code (editable)') + '</div>' +
       '<textarea class="load-text" id="posCode">' + esc(code) + '</textarea>' +
@@ -3293,7 +3313,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       '<div class="set-note" style="word-break:break-all">分享链接：<span id="shareUrlText">' + esc(url) + '</span></div>' +
       '<div class="modal-actions"><button class="btn wide" data-act="copy-share-link">复制分享链接</button><button class="btn primary wide" data-act="export-jpeg">导出 JPEG 图片</button></div>' +
       '<div class="book-group">载入局面代码 / 分享链接</div>' +
-      '<textarea class="load-text" id="posInput" placeholder="粘贴 kg1... 局面代码或分享链接"></textarea>' +
+      '<textarea class="load-text" id="posInput" placeholder="粘贴 kg2... 局面代码或分享链接"></textarea>' +
       '<div class="modal-actions"><button class="btn wide" data-act="close">关闭</button><button class="btn primary wide" data-act="do-load-pos">载入局面</button></div>';
   }
   function exportPositionJPEG() {
@@ -3734,7 +3754,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const cur = curMoves.length >= 3 ? recognizeOpening(curMoves[0], curMoves[1], curMoves[2]) : null;
     const curHTML = cur ? '<div class="book-cur">当前局面已识别：<b>' + cur.category + ' ' + cur.name + '（' + cur.code + '）</b></div>' : '';
     const row = b => {
-      const seq = coord(7, 7) + ' → ' + coord(b.w[0], b.w[1]) + ' → ' + coord(b.b3[0], b.b3[1]);
+      const oc = Math.floor((N - 1) / 2) - 7;
+      const seq = coord(7 + oc, 7 + oc) + ' → ' + coord(b.w[0] + oc, b.w[1] + oc) + ' → ' + coord(b.b3[0] + oc, b.b3[1] + oc);
       return '<button type="button" class="book-row" data-act="book-play:' + b.code + '"' + (supported ? '' : ' disabled') + '>' +
         '<b>' + b.name + ' <span style="color:var(--text-3);font-weight:500">' + b.code + '</span></b><small>' + seq + '</small></button>';
     };
@@ -3757,7 +3778,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     closeModal();
     resetBoard();
     if (worker) { try { worker.postMessage({type: 'reset'}); } catch (_) {} }
-    const seq = [{x: 7, y: 7, c: 1}, {x: book.w[0], y: book.w[1], c: 2}, {x: book.b3[0], y: book.b3[1], c: 1}];
+    const oc = Math.floor((N - 1) / 2) - 7;
+    const seq = [{x: 7 + oc, y: 7 + oc, c: 1}, {x: book.w[0] + oc, y: book.w[1] + oc, c: 2}, {x: book.b3[0] + oc, y: book.b3[1] + oc, c: 1}];
     for (const m of seq) {
       const made = applyMove(m.x, m.y, m.c, false);
       if (!made) {
