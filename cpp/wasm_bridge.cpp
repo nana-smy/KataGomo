@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -34,6 +35,15 @@ static unique_ptr<Rand> g_rand;
 static NNEvaluator* g_nn = nullptr;
 static AsyncBot* g_bot = nullptr;
 static int64_t g_maxNodes = 0;
+static std::mutex g_rtMutex;
+static string g_rtJson = "{\"running\":true,\"visits\":0,\"win\":0.5,\"winLoss\":0,\"candidates\":[]}";
+static std::atomic<bool> g_asyncDone(false);
+static std::atomic<int> g_asyncMove(-1);
+static std::atomic<int> g_asyncApply(0);
+static std::atomic<bool> g_asyncError(false);
+static string g_asyncErrorText;
+static bool g_asyncApplied = false;
+static Player g_asyncPla = P_BLACK;
 static constexpr int64_t WEB_MAX_PLAYOUTS = 240000; // dynamic cap: 8k nodes/sec, 5k..240k
 // 搜索节点预算随限时放宽：低限时保持原 5000 节点下限，长限时不再被 5000 节点提前截断。
 // 桌面 56 线程约 3k visits/s；该预算只作安全上限，实际仍由时限控制，移动端低算力也不会超时。
@@ -294,6 +304,142 @@ void kg_ponder() {
     search->searchParams.maxPlayoutsPondering = std::min<int64_t>(webPlayoutBudget(g_ponderSeconds), WEB_MAX_PLAYOUTS);
   }
   g_bot->ponder();
+}
+
+static string buildRealtimeJson(const Search* search, const Board& rootBoard, Player p) {
+  ReportedSearchValues rv;
+  bool have = search && search->getRootValues(rv);
+  int64_t visits = search ? search->getRootVisits() : 0;
+  vector<AnalysisData> ad;
+  if(search) search->getAnalysisData(ad, 10, false, 6, false);
+  ostringstream o; o << std::setprecision(6);
+  o << "{\"running\":true,\"visits\":" << visits
+    << ",\"win\":" << (have ? rv.winValue : 0.5)
+    << ",\"winLoss\":" << (have ? rv.winLossValue : 0.0)
+    << ",\"candidates\":[";
+  bool first = true;
+  for(const auto& d: ad) {
+    if(d.move == Board::NULL_LOC) continue;
+    if(!first) o << ","; first = false;
+    o << "{\"move\":\"" << Location::toString(d.move, rootBoard)
+      << "\",\"visits\":" << d.numVisits
+      << ",\"policy\":" << std::fixed << std::setprecision(6) << d.policyPrior
+      << ",\"winLoss\":" << d.winLossValue << "}";
+  }
+  o << "]}";
+  return o.str();
+}
+
+static string buildGenMoveFinal(const Loc move) {
+  const Search* search = g_bot->getSearch();
+  int64_t rootVisits = search ? search->getRootVisits() : 0;
+  int64_t newVisits = search ? search->getLastSearchNumPlayouts() : 0;
+  ReportedSearchValues values;
+  bool haveValues = search && search->getRootValues(values);
+  string coord = move == Board::NULL_LOC ? "PASS" : Location::toString(move, g_bot->getRootBoard());
+  ostringstream gm; gm << std::setprecision(6);
+  gm << "{\"running\":false,\"move\":\"" << coord << "\",\"visits\":" << newVisits
+     << ",\"rootVisits\":" << rootVisits << ",\"newVisits\":" << newVisits
+     << ",\"basicRule\":" << g_basicRule
+     << ",\"win\":" << (haveValues ? values.winValue : 0.0)
+     << ",\"loss\":" << (haveValues ? values.lossValue : 0.0)
+     << ",\"noResult\":" << (haveValues ? values.noResultValue : 0.0)
+     << ",\"pv\":[";
+  vector<AnalysisData> gmAnalysis;
+  if(search) search->getAnalysisData(gmAnalysis, 1, false, 10, false);
+  bool first = true;
+  if(!gmAnalysis.empty() && move != Board::NULL_LOC) {
+    for(Loc l: gmAnalysis[0].pv) {
+      if(l == Board::NULL_LOC) continue;
+      if(!first) gm << ","; first = false;
+      gm << "\"" << Location::toString(l, g_bot->getRootBoard()) << "\"";
+    }
+  }
+  if(first) gm << "\"" << coord << "\"";
+  gm << "]}";
+  return gm.str();
+}
+
+const char* kg_genmove_async(const char* movesCsv, int pla, double seconds, int applyMove) {
+  try {
+    if(g_bot == nullptr) return "{\"running\":false,\"error\":\"not initialized\"}";
+    g_bot->stopAndWait();
+    g_asyncDone.store(false); g_asyncMove.store(-1); g_asyncApply.store(applyMove ? 1 : 0);
+    g_asyncError.store(false); g_asyncErrorText.clear(); g_asyncApplied = false;
+    string moves = movesCsv ? movesCsv : "";
+    vector<ReplayMove> target;
+    for(const string& raw: split(moves, ',')) {
+      if(raw.empty()) continue;
+      ReplayMove rm = parseReplayMove(raw, g_boardSize);
+      if(rm.loc == Board::NULL_LOC) continue;
+      target.push_back(rm);
+    }
+    string replayError;
+    if(!preparePosition(target, replayError)) {
+      g_asyncError.store(true); g_asyncErrorText = replayError;
+      return "{\"running\":false,\"error\":\"position error\"}";
+    }
+    Player p = g_curToPlay; g_asyncPla = p;
+    const double sec = seconds > 0 ? seconds : 3.0;
+    if(Search* searchLimits = const_cast<Search*>(g_bot->getSearch())) {
+      int64_t budget = webPlayoutBudget(sec);
+      if(g_handicap > 0) {
+        double factor = std::pow(1.0 - (double)g_handicap / 100.0, 1.6);
+        if(factor < 0.006) factor = 0.006;
+        budget = std::max<int64_t>(40, (int64_t)(budget * factor));
+      }
+      searchLimits->searchParams.maxPlayouts = budget;
+      double temp = g_handicap <= 0 ? 0.0 : (1.0 + (double)g_handicap / 25.0);
+      searchLimits->searchParams.chosenMoveTemperature = temp;
+      searchLimits->searchParams.chosenMoveTemperatureEarly = temp;
+    }
+    { std::lock_guard<std::mutex> lk(g_rtMutex); g_rtJson = "{\"running\":true,\"visits\":0,\"win\":0.5,\"winLoss\":0,\"candidates\":[]}"; }
+    TimeControls tc = TimeControls::fischerCappedTime(sec + 1.0, sec, sec + 1.0, sec + 1.0);
+    g_bot->genMoveAsyncAnalyze(p, 1, tc, 1.0,
+      [](Loc loc, int searchId) { (void)searchId; g_asyncMove.store((int)loc, std::memory_order_release); g_asyncDone.store(true, std::memory_order_release); },
+      0.18, 0.12,
+      [](const Search* s) {
+        try {
+          string js = buildRealtimeJson(s, g_bot->getRootBoard(), g_curToPlay);
+          std::lock_guard<std::mutex> lk(g_rtMutex); g_rtJson = std::move(js);
+        } catch(...) {}
+      });
+    return "{\"running\":true}";
+  } catch(const std::exception& e) {
+    g_asyncError.store(true); g_asyncErrorText = e.what(); return "{\"running\":false,\"error\":\"start failed\"}";
+  } catch(...) {
+    g_asyncError.store(true); g_asyncErrorText = "start failed"; return "{\"running\":false,\"error\":\"start failed\"}";
+  }
+}
+
+const char* kg_genmove_status() {
+  try {
+    if(g_asyncError.load()) {
+      string err = "{\"running\":false,\"error\":\"" + g_asyncErrorText + "\"}";
+      snprintf(g_result, sizeof(g_result), "%s", err.c_str()); return g_result;
+    }
+    if(g_asyncDone.load(std::memory_order_acquire)) {
+      Loc move = (Loc)g_asyncMove.load(std::memory_order_acquire);
+      string out = buildGenMoveFinal(move);
+      snprintf(g_result, sizeof(g_result), "%s", out.c_str());
+      if(g_asyncApply.load() && !g_asyncApplied && move != Board::NULL_LOC) {
+        g_asyncApplied = true;
+        Player p = g_bot->getRootPla();
+        if(g_bot->makeMove(move, p)) {
+          g_curMoves.push_back(move);
+          g_lastTarget.push_back({move, p, true});
+          g_curToPlay = getOpp(p);
+        }
+      }
+      return g_result;
+    }
+    { std::lock_guard<std::mutex> lk(g_rtMutex); g_result = g_rtJson.c_str(); }
+    return g_result;
+  } catch(const std::exception& e) {
+    snprintf(g_result, sizeof(g_result), "{\"running\":false,\"error\":\"%s\"}", e.what()); return g_result;
+  } catch(...) {
+    snprintf(g_result, sizeof(g_result), "{\"running\":false,\"error\":\"status failed\"}"); return g_result;
+  }
 }
 
 const char* kg_genmove(const char* movesCsv, int pla, double seconds, int applyMove) {

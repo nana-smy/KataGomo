@@ -844,7 +844,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     chartHover: null, engineBasicRule: -1,
     handicap: 0, pondering: false, candRange: 3, maxNodes: 0, stopSab: null, balance: null, balanceReq: 0,
     gpuModel: 'model.b10gomoku3', hashPow: 'auto', lang: 'zh',
-    analysis: null, analysisReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
+    analysis: null, realtime: null, analysisReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
     swapFirstPending: false, swapFirstResolved: false,
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' },
     boardSkin: 'wood', tapMode: 'direct', pendingMove: null,
@@ -1504,6 +1504,18 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       ctx.setLineDash(armed ? [] : [5, 4]); ctx.stroke(); ctx.setLineDash([]);
       ctx.restore();
     }
+    if (S.showDetail && S.realtime && S.realtime.req === S.req && S.cursor === S.moves.length && S.realtime.candidates && S.realtime.candidates.length) {
+      const occupiedRT = boardArray();
+      const maxVRT = Math.max(1, ...S.realtime.candidates.map(x => Number(x.visits) || 0));
+      S.realtime.candidates.forEach((cand, i) => {
+        if (cand.x < 0 || cand.y < 0 || cand.x >= N || cand.y >= N || occupiedRT[cand.y * N + cand.x]) return;
+        const vp = viewPos(cand.x, cand.y), sideRT = r * (i === 0 ? 1.34 : 1.14);
+        const alphaRT = Math.max(.22, Math.min(.68, .22 + .46 * Math.sqrt((Number(cand.visits) || 0) / maxVRT)));
+        ctx.save(); ctx.globalAlpha = alphaRT; ctx.fillStyle = candidateFill(i, cand.winLoss);
+        ctx.fillRect(vp.x - sideRT / 2, vp.y - sideRT / 2, sideRT, sideRT);
+        ctx.restore();
+      });
+    }
     if (S.showDetail && S.showAnalysis && S.analysis && S.cursor === S.moves.length && S.analysis.candidates) {
       const occupiedD = boardArray();
       const maxV = Math.max(1, ...S.analysis.candidates.map(x => Number(x.visits) || 0));
@@ -1925,7 +1937,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if (S.editMode) { toast('摆棋模式不进行 AI 搜索'); return; }
     if (S.tuning) { toast('线程调优中，请稍候'); return; }
     const req = ++S.req;
-    S.analysisReq = req; S.thinking = true; S.hint = null; S.analysis = null;
+    S.analysisReq = req; S.thinking = true; S.hint = null; S.analysis = null; S.realtime = null;
     S.forceResult = null; S.previewMove = null; S.bestlineMoves = []; S.balance = null;
     const infinite = Number(S.analyzeSeconds) === 0;
     if (infinite && (!S.stopSab || typeof SharedArrayBuffer === 'undefined')) { toast('当前浏览器不支持无限分析'); S.analysisReq = 0; S.thinking = false; return; }
@@ -2357,7 +2369,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       return;
     }
     const req = ++S.req;
-    S.thinking = true; S.hint = null;
+    S.thinking = true; S.hint = null; S.realtime = null;
     $('thinking').classList.add('show');
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
     worker.postMessage({type: 'analyze', req, moves, color: S.ai, seconds: S.seconds, count: S.opening.fifthCount});
@@ -2540,6 +2552,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       return;
     }
     S.thinking = false;
+    S.realtime = null;
     const forcedMove = !!S.forceEngineMove;
     const moveColor = S.pendingMoveColor || S.ai;
     S.forceEngineMove = false; S.pendingMoveColor = 0;
@@ -2737,7 +2750,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule95');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule96');
     let buf = S.modelBuffer || null;
     if (!buf) {
       setLoad('正在装载 KataGomo', '下载权重 0 / 6 MB', 5);
@@ -2869,6 +2882,15 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
         appendLog('ERROR ' + d.error);
         return;
       }
+      if (d.type === 'realtime') {
+        if (d.req === S.req && S.thinking && S.showDetail) {
+          const list = (Array.isArray(d.candidates) ? d.candidates : []).map(c => { const m = parse(c.move); return m ? {x:m.x,y:m.y,visits:Number(c.visits)||0,winLoss:Number(c.winLoss)||0,policy:Number(c.policy)||0} : null; }).filter(Boolean);
+          S.realtime = {req:d.req, visits:Number(d.visits)||0, win:Number(d.win), winLoss:Number(d.winLoss), candidates:list};
+          if (Number.isFinite(Number(d.win))) { $('winrate').textContent = fmtPct(Number(d.win)); $('visits').textContent = S.realtime.visits.toLocaleString(); }
+          draw();
+        }
+        return;
+      }
       if (d.type === 'result') onEngineResult(d);
     };
     worker.onerror = e => { try{ localStorage.setItem('kgErr', JSON.stringify({msg:e.message,file:e.filename,line:e.lineno,col:e.colno,stack:String(e.error&&e.error.stack||''),t:Date.now()})); }catch(_){} appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
@@ -2886,7 +2908,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     S.editMode = false; S.editColor = 'auto'; clearStudy();
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
     S.thinking = false; $('thinking').classList.remove('show');
-    S.last = null; S.hint = null; S.bestline = ''; S.evalLast = null;
+    S.last = null; S.hint = null; S.realtime = null; S.bestline = ''; S.evalLast = null;
     S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); S.turn = 1;
     S.opening = { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' };
     S.swapFirstPending = false; S.swapFirstResolved = false;

@@ -1,6 +1,8 @@
-const KG_VER='r17';
+const KG_VER='r18';
 importScripts('dist/gpu/katago.js?v='+KG_VER);
 let M=null, ready=false, board=15, gRule='freestyle', gModelPath='/model.bin.gz';
+let RTPOLL=null, RTREQ=0, RTKIND='move', RTSTART=0;
+function stopRTPoll(){ if(RTPOLL){ clearInterval(RTPOLL); RTPOLL=null; } }
 let LAST_N=1, gpuWorker=null, gpuSAB=null, GPUReady=false, SAB=null, CTRL=null, F32=null, STOP_CTRL=null;
 const GPU_IN=4;
 // v81: 槽位默认由本地启发式（Eigen/无GPU路径），GPU 路径以 gpu-worker 回传的 slots 为准
@@ -42,6 +44,7 @@ self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
 self.onmessage=async(e)=>{
   const d=e.data;
   try{
+    if(['init','reset','retune','analyze','genmove','hint','stopponder'].includes(d.type)) stopRTPoll();
     if(d.type==='init'){
       board=d.board||15;
       if(d.stopSab){try{STOP_CTRL=new Int32Array(d.stopSab);}catch(e){STOP_CTRL=null;}}
@@ -184,14 +187,24 @@ self.onmessage=async(e)=>{
       if(!ready){postMessage({type:'result',req:d.req,error:'not ready'});return;}
       const t0=performance.now();
       const apply=d.type==='genmove'?1:0;
-      const raw=M.ccall('kg_genmove','string',['string','number','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3,apply]);
-      try{postMessage({type:'debug',text:'gpuCalls='+(self.__gCalls||0)+' jobs='+(self.__gJobs||0)+' avgN='+((self.__gJobs||0)/Math.max(1,self.__gCalls||0)).toFixed(2)+' hist='+JSON.stringify(self.__gHist||{})+' gpuStat='+(self.__gpuDebugText||'')+' ready='+(GPUReady?1:0)+' fn='+(typeof self.Module.kgGpuEval)+' mfn='+(typeof M.kgGpuEval)+' n='+LAST_N+' info='+(self.__gpuInfo||'')+' sp='+(function(){try{return M.ccall('kg_dbg_spatial_sum','number',[],[]).toFixed(3)}catch(e){return 'err'}})()+' row='+(function(){try{return M.ccall('kg_dbg_row_sum','number',[],[]).toFixed(3)}catch(e){return 'err'}})()+' val='+((self.__gpuVal||[]).map(function(x){return (+x).toFixed(3)}).join(','))});}catch(e){}
-      if(GPUReady && F32 && CTRL){try{const nb=LAST_N||1; const polOff=GPU_IN+SP_STRIDE*nb+GL_STRIDE*nb; let aa=[]; for(let i=0;i<225;i++)aa.push([F32[polOff+i],i]); aa.sort((a,b)=>b[0]-a[0]); console.info('[pol]',JSON.stringify(aa.slice(0,8)));}catch(e){console.log('[polerr]',String(e));}
-      try{postMessage({type:'progress',pct:95,text:'sab3='+Atomics.load(CTRL,3)});}catch(e){}}
-      let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
-      result.req=d.req;result.kind=d.type==='hint'?'hint':'move';result.elapsed=Math.round(performance.now()-t0);
-      if(result.error)result.error=String(result.error).slice(0,200);
-      postMessage({type:'result',...result});
+      RTREQ=d.req; RTKIND=d.type==='hint'?'hint':'move'; RTSTART=t0;
+      const raw=M.ccall('kg_genmove_async','string',['string','number','number','number'],[d.moves||'',d.color||2,Number(d.seconds)||3,apply]);
+      let startRes; try{startRes=JSON.parse(raw);}catch(e){startRes={error:'bad result '+raw};}
+      if(startRes.error || startRes.running===false){ startRes.running=false; startRes.req=RTREQ; startRes.kind=RTKIND; startRes.elapsed=Math.round(performance.now()-t0); postMessage({type:'result',...startRes}); return; }
+      const poll=()=>{
+        if(!M){ stopRTPoll(); return; }
+        let sr; try{sr=JSON.parse(M.ccall('kg_genmove_status','string',[],[]));}catch(e){ stopRTPoll(); postMessage({type:'result',req:RTREQ,kind:RTKIND,elapsed:Math.round(performance.now()-RTSTART),error:'status failed'}); return; }
+        if(sr.running){
+          if(sr.candidates && sr.candidates.length) postMessage({type:'realtime',req:RTREQ,visits:sr.visits||0,win:sr.win,winLoss:sr.winLoss,candidates:sr.candidates});
+          return;
+        }
+        stopRTPoll();
+        sr.req=RTREQ; sr.kind=RTKIND; sr.elapsed=Math.round(performance.now()-RTSTART);
+        if(sr.error) sr.error=String(sr.error).slice(0,200);
+        postMessage({type:'result',...sr});
+      };
+      RTPOLL=setInterval(poll, 110);
+      poll();
       return;
     }
   }catch(err){postMessage({type:'error',error:String(err&&err.stack||err)});}
