@@ -1171,7 +1171,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       ['title', 'placeholder', 'aria-label'].forEach(attr => {
         const val = el.getAttribute(attr);
         if (!val) return;
-        const storeKey = '__zh_' + attr;
+        const storeKey = '__zh_' + attr.replace(/-/g, '_');
         if (el.dataset[storeKey] === undefined) {
           if (translateZh(val) === val) return;
           el.dataset[storeKey] = val;
