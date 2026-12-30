@@ -2069,10 +2069,14 @@ body.debug .debug-bar{display:flex}
   }
   const STUDY_COLORS = ['#d94b3d', '#e07b39', '#d4a72c', '#7a9a3c', '#3d9b8f', '#4a7fb5', '#7b6bb0', '#9a6c55'];
   function studyColor(i) { return STUDY_COLORS[i % STUDY_COLORS.length]; }
-  function clearStudy() { S.analysis = null; S.analysisReq = 0; }
+  function clearStudy() {
+    if (S.stopSab) { try { Atomics.store(new Int32Array(S.stopSab), 0, 1); } catch (_) {} }
+    S.analysis = null; S.analysisReq = 0;
+  }
   function cancelEngineRequests() {
+    clearStudy();
     S.req++; S.thinking = false;
-    S.analysisReq = 0; S.balanceReq = 0; S.balance = null;
+    S.balanceReq = 0; S.balance = null;
     S.forceEngineMove = false; S.pendingMoveColor = 0;
     $('thinking').classList.remove('show');
   }
@@ -2279,9 +2283,12 @@ body.debug .debug-bar{display:flex}
     bar.querySelectorAll('[data-edit]').forEach(b => b.classList.toggle('on', String(S.editColor) === b.dataset.edit));
   }
   function eraseEditAt(x, y) {
-    for (let i = S.moves.length - 1; i >= 0; i--) {
+    const limit = Math.max(0, Math.min(S.cursor, S.moves.length));
+    for (let i = limit - 1; i >= 0; i--) {
       if (S.moves[i].x === x && S.moves[i].y === y) {
-        S.moves.splice(i, 1);
+        const nextMoves = S.moves.slice(0, limit);
+        nextMoves.splice(i, 1);
+        S.moves = nextMoves;
         S.setupPos = true;
         S.cursor = S.moves.length; S.redo = []; S.hint = null; clearStudy(); S.gameOver = false;
         S.last = S.moves.length ? {x: S.moves[S.moves.length - 1].x, y: S.moves[S.moves.length - 1].y} : null;
@@ -2294,6 +2301,8 @@ body.debug .debug-bar{display:flex}
   }
   function transformEditBoard(fn, label) {
     if (!S.editMode) { toast('请先进入摆棋模式'); return; }
+    const limit = Math.max(0, Math.min(S.cursor, S.moves.length));
+    if (limit < S.moves.length) S.moves = S.moves.slice(0, limit);
     S.moves.forEach(m => { const p = fn(m.x, m.y); m.x = p[0]; m.y = p[1]; });
     S.setupPos = true;
     S.cursor = S.moves.length; S.redo = []; S.hint = null; clearStudy(); S.gameOver = false;
@@ -3524,8 +3533,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       occ[y * N + x] = c;
       parsed.push({x, y, c, win: null, visits: 0, time: 0, pv: []});
     }
-    if (!sawToken) { toast('没有解析到着法'); return false; }
-    if (!parsed.length && !sawPass) { toast('没有解析到着法'); return false; }
+    if (!sawToken && !setupImport) { toast('没有解析到着法'); return false; }
+    if (!parsed.length && !sawPass && !setupImport) { toast('没有解析到着法'); return false; }
     if (sawPass) { toast('棋谱包含虚手（pass），当前仅支持连续落子棋谱'); return false; }
     S.rule = pendingRule;
     const b = new Int8Array(N * N);
