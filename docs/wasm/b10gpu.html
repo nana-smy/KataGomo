@@ -1032,7 +1032,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     '棋谱包含虚手（pass），当前仅支持连续落子棋谱': 'The record contains a pass; only continuous-move records are supported',
     '棋谱在五连后仍包含后续着法': 'The record contains moves after five in a row',
     '请粘贴局面代码或分享链接': 'Paste a position code or share link', '分享链接里没有局面代码': 'No position code in the share link',
-    '分享链接格式不正确': 'Invalid share link format', '局面代码格式不正确，应以 kg2. 开头': 'Invalid position code; it should start with kg2.',
+    '分享链接格式不正确': 'Invalid share link format', '局面代码格式不正确（格式：kg2.规则.尺寸.着法）': 'Invalid position code format (expected kg2.<rule>.<size>.<moves>)',
     '局面代码包含未知规则': 'Position code contains an unknown rule', '局面代码包含不支持的棋盘尺寸': 'Position code contains an unsupported board size',
     '局面代码长度不完整': 'Position code is incomplete', '局面代码坐标越界': 'Position code has out-of-range coordinates',
     '局面代码颜色不合法': 'Position code has an invalid color',
@@ -3534,7 +3534,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       code = decodeURIComponent(code.slice(5));
     }
     const parts = code.split('.');
-    if (!(parts[0] === 'kg1' && parts.length === 3) && !(parts[0] === 'kg2' && parts.length === 4)) return {error: '局面代码格式不正确，应以 kg2. 开头'};
+    if (!(parts[0] === 'kg1' && parts.length === 3) && !(parts[0] === 'kg2' && parts.length === 4)) return {error: '局面代码格式不正确（格式：kg2.规则.尺寸.着法）'};
     const rule = POS_RULE_BY_CODE[parts[1]];
     if (!rule) return {error: '局面代码包含未知规则'};
     let codeN = N;
@@ -4206,7 +4206,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     maybeAI();
   }
   function loadHTML() {
-    return '<div class="load-file"><input type="file" id="loadFile" accept=".sgf,.txt,application/x-go-sgf"></div>' +
+    return '<div class="load-file"><input type="file" id="loadFile" accept=".sgf,.txt,application/x-go-sgf" style="display:none"><button class="btn wide" data-act="choose-sgf" style="width:100%;background:var(--card-soft);color:var(--text)">' + L('选择 SGF 文件', 'Choose SGF file') + '</button></div>' +
       '<textarea class="load-text" id="loadText" placeholder="' + L('或粘贴 SGF 文本，例如 (;GM[1]FF[4]SZ[15];B[hh];W[hi])', 'Or paste SGF text, e.g. (;GM[1]FF[4]SZ[15];B[hh];W[hi])') + '"></textarea>' +
       '<div class="modal-actions"><button class="btn wide" data-act="close">' + L('取消','Cancel') + '</button><button class="btn primary wide" data-act="do-load">' + L('载入','Load') + '</button></div>';
   }
@@ -4230,6 +4230,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     }
     switch (name) {
       case 'new': newGame(); break;
+      case 'choose-sgf': { const f = $('loadFile'); if (f) { f.value = ''; f.click(); } break; }
       case 'load': openModal(L('载入棋谱','Load SGF'), loadHTML()); setTimeout(() => {
         const f = $('loadFile');
         if (f) f.onchange = () => { const file = f.files[0]; if (!file) return; const rd = new FileReader(); rd.onload = () => { $('loadText').value = rd.result; }; rd.readAsText(file); };
