@@ -599,12 +599,40 @@ body.debug .debug-bar{display:flex}
 }
 </style>
 <script>
-if(window.isSecureContext && 'serviceWorker' in navigator){
-  navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload());
-  navigator.serviceWorker.register('./coi-serviceworker.js').then(reg=>{
-    if(reg.installing)reg.installing.addEventListener('statechange',e=>{if(e.target.state==='activated'&&!navigator.serviceWorker.controller)location.reload();});
-  }).catch(()=>{});
-}
+(function () {
+  if (!window.isSecureContext || !('serviceWorker' in navigator)) return;
+  if (window.crossOriginIsolated) return;
+  const KEY = 'kgCoiBootstrap';
+  let tries = 0, last = 0, fired = false;
+  try {
+    tries = Number(sessionStorage.getItem(KEY + ':n') || 0);
+    last = Number(sessionStorage.getItem(KEY + ':t') || 0);
+  } catch (_) {}
+  const reloadOnce = () => {
+    if (fired || window.crossOriginIsolated) return;
+    fired = true;
+    const now = Date.now();
+    if (now - last < 60000 && tries >= 3) return;
+    tries = now - last < 60000 ? tries + 1 : 1;
+    last = now;
+    try {
+      sessionStorage.setItem(KEY + ':n', String(tries));
+      sessionStorage.setItem(KEY + ':t', String(now));
+    } catch (_) {}
+    try { location.reload(); } catch (_) {}
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', reloadOnce);
+  navigator.serviceWorker.register('./coi-serviceworker.js').then(reg => {
+    if (reg.installing) reg.installing.addEventListener('statechange', e => {
+      if (e.target.state === 'activated' && !navigator.serviceWorker.controller) reloadOnce();
+    });
+    return navigator.serviceWorker.ready;
+  }).then(() => {
+    // Hard reloads bypass the service worker. The page is no longer controlled and lacks COOP/COEP,
+    // so SharedArrayBuffer is missing; reload once through the active worker to restore isolation.
+    if (!window.crossOriginIsolated) reloadOnce();
+  }).catch(() => {});
+})();
 </script>
 </head>
 <body>
@@ -812,14 +840,6 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
 
 <script>
 (() => {
-  if (!window.crossOriginIsolated && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
-    Promise.resolve().then((reg) => {
-      if (reg.installing) reg.installing.addEventListener('statechange', (e) => {
-        if (e.target.state === 'activated' && !navigator.serviceWorker.controller) location.reload();
-      });
-    }).catch(() => {});
-  }
   let N = (()=>{ try { const v = parseInt(localStorage.getItem('kgBoardSize') || '15', 10); return Number.isFinite(v) && v >= 5 && v <= 22 ? v : 15; } catch (_) { return 15; } })();
   const COL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const board = document.getElementById('board'), ctx = board.getContext('2d');
@@ -3011,27 +3031,31 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
   async function initWorker() {
     S.nnFallback = '';
     S.engineError = '';
-    // 首次访问时 coi-serviceworker 还在接管页面，此时直接起 worker 会因缺少 SharedArrayBuffer
-    // 静默回退到 EIGEN。先等待跨源隔离生效并刷新一次；若刷新后仍不可用则照常启动，避免死循环。
-    if (!window.crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator) {
-      let lastTry = 0;
-      try { lastTry = Number(sessionStorage.getItem('kgCoiReload') || 0); } catch (_) {}
-      if (Date.now() - lastTry > 8000) {
-        try { sessionStorage.setItem('kgCoiReload', String(Date.now())); } catch (_) {}
-        S.ready = false;
+    // SharedArrayBuffer is required by the WASM runtime. Without cross-origin isolation do not start
+    // the worker (that only produces a raw ReferenceError); the bootstrap script reloads once through
+    // the service worker, and if isolation still cannot be enabled show a clean, actionable message.
+    if (!window.crossOriginIsolated) {
+      const gen = ++S.workerGen;
+      S.ready = false;
+      $('engineBadge').classList.remove('live');
+      $('engineBadgeText').textContent = L('等待引擎', 'Waiting for engine');
+      setStatus('等待跨源隔离…');
+      updateEngineCard();
+      if (window.isSecureContext && 'serviceWorker' in navigator) {
         $('loadMask').classList.add('show');
-        setLoad('正在启用 WebGPU', '首次进入需要启用跨源隔离，页面将自动刷新一次', 2);
-        let done = false;
-        const go = () => { if (done) return; done = true; try { location.reload(); } catch (_) {} };
-        try { navigator.serviceWorker.addEventListener('controllerchange', go, {once: true}); } catch (_) {}
-        try {
-          navigator.serviceWorker.ready.then(() => {
-            if (navigator.serviceWorker.controller) setTimeout(go, 500);
-          }).catch(() => {});
-        } catch (_) {}
-        setTimeout(() => { if (!done) { done = true; initWorker(); } }, 2600);
+        setLoad('正在启用 WebGPU', L('正在启用跨源隔离，页面将自动刷新一次', 'Enabling cross-origin isolation; the page will reload once'), 2);
+        setTimeout(() => {
+          if (gen !== S.workerGen || window.crossOriginIsolated) return;
+          $('engineBadgeText').textContent = L('引擎未启用', 'Engine unavailable');
+          setLoad(L('无法启用引擎', 'Engine unavailable'), L('请刷新页面后重试；浏览器需启用 Service Worker 以支持跨源隔离。', 'Reload the page to retry. The engine needs cross-origin isolation (Service Worker).'), 100);
+          setStatus('请刷新页面以启用引擎');
+        }, 4500);
         return;
       }
+      $('engineBadgeText').textContent = L('引擎未启用', 'Engine unavailable');
+      setLoad(L('无法启用引擎', 'Engine unavailable'), L('当前浏览器或环境不支持跨源隔离（SharedArrayBuffer）。', 'This browser does not support cross-origin isolation (SharedArrayBuffer).'), 100);
+      setStatus('当前浏览器不支持跨源隔离');
+      return;
     }
     const gen = ++S.workerGen;
     if (worker) { try { worker.terminate(); } catch (_) {} }
