@@ -2388,8 +2388,6 @@ body.debug .debug-bar{display:flex}
     S.pendingMove = null; S.previewMove = null; S.forceResult = null;
     if (x < 0 || y < 0 || x >= N || y >= N) return null;
     const reviewing = S.cursor !== S.moves.length;
-    if (reviewing) S.moves = S.moves.slice(0, S.cursor);
-    S.redo = [];
     if (S.gameOver && !S.editMode && !reviewing) return null;
     const side = (c === 1 || c === 2) ? c : currentSide();
     c = side;
@@ -2398,6 +2396,9 @@ body.debug .debug-bar{display:flex}
       const fb = forbiddenAt(x, y, 1);
       if (fb) { toast(fb); return null; }
     }
+    // 只有确认落点合法后才截断复盘未来着法和重做栈，避免非法点击破坏棋谱。
+    if (reviewing) S.moves = S.moves.slice(0, S.cursor);
+    S.redo = [];
     if (S.gameOver && !S.editMode) S.gameOver = false;
     const m = {x, y, c, win: null, visits: 0, time: 0, pv: []};
     S.moves.push(m); S.cursor = S.moves.length;
