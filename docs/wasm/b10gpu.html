@@ -4142,6 +4142,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         clearStudy();
         if (S.editMode && S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); }
         $('menuNote').textContent = S.editMode ? L('摆棋模式 · 点击落子', 'Setup mode · Click to place') : ruleName() + ' · ' + N + '×' + N;
+        setStatus(S.editMode ? '摆棋模式 · 点击落子' : '已退出摆棋模式');
         toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式');
         updateAll();
         break;
