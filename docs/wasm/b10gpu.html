@@ -2986,7 +2986,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('engineBadgeText').textContent = L('引擎装载中', 'Loading engine');
     setStatus('等待引擎装载…');
     updateEngineCard();
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule101');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule102');
     const isBig = N !== 15;
     const BIG_BYTES = 97489810;
     let buf = isBig ? (S.modelBufferBig || null) : (S.modelBuffer || null);

@@ -91,8 +91,10 @@ self.onmessage=async(e)=>{
       // (multiple Eigen server threads each call the WebGPU bridge and get serialized, forcing batch=1).
       if(GPUReady) cfg += '\nnumEigenThreadsPerModel = 1\n';
       else {
-        // Eigen backend uses this key as its concurrent NN server thread count; cap it so search+server pthreads fit the 96-worker pool.
-        const nnt = Math.max(1, Math.min(8, Number(d.threads) || 8));
+        // Eigen backend allocates a full compute handle per NN server thread. On the large
+        // multi-size b18 weights, many handles exhaust the 4GB wasm memory; cap at 2 for
+        // both stability and 2x parallel NN evaluation on CPU boards.
+        const nnt = Math.max(1, Math.min(2, Number(d.threads) || 8));
         if(/^\s*numEigenThreadsPerModel\s*=/m.test(cfg)) cfg = cfg.replace(/^\s*numEigenThreadsPerModel\s*=.*$/m, 'numEigenThreadsPerModel = ' + nnt);
         else cfg += '\nnumEigenThreadsPerModel = ' + nnt + '\n';
       }
