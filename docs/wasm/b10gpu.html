@@ -1047,7 +1047,21 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     '没有可用的二步平衡点候选': 'No 2-move balance-point candidates available',
     '正在寻找一步平衡点…': 'Searching for a 1-move balance point…', '正在寻找二步平衡点…': 'Searching for a 2-move balance point…',
     '一步平衡点（近似）': '1-move balance point (approx.)', '二步平衡点（近似）': '2-move balance point (approx.)',
-    '摆棋模式 · 棋盘为空': 'Setup mode · Board empty'
+    '摆棋模式 · 棋盘为空': 'Setup mode · Board empty',
+    '摆棋模式 · 棋盘已清空': 'Setup mode · Board cleared', '摆棋模式 · 点击落子': 'Setup mode · Click to place',
+    '摆棋模式：点击棋盘落子，不触发 AI': 'Setup mode: click board to place stones; AI is off', '已退出摆棋模式': 'Exited setup mode', '已进入摆棋模式': 'Entered setup mode',
+    '摆棋：按行棋方交替落子': 'Setup: alternate colors by turn', '摆棋：落黑子': 'Setup: place Black', '摆棋：落白子': 'Setup: place White', '摆棋：点击棋子删除': 'Setup: click a stone to erase',
+    '已交换执子': 'Sides swapped', '已交换执子并开新局': 'Sides swapped; new game started',
+    '已旋转90°': 'Rotated 90°', '已左右翻转': 'Flipped horizontally', '已上下翻转': 'Flipped vertically', '顺时针旋转90°': 'Rotate 90° clockwise',
+    '请输入局面代码': 'Enter a position code',
+    '黑1 必须落在天元': 'Black 1 must be played at the center', '白2 必须在天元 3×3 范围内': 'White 2 must be within the central 3×3',
+    '黑3 必须在天元 5×5 范围内': 'Black 3 must be within the central 5×5', '黑3 必须属于 26 种标准开局（直指/斜止）': 'Black 3 must match one of the 26 standard openings (Direct / Indirect)',
+    '按住目标点并滑动一下即可落子': 'Press and slide on the target point to place a stone', '当前没有进行中的分析': 'No analysis in progress',
+    '摆棋模式不能跳转': 'Cannot jump in setup mode', '请先跳到末手': 'Jump to the last move first', '无可用候选': 'No candidates available',
+    '和棋': 'Draw', '黑棋五连': 'Black five in a row', '白棋五连': 'White five in a row',
+    '主菜单': 'Main menu', '棋盘': 'Board', '十五路五子棋棋盘': '15×15 Gomoku board', '棋谱导航': 'Move navigation',
+    '摆棋工具': 'Setup tools', '胜率曲线': 'Win Rate Curve', '对局双方': 'Players', '引擎分析': 'Engine analysis', '平衡点': 'Balance point',
+    '权重下载失败': 'Weight download failed'
   };
   const OPENING_NAME_EN = {
     '寒星':'Hanxing','溪月':'Xiyue','疏星':'Shuxing','花月':'Huayue','残月':'Canyue','雨月':'Yuyue','金星':'Jinxing',
@@ -1064,6 +1078,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^(\d+) 手$/.exec(s))) return m[1] + (m[1] === '1' ? ' move' : ' moves');
     if ((m = /^第 (\d+) 手 \/ 共 (\d+) 手$/.exec(s))) return 'Move ' + m[1] + ' / ' + m[2];
     if ((m = /^第 (\d+) 手$/.exec(s))) return 'Move ' + m[1];
+    if ((m = /^· (\d+) 手$/.exec(s))) return '· ' + m[1] + (m[1] === '1' ? ' move' : ' moves');
     if ((m = /^已落子 · ([A-V]\d+)$/.exec(s))) return 'Played · ' + m[1];
     if ((m = /^KataGomo 已落子 · ([A-V]\d+)$/.exec(s))) return 'KataGomo played · ' + m[1];
     if ((m = /^已重做 · ([A-V]\d+)$/.exec(s))) return 'Redo · ' + m[1];
@@ -1074,15 +1089,19 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^引擎就绪 · 你执(黑|白)$/.exec(s))) return 'Engine ready · You are ' + (m[1] === '黑' ? 'Black' : 'White');
     if ((m = /^建议 ([A-V]\d+) · (\d+) visits$/.exec(s))) return 'Suggestion ' + m[1] + ' · ' + m[2] + ' visits';
     if ((m = /^分析完成 · (\d+) 个候选$/.exec(s))) return 'Analysis complete · ' + m[1] + ' candidates';
-    if ((m = /^棋谱已载入 · (\d+) 手(.*)$/.exec(s))) return 'Game loaded · ' + m[1] + ' moves' + m[2];
+    if ((m = /^棋谱已载入 · (\d+) 手(.*)$/.exec(s))) {
+      const rest = ({' · 黑棋五连': ' · Black five in a row', ' · 白棋五连': ' · White five in a row', ' · 和棋': ' · Draw'}[m[2]] || m[2]);
+      return 'Game loaded · ' + m[1] + ' moves' + rest;
+    }
     if ((m = /^已悔棋 · 撤回上一手与 AI 应手$/.exec(s))) return 'Undo · withdrew last move and AI reply';
     if ((m = /^下载权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading weights ' + m[1] + ' / ' + m[2] + ' MB';
     if ((m = /^下载多尺寸权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading multi-size weights ' + m[1] + ' / ' + m[2] + ' MB';
     if ((m = /^测试 (\d+) 线程（(\d+)\/(\d+)）…$/.exec(s))) return 'Testing ' + m[1] + ' threads (' + m[2] + '/' + m[3] + ')…';
     if ((m = /^最优 (\d+) 线程（(\d+) visits\/s），正在应用…$/.exec(s))) return 'Best ' + m[1] + ' threads (' + m[2] + ' visits/s), applying…';
     if ((m = /^准备测试 (.+) 线程…$/.exec(s))) return 'Preparing to test ' + m[1] + ' threads…';
-    if ((m = /^(黑|白)方超时，(.+)获胜$/.exec(s))) return (m[1] === '黑' ? 'Black' : 'White') + ' timeout, ' + (m[2] === '黑' ? 'Black' : 'White') + ' wins';
+    if ((m = /^(黑|白)方超时，(黑|白)方获胜$/.exec(s))) return (m[1] === '黑' ? 'Black' : 'White') + ' timeout, ' + (m[2] === '黑' ? 'Black' : 'White') + ' wins';
     if ((m = /^权重下载失败：(.+)$/.exec(s))) return 'Weight download failed: ' + m[1];
+    if ((m = /^模型分块长度不符 (\d+)$/.exec(s))) return 'Model chunk length mismatch (' + m[1] + ' bytes)';
     if ((m = /^装载失败：(.+)$/.exec(s))) return 'Load failed: ' + m[1];
     if ((m = /^Worker 错误：(.+)$/.exec(s))) return 'Worker error: ' + m[1];
     if ((m = /^神经网络不可用: (.+)$/.exec(s))) return 'Neural network unavailable: ' + m[1];
@@ -1094,12 +1113,22 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^平衡点计算失败：(.+)$/.exec(s))) return 'Balance-point search failed: ' + m[1];
     if ((m = /^摆棋模式 · 删除 · ([A-V]\d+)$/.exec(s))) return 'Setup mode · Erase · ' + m[1];
     if ((m = /^摆棋模式 · 已落子 · ([A-V]\d+)$/.exec(s))) return 'Setup mode · Placed · ' + m[1];
-    if ((m = /^摆棋模式 · (交替|黑子|白子|橡皮)$/.exec(s))) return 'Setup mode · ' + ({'交替':'Alternate','黑子':'Black','白子':'White','橡皮':'Eraser'}[m[1]]);
+    if ((m = /^摆棋模式 · (交替|黑子|白子|橡皮|顺时针旋转90°|左右翻转|上下翻转)$/.exec(s))) return 'Setup mode · ' + ({'交替':'Alternate','黑子':'Black','白子':'White','橡皮':'Eraser','顺时针旋转90°':'Rotate 90° clockwise','左右翻转':'Flip H','上下翻转':'Flip V'}[m[1]]);
+    if ((m = /^再次点击 ([A-V]\d+) 确认落子$/.exec(s))) return 'Click ' + m[1] + ' again to confirm';
+    if ((m = /^已按最佳线推进 (\d+) 手$/.exec(s))) return 'Played ' + m[1] + ' moves from the best line';
+    if ((m = /^已按候选落子 ([A-V]\d+)$/.exec(s))) return 'Played candidate ' + m[1];
+    if ((m = /^Swap2 定色 · 你执(黑|白)$/.exec(s))) return 'Swap2 colors set · You play ' + (m[1] === '黑' ? 'Black' : 'White');
+    if ((m = /^Soosorv-8 定色 · 你执(黑|白)$/.exec(s))) return 'Soosorv-8 colors set · You play ' + (m[1] === '黑' ? 'Black' : 'White');
+    if ((m = /^Soosorv-8 · 黑方提交 (\d+) 个第五手候选$/.exec(s))) return 'Soosorv-8 · Black offers ' + m[1] + ' candidate 5th moves';
+    if ((m = /^Soosorv-8 · 请点击棋盘上的虚线圈，从 (\d+) 个候选中选出第五手$/.exec(s))) return 'Soosorv-8 · Click a dashed circle on the board to choose the 5th move from ' + m[1] + ' candidates';
+    if ((m = /^Soosorv-8 · 白方下第四手$/.exec(s))) return 'Soosorv-8 · White to play move 4';
+    if ((m = /^Swap2 开局 · (\d+) 手$/.exec(s))) return 'Swap2 opening · ' + m[1] + ' moves';
     if ((m = /^Soosorv-8 开局 · (直指|斜止) (.+)（(.+)）· 3 手$/.exec(s))) return 'Soosorv-8 opening · ' + catEnLabel(m[1]) + ' ' + (OPENING_NAME_EN[m[2]] || m[2]) + ' (' + m[3] + ') · 3 moves';
     if ((m = /^Soosorv-8 开局 · (\d+) 手$/.exec(s))) return 'Soosorv-8 opening · ' + m[1] + ' moves';
     if ((m = /^五连 · (\d+) 手$/.exec(s))) return 'five in a row · ' + m[1] + ' moves';
     if ((m = /^(黑棋|白棋)获胜$/.exec(s))) return (m[1] === '黑棋' ? 'Black' : 'White') + ' wins';
     if ((m = /^交换第一手 · (?:AI )?(选择交换执子|选择不交换) · 你执(黑|白)$/.exec(s))) return 'Swap First · ' + (m[1] === '选择交换执子' ? 'swapped sides' : 'kept sides') + ' · You are ' + (m[2] === '黑' ? 'Black' : 'White');
+    if ((m = /^(AI )?(选择交换执子|选择不交换) · 你执(黑|白)$/.exec(s))) return (m[1] || '') + (m[2] === '选择交换执子' ? 'swapped sides' : 'kept sides') + ' · You are ' + (m[3] === '黑' ? 'Black' : 'White');
     if ((m = /^引擎错误：(.+)$/.exec(s))) return 'Engine error: ' + m[1];
     if ((m = /^引擎返回无效着法：(.+)$/.exec(s))) return 'Engine returned an invalid move: ' + m[1];
     if ((m = /^线程已设为 (\d+)，但重载失败$/.exec(s))) return 'Threads set to ' + m[1] + ', but reload failed';
@@ -1138,8 +1167,8 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       }
       n.nodeValue = m[1] + (S.lang === 'en' ? translateZh(langOrig.get(n)) : langOrig.get(n)) + m[3];
     }
-    root.querySelectorAll('[title],[placeholder]').forEach(el => {
-      ['title', 'placeholder'].forEach(attr => {
+    root.querySelectorAll('[title],[placeholder],[aria-label]').forEach(el => {
+      ['title', 'placeholder', 'aria-label'].forEach(attr => {
         const val = el.getAttribute(attr);
         if (!val) return;
         const storeKey = '__zh_' + attr;
@@ -1819,6 +1848,8 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('turnSub').textContent = turnText;
     $('analysisTurn').textContent = side === 1 ? L('黑先', 'Black to play') : L('白先', 'White to play');
     $('ruleLabel').textContent = ruleName();
+    const mn = $('menuNote'); if (mn) mn.textContent = S.editMode ? L('摆棋模式 · 点击落子', 'Setup mode · Click to place') : ruleName() + ' · ' + N + '×' + N;
+    if (boardEl) boardEl.setAttribute('aria-label', L(N + '路五子棋棋盘', N + '×' + N + ' Gomoku board'));
     $('appSubtitle').textContent = (S.lang === 'en' ? (N + '×' + N) : (N + '路')) + ' · ' + ruleName() + ' · KataGomo WASM · Miuix';
     $('threads').textContent = S.threads;
   }
@@ -2003,7 +2034,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     const box = $('moveList');
     box.innerHTML = '';
     if (!S.moves.length) {
-      box.innerHTML = '<div class="empty-sheet">还没有落子。<br>点击棋盘开始，或载入 SGF。</div>';
+      box.innerHTML = '<div class="empty-sheet">' + L('还没有落子。<br>点击棋盘开始，或载入 SGF。', 'No moves yet.<br>Click the board to start, or load an SGF.') + '</div>';
     } else {
       S.moves.forEach((m, i) => {
         const b = document.createElement('button');
@@ -2101,7 +2132,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       S.bestline = list[0].pv.map(p => coord(p.x, p.y)).join(' → ');
       S.bestlineMoves = list[0].pv.slice(0, 12);
     } else {
-      S.bestline = list.length ? list.map((c, i) => (i + 1) + '.' + coord(c.x, c.y)).join(' → ') : '无可用候选';
+      S.bestline = list.length ? list.map((c, i) => (i + 1) + '.' + coord(c.x, c.y)).join(' → ') : L('无可用候选', 'No candidates available');
       S.bestlineMoves = [];
     }
     $('winrate').textContent = fmtPct(S.analysis.win);
@@ -2877,13 +2908,13 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
   function onRetuneDone(d) {
     const t = S.tune; if (!t) return;
     if (t.finalizing) {
-      if (!d.ok) { toast('线程已设为 ' + S.threads + '，但重载失败'); appendLog('ERROR 线程调优应用失败：' + (d.error || 'unknown')); }
+      if (!d.ok) { toast('线程已设为 ' + S.threads + '，但重载失败'); appendLog('ERROR ' + L('线程调优应用失败：', 'Thread tuning apply failed: ') + (d.error || 'unknown')); }
       t.finalizing = false;
       finishEngineReady();
       return;
     }
     if (!d.ok) {
-      appendLog(`自动调优 ${t.cur} 线程失败：${d.error || 'unknown'}`);
+      appendLog(L('自动调优 ' + t.cur + ' 线程失败：', 'Auto-tune failed for ' + t.cur + ' threads: ') + (d.error || 'unknown'));
       t.idx++; nextTuneCand(); return;
     }
     setLoad('正在自动调优线程', `测试 ${t.cur} 线程（${t.idx + 1}/${t.cands.length}）…`, 94);
@@ -2896,7 +2927,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     const ms = Math.max(1, Number(d.elapsed) || 2000);
     const nps = visits / (ms / 1000);
     t.scores[t.cur] = Math.round(nps * 10) / 10;
-    appendLog(`自动调优 ${t.cur} 线程：${visits} visits / ${(ms / 1000).toFixed(1)}s ≈ ${Math.round(nps)}/s`);
+    appendLog(L('自动调优 ' + t.cur + ' 线程：', 'Auto-tuned ' + t.cur + ' threads: ') + visits + ' visits / ' + (ms / 1000).toFixed(1) + 's ≈ ' + Math.round(nps) + '/s');
     t.idx++; nextTuneCand();
   }
   function finishTune() {
@@ -3533,15 +3564,16 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     o.fillStyle = '#F7F6F2'; o.fillRect(0, 0, out.width, out.height);
     o.fillStyle = '#0A0A0A'; o.textAlign = 'left'; o.textBaseline = 'alphabetic';
     o.font = '600 54px MiSans, HarmonyOS Sans SC, PingFang SC, Noto Sans SC, sans-serif';
-    o.fillText('五子棋 · KataGomo WASM', pad, 76);
+    o.fillText(S.lang === 'en' ? 'Gomoku · KataGomo WASM' : '五子棋 · KataGomo WASM', pad, 76);
     o.fillStyle = '#6F7790'; o.font = '400 30px MiSans, HarmonyOS Sans SC, PingFang SC, Noto Sans SC, sans-serif';
-    const lastText = S.last ? ' · 末手 ' + coord(S.last.x, S.last.y) : '';
-    o.fillText(ruleName() + ' · ' + S.moves.slice(0, S.cursor).length + ' 手' + lastText, pad, 126);
+    const totalShown = S.moves.slice(0, S.cursor).length;
+    const lastText = S.last ? (S.lang === 'en' ? ' · Last move ' : ' · 末手 ') + coord(S.last.x, S.last.y) : '';
+    o.fillText(ruleName() + ' · ' + totalShown + (S.lang === 'en' ? (totalShown === 1 ? ' move' : ' moves') : ' 手') + lastText, pad, 126);
     o.drawImage(src, pad, head, bs, bs);
     o.fillStyle = '#6F7790'; o.font = '400 25px MiSans, HarmonyOS Sans SC, PingFang SC, Noto Sans SC, sans-serif';
     o.fillText('nana-smy.github.io/KataGomo/wasm/b10gpu.html', pad, head + bs + 44);
     o.textAlign = 'right';
-    o.fillText('局面代码 ' + positionCode().slice(0, 42) + (positionCode().length > 42 ? '…' : ''), out.width - pad, head + bs + 44);
+    o.fillText((S.lang === 'en' ? 'Position code ' : '局面代码 ') + positionCode().slice(0, 42) + (positionCode().length > 42 ? '…' : ''), out.width - pad, head + bs + 44);
     const name = 'katagomo-position-' + Date.now() + '.jpg';
     if (out.toBlob) {
       out.toBlob(blob => {
@@ -4107,7 +4139,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         if (!S.editMode) S.editColor = 'auto';
         clearStudy();
         if (S.editMode && S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); }
-        $('menuNote').textContent = S.editMode ? '摆棋模式 · 点击落子' : ruleName() + ' · ' + N + '×' + N;
+        $('menuNote').textContent = S.editMode ? L('摆棋模式 · 点击落子', 'Setup mode · Click to place') : ruleName() + ' · ' + N + '×' + N;
         toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式');
         updateAll();
         break;
