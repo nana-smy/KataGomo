@@ -1891,7 +1891,7 @@ body.debug .debug-bar{display:flex}
     updateAll();
   }
   function tickClock() {
-    const atEnd = S.ready && S.cursor === S.moves.length && !S.gameOver;
+    const atEnd = S.ready && S.cursor === S.moves.length && !S.gameOver && !S.editMode;
     const side = currentSide();
     const run = atEnd ? Math.max(0, (Date.now() - S.turnStart) / 1000) : 0;
     if (atEnd && S.matchTime > 0 && S.matchTime - (S.clock[side] + run) <= 0) { S.clock[side] += run; handleTimeout(side); return; }
@@ -2419,7 +2419,7 @@ body.debug .debug-bar{display:flex}
     S.moves.push(m); S.cursor = S.moves.length;
     S.last = {x, y};
     S.hint = null; clearStudy();
-    S.clock[side] += Math.max(0, (Date.now() - S.turnStart) / 1000);
+    if (!S.editMode) S.clock[side] += Math.max(0, (Date.now() - S.turnStart) / 1000);
     S.turnStart = Date.now();
     S.turn = 3 - side;
     const w = winAt(x, y, c);
@@ -4359,6 +4359,11 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'move-right': shiftPosition(1, 0, L('右移', 'Move Right')); break;
       case 'edit': {
         stopReplay(true);
+        if (!S.editMode && S.ready && S.cursor === S.moves.length && !S.gameOver) {
+          const cs = currentSide();
+          S.clock[cs] += Math.max(0, (Date.now() - S.turnStart) / 1000);
+        }
+        S.turnStart = Date.now();
         S.editMode = !S.editMode;
         if (S.editMode) cancelReview(); else scheduleReview(120);
         if (!S.editMode) S.editColor = 'auto';
