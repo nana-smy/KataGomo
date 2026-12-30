@@ -4043,7 +4043,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function applySettings() {
     const body = $('modalBody');
-    const oldThreads = S.threads, oldGpuModel = S.gpuModel, oldHashPowValue = effectiveHashPow();
+    const oldThreads = S.threads, oldGpuModel = S.gpuModel, oldHashPowValue = effectiveHashPow(), oldMatchTime = S.matchTime;
     body.querySelectorAll('[data-seg]').forEach(seg => {
       const on = seg.querySelector('.on');
       if (on) {
@@ -4062,6 +4062,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       const k = inp.dataset.color, v = String(inp.value || '').toLowerCase();
       if (/^#[0-9a-f]{6}$/.test(v)) S.colors[k] = v;
     });
+    if (Number(oldMatchTime) !== Number(S.matchTime) && Number(S.matchTime) > 0) { S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); }
     writeSettings();
     syncPreferenceUI();
     updateAll();
