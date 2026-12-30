@@ -129,7 +129,7 @@ self.onmessage=async(e)=>{
       if(GPUReady && gpuWorker) gpuWorker.postMessage({type:'wasm', buffer:M.HEAPF32.buffer});
       self.Module=M; self.Module.kgGpuEval=self.kgGpuEval; M.kgGpuEval=self.kgGpuEval;
     try{postMessage({type:'debug',text:'modFn='+(typeof self.Module.kgGpuEval)+' mFn='+(typeof M.kgGpuEval)+' basicRule='+basicRule});}catch(e){}
-      setInterval(()=>{try{postMessage({type:'progress',pct:95,text:'ack='+(M.__kgSabAck||0)});}catch(e){}},500);ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':(d.nnWorker==='gpu-b10'?'WEBGPU-B10':'WEBGPU')):'EIGEN', rule:ruleId, basicRule, slots:SLOTS, profile:self.__gpuProfile||null});return;
+      setInterval(()=>{try{postMessage({type:'progress',pct:95,text:'ack='+(M.__kgSabAck||0)});}catch(e){}},500);ready=true;postMessage({type:'ready',backend:GPUReady?(d.nnWorker==='onnx'?'ONNX':(d.nnWorker==='gpu-b10'?'WEBGPU-B10':'WEBGPU')):'EIGEN', rule:ruleId, basicRule, slots:SLOTS, effectiveThreads:effectiveThreads(d.threads), profile:self.__gpuProfile||null});return;
     }
     if(d.type==='retune'){
       if(!ready||!M){postMessage({type:'retune-done',ok:false,error:'not ready',threads:d.threads});return;}
@@ -144,7 +144,7 @@ self.onmessage=async(e)=>{
         try{M.ccall('kg_set_candidate_range','number',['number'],[(d.candRange===undefined?5:Number(d.candRange))]);}catch(e){}
         try{M.ccall('kg_set_max_nodes','number',['number'],[Number(d.maxNodes)||0]);}catch(e){}
         try{M.ccall('kg_set_max_depth','number',['number'],[Number(d.maxDepth)||0]);}catch(e){}
-        postMessage({type:'retune-done',ok:true,threads:nt,basicRule});
+        postMessage({type:'retune-done',ok:true,threads:nt,effectiveThreads:nt,basicRule});
       }catch(err){postMessage({type:'retune-done',ok:false,error:String(err&&err.message||err),threads:d.threads});}
       return;
     }

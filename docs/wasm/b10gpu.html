@@ -845,7 +845,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     showClock: true, showLog: false, showAnalysis: true,
     showLastStep: true, showWinline: true, showDetail: true, showPvEval: 'none', matchTime: 0,
     clock: {1: 0, 2: 0}, turnStart: Date.now(), backend: 'EIGEN',
-    threads: Math.min(16, Math.max(2, Number(navigator.hardwareConcurrency) || 4)), slots: 0, style: 'normal', level: 3, editMode: false, workerGen: 0,
+    threads: Math.min(16, Math.max(2, Number(navigator.hardwareConcurrency) || 4)), effThreads: 0, slots: 0, style: 'normal', level: 3, editMode: false, workerGen: 0,
     tuning: false, forceRetune: false, tune: null, forceCpu: false,
     chart: [], evalLast: null, bestline: '', hoverMove: null,
     chartHover: null, engineBasicRule: -1,
@@ -2909,6 +2909,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     worker.postMessage({type: 'retune', threads: cand, handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, maxDepth: S.maxDepth, ponderTime: ponderSeconds()});
   }
   function onRetuneDone(d) {
+    if (Number.isFinite(Number(d.effectiveThreads))) S.effThreads = Number(d.effectiveThreads);
     const t = S.tune; if (!t) return;
     if (t.finalizing) {
       if (!d.ok) { toast('线程已设为 ' + S.threads + '，但重载失败'); appendLog('ERROR ' + L('线程调优应用失败：', 'Thread tuning apply failed: ') + (d.error || 'unknown')); }
@@ -2986,7 +2987,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('engineBadgeText').textContent = L('引擎装载中', 'Loading engine');
     setStatus('等待引擎装载…');
     updateEngineCard();
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule103');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule104');
     const isBig = N !== 15;
     const BIG_BYTES = 97489810;
     let buf = isBig ? (S.modelBufferBig || null) : (S.modelBuffer || null);
@@ -3163,7 +3164,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       if (gen !== S.workerGen) return;
       const d = e.data;
       if (d.type === 'ready') {
-        S.ready = true; S.backend = d.backend || 'EIGEN'; S.engineBasicRule = Number.isFinite(d.basicRule) ? d.basicRule : -1;
+        S.ready = true; S.backend = d.backend || 'EIGEN'; S.effThreads = Number(d.effectiveThreads) || 0; S.engineBasicRule = Number.isFinite(d.basicRule) ? d.basicRule : -1;
         if (d.slots) {
           applySlotsProfile(Number(d.slots));
           const maxOpt = THREAD_OPTS[THREAD_OPTS.length - 1];
@@ -4245,7 +4246,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         const yn = v => v ? L('支持', 'Yes') : L('不支持', 'No');
         const html = '<div class="about-box">' +
           L('后端：', 'Backend: ') + '<b>' + (S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : 'Eigen CPU') + '</b><br>' +
-          L('线程：', 'Threads: ') + '<b>' + S.threads + '</b>' + (ts ? L('（自动调优：', ' (auto-tuned: ') + ts + ')' : '') + '<br>' +
+          L('线程：', 'Threads: ') + '<b>' + S.threads + '</b>' + (S.effThreads && S.effThreads !== Number(S.threads) ? L('（此棋盘实际使用：', ' (effective on this board: ') + S.effThreads + (S.effThreads === 1 ? L(' 线程）', ' thread)') : L(' 线程）', ' threads)')) : '') + (ts ? L('（自动调优：', ' (auto-tuned: ') + ts + ')' : '') + '<br>' +
           L('批槽位：', 'Batch slots: ') + '<b>' + (S.slots || '—') + '</b> · ' + L('模型：', 'Model: ') + (N === 15 ? 'b10c128n · 15×15' : 'b18c384n · 20×20 ' + L('多尺寸', 'multi-size')) + '<br>' +
           L('GPU 推理模型（15 路）：', 'GPU inference model (15×15): ') + '<b>' + gpuName + '</b> · ' + L('置换表缓存：', 'Transposition cache: ') + '<b>' + cacheName + '</b><br>' +
           L('棋力限制：', 'Handicap: ') + '<b>' + S.handicap + '</b> · ' + L('选点范围：', 'Candidate range: ') + '<b>' + rangeName + '</b> · ' + L('后台思考：', 'Pondering: ') + '<b>' + (S.pondering ? L('开','On') : L('关','Off')) + '</b><br><br>' +
