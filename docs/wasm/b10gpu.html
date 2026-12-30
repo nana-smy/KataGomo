@@ -3512,7 +3512,9 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const sgf = '(;GM[1]FF[4]SZ[' + N + ']RU[' + (SGF_RULES[S.rule] || 'FREESTYLE') + ']' + body + ')';
     if (!loadSGF(sgf)) return false;
     closeModal();
-    toast('已整盘' + label + '一格');
+    const dirZh = dx > 0 ? '右移' : dx < 0 ? '左移' : dy > 0 ? '下移' : '上移';
+    const dirEn = dx > 0 ? 'right' : dx < 0 ? 'left' : dy > 0 ? 'down' : 'up';
+    toast(L('已整盘' + dirZh + '一格', 'Shifted whole board by 1 square (' + dirEn + ')'));
     return true;
   }
   function moveBoardHTML() {
