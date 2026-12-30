@@ -1088,10 +1088,10 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^新局开始 · (黑先|白先) · 你执(黑|白)$/.exec(s))) return 'New game · ' + (m[1] === '黑先' ? 'Black' : 'White') + ' to play · You are ' + (m[2] === '黑' ? 'Black' : 'White');
     if ((m = /^引擎就绪 · 你执(黑|白)$/.exec(s))) return 'Engine ready · You are ' + (m[1] === '黑' ? 'Black' : 'White');
     if ((m = /^建议 ([A-V]\d+) · (\d+) visits$/.exec(s))) return 'Suggestion ' + m[1] + ' · ' + m[2] + ' visits';
-    if ((m = /^分析完成 · (\d+) 个候选$/.exec(s))) return 'Analysis complete · ' + m[1] + ' candidates';
+    if ((m = /^分析完成 · (\d+) 个候选$/.exec(s))) return 'Analysis complete · ' + m[1] + (m[1] === '1' ? ' candidate' : ' candidates');
     if ((m = /^棋谱已载入 · (\d+) 手(.*)$/.exec(s))) {
       const rest = ({' · 黑棋五连': ' · Black five in a row', ' · 白棋五连': ' · White five in a row', ' · 和棋': ' · Draw'}[m[2]] || m[2]);
-      return 'Game loaded · ' + m[1] + ' moves' + rest;
+      return 'Game loaded · ' + m[1] + (m[1] === '1' ? ' move' : ' moves') + rest;
     }
     if ((m = /^已悔棋 · 撤回上一手与 AI 应手$/.exec(s))) return 'Undo · withdrew last move and AI reply';
     if ((m = /^下载权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading weights ' + m[1] + ' / ' + m[2] + ' MB';
@@ -1115,12 +1115,12 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^摆棋模式 · 已落子 · ([A-V]\d+)$/.exec(s))) return 'Setup mode · Placed · ' + m[1];
     if ((m = /^摆棋模式 · (交替|黑子|白子|橡皮|顺时针旋转90°|左右翻转|上下翻转)$/.exec(s))) return 'Setup mode · ' + ({'交替':'Alternate','黑子':'Black','白子':'White','橡皮':'Eraser','顺时针旋转90°':'Rotate 90° clockwise','左右翻转':'Flip H','上下翻转':'Flip V'}[m[1]]);
     if ((m = /^再次点击 ([A-V]\d+) 确认落子$/.exec(s))) return 'Click ' + m[1] + ' again to confirm';
-    if ((m = /^已按最佳线推进 (\d+) 手$/.exec(s))) return 'Played ' + m[1] + ' moves from the best line';
+    if ((m = /^已按最佳线推进 (\d+) 手$/.exec(s))) return 'Played ' + m[1] + (m[1] === '1' ? ' move' : ' moves') + ' from the best line';
     if ((m = /^已按候选落子 ([A-V]\d+)$/.exec(s))) return 'Played candidate ' + m[1];
     if ((m = /^Swap2 定色 · 你执(黑|白)$/.exec(s))) return 'Swap2 colors set · You play ' + (m[1] === '黑' ? 'Black' : 'White');
     if ((m = /^Soosorv-8 定色 · 你执(黑|白)$/.exec(s))) return 'Soosorv-8 colors set · You play ' + (m[1] === '黑' ? 'Black' : 'White');
-    if ((m = /^Soosorv-8 · 黑方提交 (\d+) 个第五手候选$/.exec(s))) return 'Soosorv-8 · Black offers ' + m[1] + ' candidate 5th moves';
-    if ((m = /^Soosorv-8 · 请点击棋盘上的虚线圈，从 (\d+) 个候选中选出第五手$/.exec(s))) return 'Soosorv-8 · Click a dashed circle on the board to choose the 5th move from ' + m[1] + ' candidates';
+    if ((m = /^Soosorv-8 · 黑方提交 (\d+) 个第五手候选$/.exec(s))) return 'Soosorv-8 · Black offers ' + m[1] + (m[1] === '1' ? ' candidate 5th move' : ' candidate 5th moves');
+    if ((m = /^Soosorv-8 · 请点击棋盘上的虚线圈，从 (\d+) 个候选中选出第五手$/.exec(s))) return 'Soosorv-8 · Click a dashed circle on the board to choose the 5th move from ' + m[1] + (m[1] === '1' ? ' candidate' : ' candidates');
     if ((m = /^Soosorv-8 · 白方下第四手$/.exec(s))) return 'Soosorv-8 · White to play move 4';
     if ((m = /^Swap2 开局 · (\d+) 手$/.exec(s))) return 'Swap2 opening · ' + m[1] + ' moves';
     if ((m = /^Soosorv-8 开局 · (直指|斜止) (.+)（(.+)）· 3 手$/.exec(s))) return 'Soosorv-8 opening · ' + catEnLabel(m[1]) + ' ' + (OPENING_NAME_EN[m[2]] || m[2]) + ' (' + m[3] + ') · 3 moves';
@@ -1140,7 +1140,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^棋谱包含黑方禁手：(.+)$/.exec(s))) return 'Game record contains a forbidden Black move: ' + m[1];
     if ((m = /^局面代码存在重复落点：(.+)$/.exec(s))) return 'Duplicate point in position code: ' + m[1];
     if ((m = /^空局面已载入 · 规则 (.+)$/.exec(s))) return 'Empty position loaded · ' + m[1];
-    if ((m = /^局面已载入 · (\d+) 手 · (.+)$/.exec(s))) return 'Position loaded · ' + m[1] + ' moves · ' + m[2];
+    if ((m = /^局面已载入 · (\d+) 手 · (.+)$/.exec(s))) return 'Position loaded · ' + m[1] + (m[1] === '1' ? ' move' : ' moves') + ' · ' + m[2];
     if ((m = /^已整盘(.+)一格$/.exec(s))) return 'Shifted whole board by 1 square (' + ({'上移':'up','下移':'down','左移':'left','右移':'right'}[m[1]] || m[1]) + ')';
     if ((m = /^已导出 GIF 动图 · (\d+) 帧$/.exec(s))) return 'Animated GIF exported · ' + m[1] + ' frames';
     if ((m = /^已标记候选 ([A-V]\d+)$/.exec(s))) return 'Marked candidate ' + m[1];
@@ -2317,7 +2317,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('engState').textContent = S.thinking ? L('搜索中', 'Searching') : S.ready ? L('就绪', 'Ready') : L('装载中', 'Loading');
     $('engState').classList.toggle('live', S.ready && !S.thinking);
     if (S.thinking) $('thinking').querySelector('span:last-child').textContent = S.balanceReq ? L('KataGomo 正在计算平衡点…', 'KataGomo is computing balance points…') : S.analysisReq ? L('KataGomo 正在分析候选…', 'KataGomo is analyzing candidates…') : L('KataGomo 正在搜索…', 'KataGomo is searching…');
-    $('depth').textContent = atEnd && S.analysis.candidates ? L(S.analysis.candidates.length + ' 个', S.analysis.candidates.length + ' candidates') : '—';
+    $('depth').textContent = atEnd && S.analysis.candidates ? L(S.analysis.candidates.length + ' 个', S.analysis.candidates.length + (S.analysis.candidates.length === 1 ? ' candidate' : ' candidates')) : '—';
     const studyBtn = $('studyBtn');
     if (studyBtn) {
       const activeStudy = !!(S.analysisReq || S.balanceReq);
