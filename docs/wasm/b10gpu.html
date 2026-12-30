@@ -2753,6 +2753,42 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     updateEngineCard();
   }
 
+  function chooseFallbackMove(side) {
+    const b = boardArray();
+    const opp = 3 - side;
+    const cx = (N - 1) / 2, cy = (N - 1) / 2;
+    const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
+    const cands = [];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (b[y * N + x]) continue;
+      if (side === 1 && (S.rule === 'renju' || S.rule === 'soosorv') && forbiddenAt(x, y, 1)) continue;
+      let win = 0, block = 0;
+      for (const [dx, dy] of dirs) {
+        let c = 1;
+        for (const sg of [1, -1]) {
+          let xx = x + dx * sg, yy = y + dy * sg;
+          while (xx >= 0 && xx < N && yy >= 0 && yy < N && b[yy * N + xx] === side) { c++; xx += dx * sg; yy += dy * sg; }
+        }
+        if (c >= 5) win = 1;
+        c = 1;
+        for (const sg of [1, -1]) {
+          let xx = x + dx * sg, yy = y + dy * sg;
+          while (xx >= 0 && xx < N && yy >= 0 && yy < N && b[yy * N + xx] === opp) { c++; xx += dx * sg; yy += dy * sg; }
+        }
+        if (c >= 5) block = 1;
+      }
+      let adj = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const xx = x + dx, yy = y + dy;
+        if (xx >= 0 && xx < N && yy >= 0 && yy < N && b[yy * N + xx]) adj++;
+      }
+      cands.push({ x, y, score: (win ? 1e6 : 0) + (block ? 1e5 : 0) + adj * 50 - (Math.abs(x - cx) + Math.abs(y - cy)) * 0.1 });
+    }
+    cands.sort((a, b) => b.score - a.score);
+    return cands[0] || null;
+  }
+
   // ---------- engine result ----------
   function onEngineResult(d) {
     if (Number(d.req) < 0) {
@@ -2827,14 +2863,33 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       applyAnalyzeCandidates(d);
       return;
     }
-    if (d.move === 'pass') {
+    if (String(d.move || '').toLowerCase() === 'pass') {
       if (S.cursor === S.moves.length && !boardArray().some(v => !v)) {
         S.gameOver = true;
         setStatus('棋盘已满 · 和棋');
         updateAll();
+      } else if (d.kind === 'hint') {
+        const hf = chooseFallbackMove(S.turn);
+        if (hf) {
+          S.hint = hf;
+          setStatus('建议 <b>' + coord(hf.x, hf.y) + '</b>');
+          updateAll();
+        } else {
+          setStatus('引擎选择虚手');
+          updateEngineCard();
+        }
       } else {
-        setStatus('引擎选择虚手');
-        updateEngineCard();
+        const fb = chooseFallbackMove(forcedMove ? moveColor : S.ai);
+        appendLog('pass fallback · ' + (fb ? coord(fb.x, fb.y) : 'none'));
+        if (fb && applyMove(fb.x, fb.y, forcedMove ? moveColor : S.ai, true)) {
+          updateAll();
+          if (!forcedMove) maybeAI();
+          scheduleReview(160);
+          if (!forcedMove && !S.gameOver && S.turn === S.human && S.pondering) setTimeout(maybePonder, 320);
+        } else {
+          setStatus('引擎选择虚手');
+          updateEngineCard();
+        }
       }
       return;
     }
@@ -2988,7 +3043,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('engineBadgeText').textContent = L('引擎装载中', 'Loading engine');
     setStatus('等待引擎装载…');
     updateEngineCard();
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule104');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule105');
     const isBig = N !== 15;
     const BIG_BYTES = 97489810;
     let buf = isBig ? (S.modelBufferBig || null) : (S.modelBuffer || null);

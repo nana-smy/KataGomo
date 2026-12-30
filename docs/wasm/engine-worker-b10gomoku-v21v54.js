@@ -223,6 +223,25 @@ self.onmessage=async(e)=>{
         stopRTPoll();
         sr.req=RTREQ; sr.kind=RTKIND; sr.elapsed=Math.round(performance.now()-RTSTART);
         if(sr.error) sr.error=String(sr.error).slice(0,200);
+        // 五子棋网页不支持虚手：占优/必败局面搜索可能返回 pass，若棋盘未满则改用分析候选中的最强非虚手着法，避免回合死锁。
+        try {
+          const mvRaw=String(sr.move||'');
+          const movesArr=String(d.moves||'').split(',').filter(Boolean);
+          const full=movesArr.length>=board*board;
+          if(!sr.error && /^pass$/i.test(mvRaw) && !full){
+            const anRaw=M.ccall('kg_analyze','string',['string','number','number','number'],[d.moves||'',d.color||2,Math.min(1.5,Math.max(0.4,Number(d.seconds)||0.8)),16]);
+            const an=JSON.parse(anRaw);
+            const pick=(an&&an.candidates||[]).find(c=>c&&c.move&&!/^pass$/i.test(String(c.move)));
+            if(pick){
+              sr.move=pick.move;
+              sr.fallbackFromPass=true;
+              if(Number.isFinite(Number(pick.visits))) sr.visits=Number(pick.visits);
+              if(an&&Number.isFinite(Number(an.win))) sr.win=Number(an.win);
+              sr.elapsed=Math.round(performance.now()-RTSTART);
+              try{postMessage({type:'realtime',req:RTREQ,visits:sr.visits||0,win:sr.win,winLoss:Number(an&&an.winLoss)||0,candidates:an.candidates||[]});}catch(_){}
+            }
+          }
+        } catch(_) {}
         postMessage({type:'result',...sr});
       };
       RTPOLL=setInterval(poll, 110);
