@@ -4367,6 +4367,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         setStatus(S.editMode ? '摆棋模式 · 点击落子' : '已退出摆棋模式');
         toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式');
         updateAll();
+        if (!S.editMode) maybeAI();
         break;
       }
       case 'edit-auto': S.editColor = 'auto'; updateEditBar(); toast('摆棋：按行棋方交替落子'); break;
