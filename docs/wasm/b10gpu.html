@@ -1830,19 +1830,20 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     const side = currentSide();
     S.turn = side;
     const atEnd = S.cursor === S.moves.length;
+    const inPlay = atEnd && !S.gameOver;
     const aiTurn = side === S.ai;
     const rowB = $('rowBlack'), rowW = $('rowWhite');
-    rowB.classList.toggle('active', side === 1 && atEnd);
-    rowW.classList.toggle('active', side === 2 && atEnd);
+    rowB.classList.toggle('active', side === 1 && inPlay);
+    rowW.classList.toggle('active', side === 2 && inPlay);
     $('turnDot').className = 'stoneDot black';
     $('blackName').textContent = S.ai === 1 ? 'KataGomo' : L('你执黑', 'You are Black');
     $('whiteName').textContent = S.ai === 2 ? 'KataGomo' : L('你执白', 'You are White');
-    $('blackTag').textContent = side === 1 && atEnd ? L('行棋', 'To play') : L('黑', 'Black');
-    $('whiteTag').textContent = side === 2 && atEnd ? L('行棋', 'To play') : L('白', 'White');
+    $('blackTag').textContent = side === 1 && inPlay ? L('行棋', 'To play') : L('黑', 'Black');
+    $('whiteTag').textContent = side === 2 && inPlay ? L('行棋', 'To play') : L('白', 'White');
     $('moveCount').textContent = S.cursor;
     const mu = $('moveUnit'); if (mu) mu.textContent = L('手', S.cursor === 1 ? 'move' : 'moves');
     $('moveCountFoot').textContent = S.cursor;
-    $('boardHint').textContent = (!atEnd ? L('回放', 'Review') : side === 1 ? L('黑行', 'Black') : L('白行', 'White')) + ' · ' + ruleName();
+    $('boardHint').textContent = (S.gameOver ? L('对局已结束', 'Game over') : !atEnd ? L('回放', 'Review') : side === 1 ? L('黑行', 'Black') : L('白行', 'White')) + ' · ' + ruleName();
     let turnText = S.gameOver ? L('对局已结束', 'Game over') : (!atEnd ? L('点击棋盘从此刻继续', 'Click the board to continue from here') : aiTurn ? (S.thinking ? L('正在搜索最优着法', 'Searching for the best move') : L('准备落子', 'Preparing move')) : (S.cursor ? L('轮到你落子', 'Your turn to move') : L('点击棋盘开始', 'Click board to start')));
     if (!S.gameOver && (atEnd || S.editMode)) { const os = openingTurnSub(side); if (os) turnText = os; }
     $('turnSub').textContent = turnText;
