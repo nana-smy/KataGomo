@@ -2873,24 +2873,32 @@ body.debug .debug-bar{display:flex}
     S.previewMove = null;
     if (d.req !== S.analysisReq && d.kind !== 'choice' && d.kind !== 'analyze') S.forceResult = null;
     appendLog(`result ${d.kind || 'move'} · ${d.move || '-'} · ${visits} ${visits === 1 ? 'visit' : 'visits'} · ${(ms / 1000).toFixed(1)}s`);
-    if (d.error) { S.analysisReq = 0; S.balanceReq = 0; S.balance = null; setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
-    if (d.req === S.balanceReq) { S.balanceReq = 0; handleBalanceResult(d, ms, visits, win); return; }
-    if (d.req === S.analysisReq) { finishStudy(d, ms, visits, win); return; }
-    if (d.kind === 'choice') {
-      if (d.error) { setStatus('引擎选色失败，使用启发式选色'); soosorvFirstChoose(); return; }
-      applySoosorvFirstChoice(d);
-      return;
-    }
-    if (d.kind === 'analyze') {
-      if (!S.openingCandidatesReq || d.req !== S.openingCandidatesReq) { updateEngineCard(); return; }
-      S.openingCandidatesReq = 0;
-      if (d.error) {
+    if (d.error) {
+      S.analysisReq = 0; S.balanceReq = 0; S.balance = null;
+      if (d.kind === 'choice') {
+        setStatus('引擎选色失败，使用启发式选色');
+        soosorvFirstChoose();
+        return;
+      }
+      if (d.kind === 'analyze' && S.openingCandidatesReq && d.req === S.openingCandidatesReq) {
+        S.openingCandidatesReq = 0;
         setStatus('引擎候选搜索失败，使用启发式候选');
         proposeSoosorvCandidates();
         updateAll();
         soosorvSubmitCandidates();
         return;
       }
+      setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return;
+    }
+    if (d.req === S.balanceReq) { S.balanceReq = 0; handleBalanceResult(d, ms, visits, win); return; }
+    if (d.req === S.analysisReq) { finishStudy(d, ms, visits, win); return; }
+    if (d.kind === 'choice') {
+      applySoosorvFirstChoice(d);
+      return;
+    }
+    if (d.kind === 'analyze') {
+      if (!S.openingCandidatesReq || d.req !== S.openingCandidatesReq) { updateEngineCard(); return; }
+      S.openingCandidatesReq = 0;
       applyAnalyzeCandidates(d);
       return;
     }
