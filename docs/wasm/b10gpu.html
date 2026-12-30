@@ -1119,7 +1119,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^已按候选落子 ([A-V]\d+)$/.exec(s))) return 'Played candidate ' + m[1];
     if ((m = /^Swap2 定色 · 你执(黑|白)$/.exec(s))) return 'Swap2 colors set · You play ' + (m[1] === '黑' ? 'Black' : 'White');
     if ((m = /^Soosorv-8 定色 · 你执(黑|白)$/.exec(s))) return 'Soosorv-8 colors set · You play ' + (m[1] === '黑' ? 'Black' : 'White');
-    if ((m = /^Soosorv-8 · 黑方提交 (\d+) 个第五手候选$/.exec(s))) return 'Soosorv-8 · Black offers ' + m[1] + (m[1] === '1' ? ' candidate 5th move' : ' candidate 5th moves');
+    if ((m = /^Soosorv-8 · 黑方提交 (\d+) 个第五手候选$/.exec(s))) return 'Soosorv-8 · Black offers ' + m[1] + (m[1] === '1' ? ' fifth-move candidate' : ' fifth-move candidates');
     if ((m = /^Soosorv-8 · 请点击棋盘上的虚线圈，从 (\d+) 个候选中选出第五手$/.exec(s))) return 'Soosorv-8 · Click a dashed circle on the board to choose the 5th move from ' + m[1] + (m[1] === '1' ? ' candidate' : ' candidates');
     if ((m = /^Soosorv-8 · 白方下第四手$/.exec(s))) return 'Soosorv-8 · White to play move 4';
     if ((m = /^Swap2 开局 · (\d+) 手$/.exec(s))) return 'Swap2 opening · ' + m[1] + (m[1] === '1' ? ' move' : ' moves');
@@ -1820,7 +1820,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       if (stage === 'secondChoice') return L('请选择执子颜色与第五手候选数量', 'Choose color and number of 5th-move candidates');
       if (stage === 'fifthOffer') {
         const n = (S.opening.candidates || []).length;
-        return S.ai === 1 ? L('AI 正在挑选第五手候选…', 'AI is choosing 5th-move candidates…') : L('请选择第五手候选（' + n + '/' + S.opening.fifthCount + '）', 'Choose 5th-move candidates (' + n + '/' + S.opening.fifthCount + ')');
+        return S.ai === 1 ? L('AI 正在挑选第五手候选…', 'AI is choosing ' + (S.opening.fifthCount === 1 ? '5th-move candidate' : '5th-move candidates') + '…') : L('请选择第五手候选（' + n + '/' + S.opening.fifthCount + '）', 'Choose 5th-move ' + (S.opening.fifthCount === 1 ? 'candidate' : 'candidates') + ' (' + n + '/' + S.opening.fifthCount + ')');
       }
       if (stage === 'pickFifth') return S.ai === 2 ? L('AI 正在选择第五手…', 'AI is picking the 5th move…') : L('请点击虚线圈选出第五手', 'Click a dashed candidate to pick move 5');
     }
@@ -2667,7 +2667,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     S.opening.phase = 'candidates';
     S.opening.candidates = [];
     closeModal();
-    setStatus(L('Soosorv-8 · 黑方提交 ' + S.opening.fifthCount + ' 个第五手候选', 'Soosorv-8 · Black offers ' + S.opening.fifthCount + (S.opening.fifthCount === 1 ? ' candidate 5th move' : ' candidate 5th moves')));
+    setStatus(L('Soosorv-8 · 黑方提交 ' + S.opening.fifthCount + ' 个第五手候选', 'Soosorv-8 · Black offers ' + S.opening.fifthCount + (S.opening.fifthCount === 1 ? ' fifth-move candidate' : ' fifth-move candidates')));
     updateAll(); maybeAI();
   }
   function soosorvSubmitCandidates() {
