@@ -1830,6 +1830,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     const side = currentSide();
     S.turn = side;
     const atEnd = S.cursor === S.moves.length;
+    const ended = atEnd && S.gameOver;
     const inPlay = atEnd && !S.gameOver;
     const aiTurn = side === S.ai;
     const rowB = $('rowBlack'), rowW = $('rowWhite');
@@ -1843,9 +1844,9 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('moveCount').textContent = S.cursor;
     const mu = $('moveUnit'); if (mu) mu.textContent = L('手', S.cursor === 1 ? 'move' : 'moves');
     $('moveCountFoot').textContent = S.cursor;
-    $('boardHint').textContent = (S.gameOver ? L('对局已结束', 'Game over') : !atEnd ? L('回放', 'Review') : side === 1 ? L('黑行', 'Black') : L('白行', 'White')) + ' · ' + ruleName();
-    let turnText = S.gameOver ? L('对局已结束', 'Game over') : (!atEnd ? L('点击棋盘从此刻继续', 'Click the board to continue from here') : aiTurn ? (S.thinking ? L('正在搜索最优着法', 'Searching for the best move') : L('准备落子', 'Preparing move')) : (S.cursor ? L('轮到你落子', 'Your turn to move') : L('点击棋盘开始', 'Click board to start')));
-    if (!S.gameOver && (atEnd || S.editMode)) { const os = openingTurnSub(side); if (os) turnText = os; }
+    $('boardHint').textContent = (ended ? L('对局已结束', 'Game over') : !atEnd ? L('回放', 'Review') : side === 1 ? L('黑行', 'Black') : L('白行', 'White')) + ' · ' + ruleName();
+    let turnText = ended ? L('对局已结束', 'Game over') : (!atEnd ? L('点击棋盘从此刻继续', 'Click the board to continue from here') : aiTurn ? (S.thinking ? L('正在搜索最优着法', 'Searching for the best move') : L('准备落子', 'Preparing move')) : (S.cursor ? L('轮到你落子', 'Your turn to move') : L('点击棋盘开始', 'Click board to start')));
+    if (!ended && (atEnd || S.editMode)) { const os = openingTurnSub(side); if (os) turnText = os; }
     $('turnSub').textContent = turnText;
     $('analysisTurn').textContent = side === 1 ? L('黑先', 'Black to play') : L('白先', 'White to play');
     $('ruleLabel').textContent = ruleName();
@@ -2366,9 +2367,10 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
   function applyMove(x, y, c, fromAI) {
     S.pendingMove = null; S.previewMove = null; S.forceResult = null;
     if (x < 0 || y < 0 || x >= N || y >= N) return null;
-    if (S.cursor !== S.moves.length) S.moves = S.moves.slice(0, S.cursor);
+    const reviewing = S.cursor !== S.moves.length;
+    if (reviewing) S.moves = S.moves.slice(0, S.cursor);
     S.redo = [];
-    if (S.gameOver && !S.editMode) return null;
+    if (S.gameOver && !S.editMode && !reviewing) return null;
     const side = (c === 1 || c === 2) ? c : currentSide();
     c = side;
     if (boardArray()[y * N + x]) { toast('这里已有棋子'); return null; }
@@ -2376,6 +2378,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       const fb = forbiddenAt(x, y, 1);
       if (fb) { toast(fb); return null; }
     }
+    if (S.gameOver && !S.editMode) S.gameOver = false;
     const m = {x, y, c, win: null, visits: 0, time: 0, pv: []};
     S.moves.push(m); S.cursor = S.moves.length;
     S.last = {x, y};
@@ -4436,7 +4439,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function boardPlace(x, y) {
     if (!S.ready || S.thinking) return;
-    if (!S.editMode && S.gameOver) return;
+    if (!S.editMode && S.gameOver && S.cursor === S.moves.length) return;
     S.pendingMove = null;
     const stage = openingStage();
     if (openingProtocol() === 'soosorv' && stage === 'offer' && !openingMoveLegal(x, y)) {
@@ -4477,7 +4480,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const pt = boardCellFromClient(e.clientX, e.clientY);
     if (!pt) return;
     if (!S.ready || S.thinking) return;
-    if (!S.editMode && S.gameOver) return;
+    if (!S.editMode && S.gameOver && S.cursor === S.moves.length) return;
     const stage = openingStage();
     const openingOffer = openingActive() && stage === 'offer';
     const special = S.editMode || (openingProtocol() === 'soosorv' && (stage === 'fifthOffer' || stage === 'pickFifth'));
