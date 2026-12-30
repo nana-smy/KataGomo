@@ -1123,7 +1123,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^Soosorv-8 · 请点击棋盘上的虚线圈，从 (\d+) 个候选中选出第五手$/.exec(s))) return 'Soosorv-8 · Click a dashed circle on the board to choose the 5th move from ' + m[1] + (m[1] === '1' ? ' candidate' : ' candidates');
     if ((m = /^Soosorv-8 · 白方下第四手$/.exec(s))) return 'Soosorv-8 · White to play move 4';
     if ((m = /^Swap2 开局 · (\d+) 手$/.exec(s))) return 'Swap2 opening · ' + m[1] + (m[1] === '1' ? ' move' : ' moves');
-    if ((m = /^Soosorv-8 开局 · (直指|斜止) (.+)（(.+)）· 3 手$/.exec(s))) return 'Soosorv-8 opening · ' + catEnLabel(m[1]) + ' ' + (OPENING_NAME_EN[m[2]] || m[2]) + ' (' + m[3] + ') · 3 moves';
+    if ((m = /^(Swap2|Soosorv-8) 开局 · (直指|斜止) (.+)（(.+)）· 3 手$/.exec(s))) return m[1] + ' opening · ' + catEnLabel(m[2]) + ' ' + (OPENING_NAME_EN[m[3]] || m[3]) + ' (' + m[4] + ') · 3 moves';
     if ((m = /^Soosorv-8 开局 · (\d+) 手$/.exec(s))) return 'Soosorv-8 opening · ' + m[1] + (m[1] === '1' ? ' move' : ' moves');
     if ((m = /^五连 · (\d+) 手$/.exec(s))) return 'five in a row · ' + m[1] + (m[1] === '1' ? ' move' : ' moves');
     if ((m = /^(黑棋|白棋)获胜$/.exec(s))) return (m[1] === '黑棋' ? 'Black' : 'White') + ' wins';
@@ -2397,7 +2397,8 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       S.gameOver = false;
       setStatus('摆棋模式 · 已落子 · ' + coord(x, y));
     } else if (openingActive() && recognizedOpening) {
-      setStatus('Soosorv-8 开局 · ' + recognizedOpening.category + ' ' + recognizedOpening.name +
+      const label = openingProtocol() === 'swap2' ? 'Swap2' : 'Soosorv-8';
+      setStatus(label + ' 开局 · ' + recognizedOpening.category + ' ' + recognizedOpening.name +
         '（' + recognizedOpening.code + '）· 3 手');
     } else if (openingActive()) {
       const label = openingProtocol() === 'swap2' ? 'Swap2' : 'Soosorv-8';
