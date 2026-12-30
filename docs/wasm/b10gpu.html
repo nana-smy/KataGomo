@@ -1022,8 +1022,41 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     '正在自动调优线程': 'Auto-tuning threads', '正在启用 WebGPU': 'Enabling WebGPU',
     '首次进入需要启用跨源隔离，页面将自动刷新一次': 'Cross-origin isolation is required for first use; the page will reload once',
     '引擎装载失败': 'Engine load failed', '正在装载 KataGomo': 'Loading KataGomo',
-    '首次需要下载约 6MB 权重，之后会由浏览器缓存。': 'Downloading about 6 MB of weights on first visit; the browser will cache them afterwards.'
+    '首次需要下载约 6MB 权重，之后会由浏览器缓存。': 'Downloading about 6 MB of weights on first visit; the browser will cache them afterwards.',
+    '正在分析候选…': 'Analyzing candidates…', '正在进行无限分析（可随时停止）…': 'Running infinite analysis (stop anytime)…',
+    '摆棋模式不进行 AI 搜索': 'AI search is disabled in setup mode', '线程调优中，请稍候': 'Thread auto-tuning in progress; please wait',
+    '摆棋模式不计算平衡点': 'Balance-point search is disabled in setup mode', '开局协议流程中不支持平衡点': 'Balance-point search is not available during the opening protocol',
+    '请先回到棋谱末尾': 'Return to the end of the game first', '棋局已结束': 'Game over',
+    '没有棋谱可回放': 'No game to replay', '开始回放': 'Replay started', '回放结束': 'Replay finished',
+    '已在开局，没有可悔的着法': 'Already at the start; nothing to undo',
+    'SGF 已复制': 'SGF copied', '复制失败，请使用保存窗口中的文本': 'Copy failed; use the text in the Save dialog',
+    '棋谱首手必须为黑方': 'The first move in the record must be Black', '没有解析到着法': 'No moves found in the record',
+    '棋谱包含虚手（pass），当前仅支持连续落子棋谱': 'The record contains a pass; only continuous-move records are supported',
+    '棋谱在五连后仍包含后续着法': 'The record contains moves after five in a row',
+    '请粘贴局面代码或分享链接': 'Paste a position code or share link', '分享链接里没有局面代码': 'No position code in the share link',
+    '分享链接格式不正确': 'Invalid share link format', '局面代码格式不正确，应以 kg2. 开头': 'Invalid position code; it should start with kg2.',
+    '局面代码包含未知规则': 'Position code contains an unknown rule', '局面代码包含不支持的棋盘尺寸': 'Position code contains an unsupported board size',
+    '局面代码长度不完整': 'Position code is incomplete', '局面代码坐标越界': 'Position code has out-of-range coordinates',
+    '局面代码颜色不合法': 'Position code has an invalid color',
+    '当前没有棋子可移动': 'There are no stones to shift', '请先跳到末手再移动整盘': 'Jump to the last move before shifting the whole board',
+    '移动后会有棋子超出棋盘': 'Some stones would move off the board', '棋盘尚未绘制完成': 'The board has not finished rendering yet',
+    '图片导出失败': 'Image export failed', '已导出高分辨率 JPEG 图片': 'High-resolution JPEG exported',
+    '引擎选色失败，使用启发式选色': 'Engine color choice failed; using heuristic', '引擎候选搜索失败，使用启发式候选': 'Engine candidate search failed; using heuristic candidates',
+    '引擎选择虚手': 'Engine chooses pass', '长连禁手': 'Overline is forbidden', '四四禁手': 'Double-four is forbidden', '三三禁手': 'Double-three is forbidden',
+    '这里已有棋子': 'There is already a stone here', '没有可用的平衡点候选': 'No balance-point candidates available',
+    '没有可用的二步平衡点候选': 'No 2-move balance-point candidates available',
+    '正在寻找一步平衡点…': 'Searching for a 1-move balance point…', '正在寻找二步平衡点…': 'Searching for a 2-move balance point…',
+    '一步平衡点（近似）': '1-move balance point (approx.)', '二步平衡点（近似）': '2-move balance point (approx.)',
+    '摆棋模式 · 棋盘为空': 'Setup mode · Board empty'
   };
+  const OPENING_NAME_EN = {
+    '寒星':'Hanxing','溪月':'Xiyue','疏星':'Shuxing','花月':'Huayue','残月':'Canyue','雨月':'Yuyue','金星':'Jinxing',
+    '松月':'Songyue','丘月':'Qiuyue','新月':'Xinyue','瑞星':'Ruixing','山月':'Shanyue','游星':'Youxing',
+    '长星':'Changxing','峡月':'Xiayue','云月':'Yunyue','恒星':'Hengxing','斜月':'Xieyue','银月':'Yinyue',
+    '浦月':'Puyue','水月':'Shuiyue','彗星':'Huixing','名月':'Mingyue','明星':'Mingxing','岚月':'Lanyue','流星':'Liuxing'
+  };
+  const catEnLabel = c => ({ '直指': 'Direct', '斜止': 'Indirect' }[c] || c);
+  function openingNameLabel(b) { return S.lang === 'en' ? (OPENING_NAME_EN[b.name] || b.name) : b.name; }
   function translateZh(s) {
     if (S.lang !== 'en' || !s) return s;
     if (Object.prototype.hasOwnProperty.call(I18N_EN, s)) return I18N_EN[s];
@@ -1031,25 +1064,58 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^(\d+) 手$/.exec(s))) return m[1] + (m[1] === '1' ? ' move' : ' moves');
     if ((m = /^第 (\d+) 手 \/ 共 (\d+) 手$/.exec(s))) return 'Move ' + m[1] + ' / ' + m[2];
     if ((m = /^第 (\d+) 手$/.exec(s))) return 'Move ' + m[1];
-    if ((m = /^已落子 · ([A-O]\d+)$/.exec(s))) return 'Played · ' + m[1];
-    if ((m = /^KataGomo 已落子 · ([A-O]\d+)$/.exec(s))) return 'KataGomo played · ' + m[1];
-    if ((m = /^已重做 · ([A-O]\d+)$/.exec(s))) return 'Redo · ' + m[1];
+    if ((m = /^已落子 · ([A-V]\d+)$/.exec(s))) return 'Played · ' + m[1];
+    if ((m = /^KataGomo 已落子 · ([A-V]\d+)$/.exec(s))) return 'KataGomo played · ' + m[1];
+    if ((m = /^已重做 · ([A-V]\d+)$/.exec(s))) return 'Redo · ' + m[1];
     if ((m = /^已悔棋 · 第 (\d+) 手$/.exec(s))) return 'Undo · Move ' + m[1];
     if ((m = /^已悔棋 · 撤回上一手与 AI 应手$/.exec(s))) return 'Undo · withdrew last move and AI reply';
     if ((m = /^已悔棋 · 回到开局$/.exec(s))) return 'Undo · back to start';
     if ((m = /^新局开始 · (黑先|白先) · 你执(黑|白)$/.exec(s))) return 'New game · ' + (m[1] === '黑先' ? 'Black' : 'White') + ' to play · You are ' + (m[2] === '黑' ? 'Black' : 'White');
     if ((m = /^引擎就绪 · 你执(黑|白)$/.exec(s))) return 'Engine ready · You are ' + (m[1] === '黑' ? 'Black' : 'White');
-    if ((m = /^建议 ([A-O]\d+) · (\d+) visits$/.exec(s))) return 'Suggestion ' + m[1] + ' · ' + m[2] + ' visits';
+    if ((m = /^建议 ([A-V]\d+) · (\d+) visits$/.exec(s))) return 'Suggestion ' + m[1] + ' · ' + m[2] + ' visits';
     if ((m = /^分析完成 · (\d+) 个候选$/.exec(s))) return 'Analysis complete · ' + m[1] + ' candidates';
     if ((m = /^棋谱已载入 · (\d+) 手(.*)$/.exec(s))) return 'Game loaded · ' + m[1] + ' moves' + m[2];
     if ((m = /^已悔棋 · 撤回上一手与 AI 应手$/.exec(s))) return 'Undo · withdrew last move and AI reply';
     if ((m = /^下载权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading weights ' + m[1] + ' / ' + m[2] + ' MB';
+    if ((m = /^下载多尺寸权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading multi-size weights ' + m[1] + ' / ' + m[2] + ' MB';
     if ((m = /^测试 (\d+) 线程（(\d+)\/(\d+)）…$/.exec(s))) return 'Testing ' + m[1] + ' threads (' + m[2] + '/' + m[3] + ')…';
     if ((m = /^最优 (\d+) 线程（(\d+) visits\/s），正在应用…$/.exec(s))) return 'Best ' + m[1] + ' threads (' + m[2] + ' visits/s), applying…';
     if ((m = /^准备测试 (.+) 线程…$/.exec(s))) return 'Preparing to test ' + m[1] + ' threads…';
     if ((m = /^(黑|白)方超时，(.+)获胜$/.exec(s))) return (m[1] === '黑' ? 'Black' : 'White') + ' timeout, ' + (m[2] === '黑' ? 'Black' : 'White') + ' wins';
     if ((m = /^权重下载失败：(.+)$/.exec(s))) return 'Weight download failed: ' + m[1];
+    if ((m = /^装载失败：(.+)$/.exec(s))) return 'Load failed: ' + m[1];
+    if ((m = /^Worker 错误：(.+)$/.exec(s))) return 'Worker error: ' + m[1];
     if ((m = /^神经网络不可用: (.+)$/.exec(s))) return 'Neural network unavailable: ' + m[1];
+    if ((m = /^无限分析中 · ([\d,]+) visits（点击“停止分析”结束）$/.exec(s))) return 'Infinite analysis · ' + m[1] + ' visits (click “Stop Analysis” to finish)';
+    if ((m = /^二步平衡点 · 评估候选 (\d+)\/(\d+) · ([A-V]\d+) → ([A-V]\d+)$/.exec(s))) return '2-move balance · evaluating candidate ' + m[1] + '/' + m[2] + ' · ' + m[3] + ' → ' + m[4];
+    if ((m = /^· 估计白胜率 ([\d.]+%)$/.exec(s))) return ' · estimated White win rate ' + m[1];
+    if ((m = /^一步平衡点 ([A-V]\d+) · 白胜率≈([\d.]+%)$/.exec(s))) return '1-move balance ' + m[1] + ' · White win rate≈' + m[2];
+    if ((m = /^二步平衡点 ([A-V]\d+)(?: → ([A-V]\d+))? · 白胜率≈([\d.]+%)$/.exec(s))) return '2-move balance ' + m[1] + (m[2] ? ' → ' + m[2] : '') + ' · White win rate≈' + m[3];
+    if ((m = /^平衡点计算失败：(.+)$/.exec(s))) return 'Balance-point search failed: ' + m[1];
+    if ((m = /^摆棋模式 · 删除 · ([A-V]\d+)$/.exec(s))) return 'Setup mode · Erase · ' + m[1];
+    if ((m = /^摆棋模式 · 已落子 · ([A-V]\d+)$/.exec(s))) return 'Setup mode · Placed · ' + m[1];
+    if ((m = /^摆棋模式 · (交替|黑子|白子|橡皮)$/.exec(s))) return 'Setup mode · ' + ({'交替':'Alternate','黑子':'Black','白子':'White','橡皮':'Eraser'}[m[1]]);
+    if ((m = /^Soosorv-8 开局 · (直指|斜止) (.+)（(.+)）· 3 手$/.exec(s))) return 'Soosorv-8 opening · ' + catEnLabel(m[1]) + ' ' + (OPENING_NAME_EN[m[2]] || m[2]) + ' (' + m[3] + ') · 3 moves';
+    if ((m = /^Soosorv-8 开局 · (\d+) 手$/.exec(s))) return 'Soosorv-8 opening · ' + m[1] + ' moves';
+    if ((m = /^五连 · (\d+) 手$/.exec(s))) return 'five in a row · ' + m[1] + ' moves';
+    if ((m = /^(黑棋|白棋)获胜$/.exec(s))) return (m[1] === '黑棋' ? 'Black' : 'White') + ' wins';
+    if ((m = /^交换第一手 · (?:AI )?(选择交换执子|选择不交换) · 你执(黑|白)$/.exec(s))) return 'Swap First · ' + (m[1] === '选择交换执子' ? 'swapped sides' : 'kept sides') + ' · You are ' + (m[2] === '黑' ? 'Black' : 'White');
+    if ((m = /^引擎错误：(.+)$/.exec(s))) return 'Engine error: ' + m[1];
+    if ((m = /^引擎返回无效着法：(.+)$/.exec(s))) return 'Engine returned an invalid move: ' + m[1];
+    if ((m = /^线程已设为 (\d+)，但重载失败$/.exec(s))) return 'Threads set to ' + m[1] + ', but reload failed';
+    if ((m = /^棋谱尺寸 (\d+)×(\d+) 与当前 (\d+)×(\d+) 棋盘不一致$/.exec(s))) return 'Game size ' + m[1] + '×' + m[2] + ' does not match current ' + m[3] + '×' + m[4] + ' board';
+    if ((m = /^棋谱着法顺序不合法：(.+)$/.exec(s))) return 'Invalid move order in game record: ' + m[1];
+    if ((m = /^棋谱坐标不合法：(.+)$/.exec(s))) return 'Invalid coordinate in game record: ' + m[1];
+    if ((m = /^棋谱坐标超出 (\d+) 路棋盘：(.+)$/.exec(s))) return 'Coordinate outside the ' + m[1] + '×' + m[1] + ' board: ' + m[2];
+    if ((m = /^棋谱存在重复落点：(.+)$/.exec(s))) return 'Duplicate point in game record: ' + m[1];
+    if ((m = /^棋谱包含黑方禁手：(.+)$/.exec(s))) return 'Game record contains a forbidden Black move: ' + m[1];
+    if ((m = /^局面代码存在重复落点：(.+)$/.exec(s))) return 'Duplicate point in position code: ' + m[1];
+    if ((m = /^空局面已载入 · 规则 (.+)$/.exec(s))) return 'Empty position loaded · ' + m[1];
+    if ((m = /^局面已载入 · (\d+) 手 · (.+)$/.exec(s))) return 'Position loaded · ' + m[1] + ' moves · ' + m[2];
+    if ((m = /^已整盘(.+)一格$/.exec(s))) return 'Shifted whole board by 1 square (' + ({'上移':'up','下移':'down','左移':'left','右移':'right'}[m[1]] || m[1]) + ')';
+    if ((m = /^已导出 GIF 动图 · (\d+) 帧$/.exec(s))) return 'Animated GIF exported · ' + m[1] + ' frames';
+    if ((m = /^已标记候选 ([A-V]\d+)$/.exec(s))) return 'Marked candidate ' + m[1];
+    if ((m = /^多尺寸权重已下载，正在启动后端…$/.exec(s))) return 'Multi-size weights downloaded, starting backend…';
     return s;
   }
   const langOrig = new WeakMap();
@@ -2430,16 +2496,14 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if (S.moves.length >= 3) return;
     const n = S.moves.length;
     const ctr = Math.floor((N - 1) / 2);
-    let m = null, c = 1;
-    if (n === 0) { m = {x: ctr, y: ctr}; c = 1; }
-    else if (n === 1) {
-      m = bestHeuristicMove(2); c = 2;
-      if (!m) {
-        const offs = [[0,-1],[1,0],[0,1],[-1,0],[-1,-1],[1,1],[-1,1],[1,-1]];
-        const b = boardArray();
-        for (const [dx, dy] of offs) { const x = ctr + dx, y = ctr + dy; if (x >= 0 && x < N && y >= 0 && y < N && !b[y * N + x]) { m = {x, y}; break; } }
-      }
-    } else { m = bestHeuristicMove(1); c = 1; }
+    // 固定使用中心附近、互不重叠的均衡三手，避免空盘启发式在并列时选到角落。
+    const offs = n === 0 ? [[0, 0]] : n === 1 ? [[0, -1]] : [[1, -1], [1, 0], [1, 1], [0, 1], [-1, -1], [-1, 0], [-1, 1], [2, 0]];
+    let m = null, c = (n % 2 === 0) ? 1 : 2;
+    const b = boardArray();
+    for (const [dx, dy] of offs) {
+      const x = ctr + dx, y = ctr + dy;
+      if (x >= 0 && x < N && y >= 0 && y < N && !b[y * N + x]) { m = {x, y}; break; }
+    }
     if (!m) return;
     applyMove(m.x, m.y, c, true);
     updateAll();
@@ -2449,11 +2513,11 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
   function candidatesHas(x, y) { return S.opening.candidates.some(c => c.x === x && c.y === y); }
   function symmetricCandidateHas(x, y) { return S.opening.candidates.some(c => sameSymmetry(x, y, c.x, c.y)); }
   function addSoosorvCandidate(x, y) {
-    if (S.opening.candidates.length >= S.opening.fifthCount) { toast('第五手候选已满'); return; }
-    if (boardArray()[y * N + x]) { toast('这里已有棋子'); return; }
-    if (forbiddenAt(x, y, 1)) { toast('黑方禁手点，不能作为候选'); return; }
-    if (candidatesHas(x, y)) { toast('候选已存在'); return; }
-    if (symmetricCandidateHas(x, y)) { toast('候选与已有选点对称或旋转同型'); return; }
+    if (S.opening.candidates.length >= S.opening.fifthCount) { toast(L('第五手候选已满', '5th-move candidate list is full')); return; }
+    if (boardArray()[y * N + x]) { toast(L('这里已有棋子', 'There is already a stone here')); return; }
+    if (forbiddenAt(x, y, 1)) { toast(L('黑方禁手点，不能作为候选', 'Forbidden point for Black; cannot be a candidate')); return; }
+    if (candidatesHas(x, y)) { toast(L('候选已存在', 'Candidate already exists')); return; }
+    if (symmetricCandidateHas(x, y)) { toast(L('候选与已有选点对称或旋转同型', 'Candidate is a symmetry/rotation of an existing point')); return; }
     S.opening.candidates.push({x, y});
     if (S.opening.candidates.length >= S.opening.fifthCount) setTimeout(soosorvSubmitCandidates, 120);
     else toast(L('已添加第五手候选 ' + S.opening.candidates.length + '/' + S.opening.fifthCount, '5th-move candidate added ' + S.opening.candidates.length + '/' + S.opening.fifthCount));
@@ -2555,9 +2619,8 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       const n = i + 1;
       return `<option value="${n}" ${S.opening.fifthCount === n ? 'selected' : ''}>${n}</option>`;
     }).join('');
-    const catEn = { '直指': 'Direct', '斜止': 'Indirect' };
     const openingLabel = S.opening.name
-      ? (S.lang === 'en' ? (catEn[S.opening.category] || S.opening.category) : S.opening.category) + ' ' + S.opening.name + ' (' + S.opening.code + ')'
+      ? (S.lang === 'en' ? catEnLabel(S.opening.category) : S.opening.category) + ' ' + (S.lang === 'en' ? (OPENING_NAME_EN[S.opening.name] || S.opening.name) : S.opening.name) + ' (' + S.opening.code + ')'
       : L('尚未识别', 'Not recognized');
     openModal(L('Soosorv-8 二次选色', 'Soosorv-8 Second Color Choice'),
       '<div class="about-box">' + L('请选择后续执子颜色，并声明第五手候选数量（1–8）。', 'Choose your color for the rest of the game and declare the number of 5th-move candidates (1–8).') + '</div>' +
@@ -2577,10 +2640,10 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     updateAll(); maybeAI();
   }
   function soosorvSubmitCandidates() {
-    if (S.opening.candidates.length < S.opening.fifthCount) { toast('第五手候选数量不足'); return; }
+    if (S.opening.candidates.length < S.opening.fifthCount) { toast(L('第五手候选数量不足', 'Not enough 5th-move candidates')); return; }
     S.opening.phase = 'pick';
     if (S.ai === 2) setTimeout(() => pickSoosorvCandidate(0), 120);
-    else setStatus('Soosorv-8 · 请点击棋盘上的虚线圈，从 ' + S.opening.candidates.length + ' 个候选中选出第五手');
+    else setStatus(L('Soosorv-8 · 请点击棋盘上的虚线圈，从 ' + S.opening.candidates.length + ' 个候选中选出第五手', 'Soosorv-8 · Click a dashed circle on the board to choose the 5th move from ' + S.opening.candidates.length + ' candidates'));
     updateAll();
   }
   function pickSoosorvCandidate(i) {
@@ -2590,7 +2653,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     applyMove(cand.x, cand.y, 1, true);
     S.opening.finalized = true;
     resetEngineOpening();
-    setStatus('Soosorv-8 定色 · 你执' + (S.human === 1 ? '黑' : '白'));
+    setStatus(L('Soosorv-8 定色 · 你执' + (S.human === 1 ? '黑' : '白'), 'Soosorv-8 colors set · You play ' + (S.human === 1 ? 'Black' : 'White')));
     updateAll(); maybeAI();
   }
   function maybeAI() {
@@ -3099,7 +3162,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = null; S.hint = null; S.realtime = null; S.bestline = ''; S.evalLast = null;
     S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); S.turn = 1;
-    S.opening = { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' };
+    S.opening = { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '', initHuman: S.human, initAi: S.ai };
     S.swapFirstPending = false; S.swapFirstResolved = false;
     S.req++;
     $('visits').textContent = '—'; $('winrate').textContent = '—'; $('thinkTime').textContent = '—'; $('nps').textContent = '—';
@@ -3161,6 +3224,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       const lastMv = S.moves[S.moves.length - 1], prevMv = S.moves[S.moves.length - 2];
       if (lastMv.c === S.ai && prevMv.c === S.human) cut = S.moves.length - 2;
     }
+    // 开局协议内撤销：整对撤掉 Swap2 补手，并回到选色/候选之前的状态。
+    if (S.rule === 'swap2' && S.moves.length <= 5) cut = Math.min(cut, 3);
     const removedTwo = cut === S.moves.length - 2 && cut === Math.max(0, S.cursor - 2);
     const removed = S.moves.slice(cut);
     S.moves = S.moves.slice(0, cut);
@@ -3169,7 +3234,16 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.thinking = false; $('thinking').classList.remove('show');
     S.cursor = cut;
     S.gameOver = false; S.last = S.cursor ? {x: S.moves[S.cursor - 1].x, y: S.moves[S.cursor - 1].y} : null;
-    S.hint = null; clearStudy(); S.turn = currentSide(); S.turnStart = Date.now();
+    S.hint = null; clearStudy();
+    if (openingProtocol() && S.moves.length < 5) {
+      const wasFinalized = !!S.opening.finalized;
+      S.human = (S.opening.initHuman === 1 || S.opening.initHuman === 2) ? S.opening.initHuman : S.human;
+      S.ai = (S.opening.initAi === 1 || S.opening.initAi === 2) ? S.opening.initAi : 3 - S.human;
+      S.opening.finalized = false; S.opening.phase = 'offer'; S.opening.candidates = [];
+      if (S.moves.length < 3) { S.opening.name = ''; S.opening.code = ''; S.opening.category = ''; }
+      if (wasFinalized) S.redo = [];
+    }
+    S.turn = currentSide(); S.turnStart = Date.now();
     if (S.rule === 'swapfirst' && !S.moves.length) { S.swapFirstPending = false; S.swapFirstResolved = false; }
     updateAll();
     setStatus(removedTwo ? '已悔棋 · 撤回上一手与 AI 应手' : (S.cursor ? '已悔棋 · 第 ' + S.cursor + ' 手' : '已悔棋 · 回到开局'));
@@ -3298,7 +3372,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.last = parsed.length ? {x: parsed[parsed.length - 1].x, y: parsed[parsed.length - 1].y} : null;
     S.hint = null; S.turn = expected || 1; S.turnStart = Date.now();
     S.clock = {1: 0, 2: 0};
-    S.opening = { finalized: true, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' };
+    S.opening = { finalized: true, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '', initHuman: S.human, initAi: S.ai };
     S.swapFirstPending = false; S.swapFirstResolved = true;
     const fullDraw = !lastWinColor && parsed.length >= N * N;
     S.gameOver = !!lastWinColor || fullDraw;
@@ -3360,8 +3434,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       const x = parseInt(body[i], 36), y = parseInt(body[i + 1], 36), c = body[i + 2] === '1' ? 1 : body[i + 2] === '2' ? 2 : 0;
       if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x >= codeN || y < 0 || y >= codeN) return {error: '局面代码坐标越界'};
       if (!c) return {error: '局面代码颜色不合法'};
-      if (occ[y * N + x]) return {error: '局面代码存在重复落点：' + coord(x, y)};
-      occ[y * N + x] = c;
+      if (occ[y * codeN + x]) return {error: '局面代码存在重复落点：' + coord(x, y)};
+      occ[y * codeN + x] = c;
       moves.push({x, y, c});
     }
     return {rule, moves, boardSize: codeN};
@@ -3732,16 +3806,31 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         case 'play': case 'move': {
           const pt = parse(arg);
           if (!pt) { bad(L('坐标无效，示例：play H8', 'Invalid coordinate; example: play H8')); break; }
-          const side = S.editMode ? (S.editColor === '1' ? 1 : S.editColor === '2' ? 2 : currentSide()) : S.turn;
-          const made = applyMove(pt.x, pt.y, side, false);
-          if (!made) { bad(L('该点无法落子', 'Cannot play at that point')); break; }
-          ok(L('已落子 ', 'Played ') + coord(pt.x, pt.y) + ' · ' + (side === 1 ? L('黑','Black') : L('白','White')));
-          if (!S.editMode) maybeAI();
+          if (!S.ready || S.thinking) { bad(L('引擎忙碌，当前无法落子', 'Engine is busy; cannot play now')); break; }
+          if (!S.editMode && S.gameOver) { bad(L('棋局已结束', 'Game over')); break; }
+          if (S.editMode) {
+            const beforeEdit = S.moves.length;
+            boardPlace(pt.x, pt.y);
+            ok(S.moves.length === beforeEdit ? L('已执行摆棋操作', 'Setup action applied') : L('已落子 ', 'Placed ') + coord(pt.x, pt.y));
+            break;
+          }
+          const beforeMoves = S.moves.length;
+          const beforeCands = S.opening.candidates.length;
+          boardPlace(pt.x, pt.y);
+          if (S.moves.length > beforeMoves) {
+            const mv = S.moves[S.moves.length - 1];
+            ok(L('已落子 ', 'Played ') + coord(mv.x, mv.y) + ' · ' + (mv.c === 1 ? L('黑','Black') : L('白','White')));
+          } else if (S.opening.candidates.length > beforeCands) {
+            ok(L('已添加第五手候选 ', 'Added 5th-move candidate ') + coord(pt.x, pt.y));
+          } else {
+            bad(L('该点当前不可落子', 'Cannot play at that point now'));
+          }
           break;
         }
         case 'genmove': case 'ai': {
           if (S.thinking) { bad(L('引擎正在思考', 'Engine is thinking')); break; }
           if (!S.ready || S.gameOver || S.editMode || S.cursor !== S.moves.length) { bad(L('当前无法让引擎落子', 'Engine cannot move now')); break; }
+          if (openingActive() || (S.rule === 'swapfirst' && S.swapFirstPending)) { bad(L('开局协议流程中，引擎会自动走子', 'Opening protocol in progress; the engine moves automatically')); break; }
           if (S.turn === S.ai) { aiMove(); ok(L('已请求引擎落子', 'Engine move requested')); }
           else { askEngine('move', S.turn); ok(L('已请求引擎代走', 'Engine forced move requested: ') + (S.turn === 1 ? L('黑','Black') : L('白','White'))); }
           break;
@@ -3904,12 +3993,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const cur = curMoves.length >= 3 ? recognizeOpening(curMoves[0], curMoves[1], curMoves[2]) : null;
     const catEn = { '直指': 'Direct', '斜止': 'Indirect' };
     const catLabel = c => S.lang === 'en' ? (catEn[c] || c) : c;
-    const curHTML = cur ? '<div class="book-cur">' + L('当前局面已识别：', 'Recognized opening: ') + '<b>' + catLabel(cur.category) + ' ' + cur.name + ' (' + cur.code + ')</b></div>' : '';
+    const curHTML = cur ? '<div class="book-cur">' + L('当前局面已识别：', 'Recognized opening: ') + '<b>' + catEnLabel(cur.category) + ' ' + (S.lang === 'en' ? openingNameLabel(cur) : cur.name) + ' (' + cur.code + ')</b></div>' : '';
     const row = b => {
       const oc = Math.floor((N - 1) / 2) - 7;
       const seq = coord(7 + oc, 7 + oc) + ' → ' + coord(b.w[0] + oc, b.w[1] + oc) + ' → ' + coord(b.b3[0] + oc, b.b3[1] + oc);
       return '<button type="button" class="book-row" data-act="book-play:' + b.code + '"' + (supported ? '' : ' disabled') + '>' +
-        '<b>' + b.name + ' <span style="color:var(--text-3);font-weight:500">' + b.code + '</span></b><small>' + seq + '</small></button>';
+        '<b>' + (S.lang === 'en' ? openingNameLabel(b) : b.name) + ' <span style="color:var(--text-3);font-weight:500">' + b.code + '</span></b><small>' + seq + '</small></button>';
     };
     const group = (label, list) => '<div class="book-group">' + label + ' (' + list.length + ')</div><div class="book-grid">' + list.map(row).join('') + '</div>';
     const direct = OPENING_BOOK.filter(b => b.category === '直指');
@@ -3941,7 +4030,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         return;
       }
     }
-    setStatus(L('开局库 · ', 'Opening book · ') + (S.lang === 'en' ? ({'直指':'Direct','斜止':'Indirect'}[book.category] || book.category) : book.category) + ' ' + book.name + ' (' + book.code + ') · ' + L('3 手', '3 moves'));
+    setStatus(L('开局库 · ', 'Opening book · ') + catEnLabel(book.category) + ' ' + (S.lang === 'en' ? openingNameLabel(book) : book.name) + ' (' + book.code + ') · ' + L('3 手', '3 moves'));
     updateAll();
     maybeAI();
   }
