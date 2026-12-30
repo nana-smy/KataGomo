@@ -3948,7 +3948,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         case 'edit': act('edit'); ok(S.editMode ? L('已进入摆棋模式', 'Entered setup mode') : L('已退出摆棋模式', 'Left setup mode')); break;
         case 'hint': act('hint'); ok(L('已请求 AI 提示', 'AI hint requested')); break;
         case 'analyze': startStudy(); ok(L('已开始多候选分析', 'Multi-candidate analysis started')); break;
-        case 'stop': if (S.analysisReq) stopStudy(); else stopReplay(); ok(L('已停止当前分析/回放', 'Current analysis/replay stopped')); break;
+        case 'stop': if (S.analysisReq || S.balanceReq) stopStudy(); else stopReplay(); ok(L('已停止当前分析/回放', 'Current analysis/replay stopped')); break;
         case 'play': case 'move': {
           const pt = parse(arg);
           if (!pt) { bad(L('坐标无效，示例：play H8', 'Invalid coordinate; example: play H8')); break; }
@@ -4691,10 +4691,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     else if (e.key === 'End') { e.preventDefault(); seek(S.moves.length); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(S.cursor - 1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); seek(S.cursor + 1); }
-    else if (e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space') { e.preventDefault(); if (S.analysisReq) stopStudy(); else startStudy(); }
+    else if (e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space') { e.preventDefault(); if (S.analysisReq || S.balanceReq) stopStudy(); else startStudy(); }
     else if (e.key.toLowerCase() === 'u') undo();
     else if (e.key.toLowerCase() === 'r') newGame();
-    else if (e.key.toLowerCase() === 'a') { if (S.analysisReq) stopStudy(); else startStudy(); }
+    else if (e.key.toLowerCase() === 'a') { if (S.analysisReq || S.balanceReq) stopStudy(); else startStudy(); }
     else if (e.key.toLowerCase() === 'b') { e.preventDefault(); startBalance(e.shiftKey ? 2 : 1); }
     else if (e.key.toLowerCase() === 'p') toggleReplay();
     else if (e.key === 'Enter') askEngine('hint');
