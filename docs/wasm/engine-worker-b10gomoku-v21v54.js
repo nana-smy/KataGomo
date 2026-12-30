@@ -8,6 +8,17 @@ const GPU_IN=4;
 // v81: 槽位默认由本地启发式（Eigen/无GPU路径），GPU 路径以 gpu-worker 回传的 slots 为准
 let TOUCH_POINTS=-1;
 function detectMobileHint(){const ua=navigator.userAgent||'';if(/Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua))return true;const tp=TOUCH_POINTS>=0?TOUCH_POINTS:(navigator.maxTouchPoints||0);if(/Macintosh/i.test(ua)&&tp>1)return true;return false;}
+
+function effectiveThreads(requested){
+  const base = Math.min(SLOTS, Math.max(1, Number(requested) || 8));
+  // Large CPU boards run one b18 model on 2 Eigen NN server threads; high search-thread counts
+  // (e.g. the 56 tuned for WebGPU) only thrash and can stall the search clock. Cap at cores/8.
+  if(!GPUReady && board !== 15){
+    const cores = Math.max(1, Number(navigator.hardwareConcurrency) || 4);
+    return Math.max(1, Math.min(base, 8, cores));
+  }
+  return base;
+}
 function fallbackSlots(){if(detectMobileHint())return 16;const dm=Number(navigator.deviceMemory)||0;if(dm>0&&dm<=2)return 16;if(dm>0&&dm<=4)return 32;return 64;}
 let SLOTS=fallbackSlots(), MAXB=SLOTS;
 const SP_STRIDE=22*225, GL_STRIDE=39, POL_STRIDE=225, VAL_STRIDE=3;
@@ -107,7 +118,7 @@ self.onmessage=async(e)=>{
       postMessage({type:'progress',pct:94,text:'加载搜索基线模型…'});
       const ruleId = d.rule || 'freestyle';
       gRule=ruleId; gModelPath=mpath;
-      const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[mpath,'/gtp.cfg',board,Math.min(SLOTS,Math.max(1,Number(d.threads)||8)),ruleId]);
+      const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[mpath,'/gtp.cfg',board,effectiveThreads(d.threads),ruleId]);
       if(rc!==0){postMessage({type:'error',error:M.ccall('kg_last_error','string',[],[])});return;}
       let basicRule=-1; try{basicRule=M.ccall('kg_get_basic_rule','number',[],[]);}catch(e){}
       try{M.ccall('kg_set_handicap','number',['number'],[Number(d.handicap)||0]);}catch(e){}
@@ -123,7 +134,7 @@ self.onmessage=async(e)=>{
     if(d.type==='retune'){
       if(!ready||!M){postMessage({type:'retune-done',ok:false,error:'not ready',threads:d.threads});return;}
       try{
-        const nt=Math.min(SLOTS,Math.max(1,Number(d.threads)||8));
+        const nt=effectiveThreads(d.threads);
         try{M.ccall('kg_free','number',[],[]);}catch(_){}
         const rc=M.ccall('kg_init','number',['string','string','number','number','string'],[gModelPath,'/gtp.cfg',board,nt,gRule]);
         if(rc!==0){postMessage({type:'retune-done',ok:false,error:M.ccall('kg_last_error','string',[],[]),threads:nt});return;}
