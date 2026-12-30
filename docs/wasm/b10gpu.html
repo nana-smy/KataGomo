@@ -993,6 +993,7 @@ body.debug .debug-bar{display:flex}
     '规则与协议': 'Rules & Protocol', '命令控制台': 'Command Console', '对局': 'Game', '手': 'moves',
     '黑行 · FREESTYLE': 'Black · FREESTYLE', '白行 · FREESTYLE': 'White · FREESTYLE',
     '正在装载 KataGomo': 'Loading KataGomo', '加载搜索基线模型…': 'Loading search model…',
+    '首步': 'First move', '前一步': 'Previous move', '后一步': 'Next move', '末步': 'Last move',
     '落子': 'Play', '点击棋盘开始': 'Click board to start', '悔棋': 'Undo', '重做': 'Redo', '新局': 'New Game', 'AI 提示': 'AI Hint', '开始分析': 'Analyze', '停止分析': 'Stop',
     '摆棋：': 'Setup:', '交替': 'Alternate', '黑子': 'Black', '白子': 'White', '橡皮': 'Eraser', '清空': 'Clear',
     '旋转90°': 'Rotate 90°', '左右翻转': 'Flip H', '上下翻转': 'Flip V',
@@ -2473,6 +2474,7 @@ body.debug .debug-bar{display:flex}
     }
     // 人类执黑落第一手，AI 执白自动判断是否交换：中央区域的第一手通常较强，交换执黑
     setTimeout(() => {
+      if (S.editMode) return;
       if (S.rule !== 'swapfirst' || !S.swapFirstPending || S.moves.length !== 1) return;
       const mid = Math.floor((N - 1) / 2);
       const d = Math.max(Math.abs(first.x - mid), Math.abs(first.y - mid));
@@ -2513,6 +2515,7 @@ body.debug .debug-bar{display:flex}
     openModal(L('Swap2 选色', 'Swap2 Color Choice'), '<div class="about-box">' + L('AI 已补充第四、五手。请选择你要执黑还是执白。', 'AI added the 4th and 5th stones. Choose Black or White.') + '</div><div class="modal-actions"><button class="btn wide" data-act="opening-black">' + L('我执黑', 'I play Black') + '</button><button class="btn primary wide" data-act="opening-white">' + L('我执白', 'I play White') + '</button></div>', null, true);
   }
   function responderChoose() {
+    if (S.editMode) return;
     const b = boardArray();
     const diff = evalSide(b, 1) - evalSide(b, 2);
     if (diff > 3000) finalizeResponder(1);
@@ -2552,6 +2555,7 @@ body.debug .debug-bar{display:flex}
     setTimeout(proposerChooseAI, 160);
   }
   function proposerChooseAI() {
+    if (S.editMode) return;
     if (!(openingActive() && openingProtocol() === 'swap2' && S.moves.length === 5)) return;
     const b = boardArray();
     const diff = evalSide(b, 1) - evalSide(b, 2);
@@ -2636,6 +2640,7 @@ body.debug .debug-bar{display:flex}
     soosorvSubmitCandidates();
   }
   function applySoosorvFirstColor(aiSide) {
+    if (S.editMode) return;
     // Soosorv-8 选色只确定双方执子，不翻转棋盘上已有的黑白棋子。
     S.ai = aiSide === 1 ? 1 : 2;
     S.human = 3 - S.ai;
@@ -2661,6 +2666,7 @@ body.debug .debug-bar{display:flex}
     else maybeAI();
   }
   function askSoosorvFirstChoice() {
+    if (S.editMode) return;
     if (!S.ready || S.thinking || !worker) { soosorvFirstChoose(); return; }
     const req = ++S.req;
     S.thinking = true; S.hint = null;
@@ -2676,6 +2682,7 @@ body.debug .debug-bar{display:flex}
     applySoosorvFirstColor(aiSide);
   }
   function applySoosorvFourth() {
+    if (S.editMode) return;
     if (!S.ready || S.thinking || !worker) {
       const side = currentSide();
       const m = bestHeuristicMove(side);
@@ -2690,6 +2697,7 @@ body.debug .debug-bar{display:flex}
     applySoosorvFirstColor(diff > 3000 ? 1 : 2);
   }
   function soosorvAfterFourth() {
+    if (S.editMode) return;
     const countOptions = Array.from({length: 8}, (_, i) => {
       const n = i + 1;
       return `<option value="${n}" ${S.opening.fifthCount === n ? 'selected' : ''}>${n}</option>`;
@@ -2732,6 +2740,7 @@ body.debug .debug-bar{display:flex}
     updateAll(); maybeAI();
   }
   function maybeAI() {
+    if (S.editMode) return;
     if (openingActive() && openingProtocol() === 'swap2') {
       const stage = openingStage();
       if (stage === 'offer') {
@@ -3092,6 +3101,7 @@ body.debug .debug-bar{display:flex}
     const gen = ++S.workerGen;
     if (worker) { try { worker.terminate(); } catch (_) {} }
     S.req++;
+    clearStudy();
     S.thinking = false; S.balance = null; S.balanceReq = 0;
     if (!S.stopSab && typeof SharedArrayBuffer !== 'undefined') { try { S.stopSab = new SharedArrayBuffer(4); } catch (_) { S.stopSab = null; } }
     S.tuning = false; S.tune = null;
@@ -3693,8 +3703,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       toast('移动后会有棋子超出棋盘');
       return false;
     }
-    const body = S.moves.map(m => ';' + (m.c === 1 ? 'B' : 'W') + '[' + String.fromCharCode(97 + m.x + dx) + String.fromCharCode(97 + m.y + dy) + ']').join('');
-    const sgf = '(;GM[1]FF[4]SZ[' + N + ']RU[' + (SGF_RULES[S.rule] || 'FREESTYLE') + ']' + body + ')';
+    const shifted = S.moves.map(m => ({x: m.x + dx, y: m.y + dy, c: m.c}));
+    const setupShift = S.setupPos || positionNeedsSetup(shifted, S.rule, N);
+    const body = shifted.map(m => ';' + (m.c === 1 ? 'B' : 'W') + '[' + String.fromCharCode(97 + m.x) + String.fromCharCode(97 + m.y) + ']').join('');
+    const sgf = '(;GM[1]FF[4]SZ[' + N + ']RU[' + (SGF_RULES[S.rule] || 'FREESTYLE') + ']' + (setupShift ? 'C[KataGomo setup]' : '') + body + ')';
     if (!loadSGF(sgf)) return false;
     closeModal();
     const dirZh = dx > 0 ? '右移' : dx < 0 ? '左移' : dy > 0 ? '下移' : '上移';
@@ -4350,8 +4362,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         S.editMode = !S.editMode;
         if (S.editMode) cancelReview(); else scheduleReview(120);
         if (!S.editMode) S.editColor = 'auto';
-        clearStudy();
-        if (S.editMode) { cancelEngineRequests(); updateEngineCard(); }
+        if (S.editMode) { cancelEngineRequests(); updateEngineCard(); } else clearStudy();
         $('menuNote').textContent = S.editMode ? L('摆棋模式 · 点击落子', 'Setup mode · Click to place') : ruleName() + ' · ' + N + '×' + N;
         setStatus(S.editMode ? '摆棋模式 · 点击落子' : '已退出摆棋模式');
         toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式');
@@ -4365,7 +4376,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'edit-clear':
         if (!S.editMode) { toast('请先进入摆棋模式'); break; }
         clearChartTip();
-        S.moves = []; S.cursor = 0; S.redo = []; S.last = null; S.hint = null; clearStudy(); S.gameOver = false;
+        S.moves = []; S.cursor = 0; S.redo = []; S.last = null; S.hint = null; cancelEngineRequests(); S.gameOver = false;
         S.setupPos = true;
         setStatus('摆棋模式 · 棋盘已清空'); updateAll(); toast('棋盘已清空'); break;
       case 'edit-rotate': transformEditBoard((x, y) => [N - 1 - y, x], '顺时针旋转90°'); toast('已旋转90°'); break;
