@@ -2317,7 +2317,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     }
     renderBestline();
     $('forceResult').textContent = forceText(S.forceResult);
-    $('engState').textContent = S.thinking ? L('搜索中', 'Searching') : S.ready ? L('就绪', 'Ready') : L('装载中', 'Loading');
+    $('engState').textContent = S.thinking ? L('搜索中', 'Searching') : S.ready ? L('就绪', 'Ready') : S.engineError ? L('错误', 'Error') : L('装载中', 'Loading');
     $('engState').classList.toggle('live', S.ready && !S.thinking);
     if (S.thinking) $('thinking').querySelector('span:last-child').textContent = S.balanceReq ? L('KataGomo 正在计算平衡点…', 'KataGomo is computing balance points…') : S.analysisReq ? (() => { const ac = Number(S.analyzeCount) || 6; return L('KataGomo 正在分析 ' + ac + ' 个候选…', 'KataGomo is analyzing ' + ac + (ac === 1 ? ' candidate…' : ' candidates…')); })() : L('KataGomo 正在搜索…', 'KataGomo is searching…');
     $('depth').textContent = atEnd && S.analysis.candidates ? L(S.analysis.candidates.length + ' 个', S.analysis.candidates.length + (S.analysis.candidates.length === 1 ? ' candidate' : ' candidates')) : '—';
@@ -2950,6 +2950,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
   }
   async function initWorker() {
     S.nnFallback = '';
+    S.engineError = '';
     // 首次访问时 coi-serviceworker 还在接管页面，此时直接起 worker 会因缺少 SharedArrayBuffer
     // 静默回退到 EIGEN。先等待跨源隔离生效并刷新一次；若刷新后仍不可用则照常启动，避免死循环。
     if (!window.crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator) {
@@ -2985,7 +2986,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('engineBadgeText').textContent = L('引擎装载中', 'Loading engine');
     setStatus('等待引擎装载…');
     updateEngineCard();
-    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule100');
+    worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule101');
     const isBig = N !== 15;
     const BIG_BYTES = 97489810;
     let buf = isBig ? (S.modelBufferBig || null) : (S.modelBuffer || null);
@@ -3052,7 +3053,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
         setLoad('正在装载 KataGomo', '多尺寸权重已下载，正在启动后端…', 88);
       } catch (err) {
         if (gen !== S.workerGen) return;
-        S.ready = false;
+        S.ready = false; S.engineError = String(err && err.message || err || 'error');
         $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
         $('engineBadge').classList.remove('live');
         updateEngineCard();
@@ -3145,7 +3146,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
         setLoad('正在装载 KataGomo', '权重已下载，正在启动后端…', 88);
       } catch (err) {
         if (gen !== S.workerGen) return;
-        S.ready = false;
+        S.ready = false; S.engineError = String(err && err.message || err || 'error');
         $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
         $('engineBadge').classList.remove('live');
         updateEngineCard();
@@ -3184,7 +3185,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       if (d.type === 'result' && S.tuning && S.tune && d.req === S.tune.req) { onTuneResult(d); return; }
     if (d.type === 'debug') { try { localStorage.setItem('kgDebug', d.text); } catch (_) {} return; }
       if (d.type === 'error') {
-        S.ready = false;
+        S.ready = false; S.engineError = String(d.error || 'error');
         $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
         $('engineBadge').classList.remove('live');
         updateEngineCard();
@@ -3204,7 +3205,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       }
       if (d.type === 'result') onEngineResult(d);
     };
-    worker.onerror = e => { try{ localStorage.setItem('kgErr', JSON.stringify({msg:e.message,file:e.filename,line:e.lineno,col:e.colno,stack:String(e.error&&e.error.stack||''),t:Date.now()})); }catch(_){} appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); };
+    worker.onerror = e => { S.ready = false; S.engineError = String(e.message || e.error || 'worker error'); try{ localStorage.setItem('kgErr', JSON.stringify({msg:e.message,file:e.filename,line:e.lineno,col:e.colno,stack:String(e.error&&e.error.stack||''),t:Date.now()})); }catch(_){} appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); $('engineBadgeText').textContent = L('引擎错误', 'Engine Error'); $('engineBadge').classList.remove('live'); updateEngineCard(); };
     worker.postMessage({type: 'init', model: isBig ? 'dist/tworule_20x_b18.bin.gz' : 'dist/b10_freestyle15x.bin.gz', cfg: isBig ? 'dist/gtp-wasm.cfg' : 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: isBig ? S.modelBufferBig : S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu || isBig, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, maxDepth: S.maxDepth, ponderTime: ponderSeconds(), gpuModel: S.gpuModel, hashPow: effectiveHashPow()});
     if (isBig) S.modelBufferBig = null;
   }

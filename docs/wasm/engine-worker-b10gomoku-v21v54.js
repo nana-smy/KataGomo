@@ -90,6 +90,12 @@ self.onmessage=async(e)=>{
       // GPU path: single NN server thread so all search threads' queries funnel into one batch
       // (multiple Eigen server threads each call the WebGPU bridge and get serialized, forcing batch=1).
       if(GPUReady) cfg += '\nnumEigenThreadsPerModel = 1\n';
+      else {
+        // Eigen backend uses this key as its concurrent NN server thread count; cap it so search+server pthreads fit the 96-worker pool.
+        const nnt = Math.max(1, Math.min(8, Number(d.threads) || 8));
+        if(/^\s*numEigenThreadsPerModel\s*=/m.test(cfg)) cfg = cfg.replace(/^\s*numEigenThreadsPerModel\s*=.*$/m, 'numEigenThreadsPerModel = ' + nnt);
+        else cfg += '\nnumEigenThreadsPerModel = ' + nnt + '\n';
+      }
       if(d.hashPow){const hp=Number(d.hashPow);if(hp>=14&&hp<=22){if(/^\s*nnCacheSizePowerOfTwo\s*=/m.test(cfg))cfg=cfg.replace(/^\s*nnCacheSizePowerOfTwo\s*=.*$/m,'nnCacheSizePowerOfTwo = '+hp);else cfg+='\nnnCacheSizePowerOfTwo = '+hp+'\n';}}
       if(!GPUReady){SLOTS=fallbackSlots();MAXB=SLOTS;}
       M=await createKataGo({kgGpuSAB:gpuSAB,kgGpuCtrl:8,mainScriptUrlOrBlob:new URL('dist/gpu/katago.js?v='+KB,self.location.href).href,locateFile:f=>new URL((f==='katago.wasm'?'dist/gpu/':'dist/')+f+'?v='+KB,self.location.href).href,print:m=>console.log('[kata]',m),printErr:m=>console.error('[kata]',m)});
