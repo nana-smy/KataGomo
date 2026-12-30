@@ -1122,9 +1122,9 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^Soosorv-8 · 黑方提交 (\d+) 个第五手候选$/.exec(s))) return 'Soosorv-8 · Black offers ' + m[1] + (m[1] === '1' ? ' candidate 5th move' : ' candidate 5th moves');
     if ((m = /^Soosorv-8 · 请点击棋盘上的虚线圈，从 (\d+) 个候选中选出第五手$/.exec(s))) return 'Soosorv-8 · Click a dashed circle on the board to choose the 5th move from ' + m[1] + (m[1] === '1' ? ' candidate' : ' candidates');
     if ((m = /^Soosorv-8 · 白方下第四手$/.exec(s))) return 'Soosorv-8 · White to play move 4';
-    if ((m = /^Swap2 开局 · (\d+) 手$/.exec(s))) return 'Swap2 opening · ' + m[1] + ' moves';
+    if ((m = /^Swap2 开局 · (\d+) 手$/.exec(s))) return 'Swap2 opening · ' + m[1] + (m[1] === '1' ? ' move' : ' moves');
     if ((m = /^Soosorv-8 开局 · (直指|斜止) (.+)（(.+)）· 3 手$/.exec(s))) return 'Soosorv-8 opening · ' + catEnLabel(m[1]) + ' ' + (OPENING_NAME_EN[m[2]] || m[2]) + ' (' + m[3] + ') · 3 moves';
-    if ((m = /^Soosorv-8 开局 · (\d+) 手$/.exec(s))) return 'Soosorv-8 opening · ' + m[1] + ' moves';
+    if ((m = /^Soosorv-8 开局 · (\d+) 手$/.exec(s))) return 'Soosorv-8 opening · ' + m[1] + (m[1] === '1' ? ' move' : ' moves');
     if ((m = /^五连 · (\d+) 手$/.exec(s))) return 'five in a row · ' + m[1] + ' moves';
     if ((m = /^(黑棋|白棋)获胜$/.exec(s))) return (m[1] === '黑棋' ? 'Black' : 'White') + ' wins';
     if ((m = /^交换第一手 · (?:AI )?(选择交换执子|选择不交换) · 你执(黑|白)$/.exec(s))) return 'Swap First · ' + (m[1] === '选择交换执子' ? 'swapped sides' : 'kept sides') + ' · You are ' + (m[2] === '黑' ? 'Black' : 'White');
@@ -2087,7 +2087,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('thinking').classList.add('show');
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
     worker.postMessage({type: 'analyze', req, moves, color: currentSide(), seconds: infinite ? 1 : (Number(S.analyzeSeconds) || 3), infinite, count: Number(S.analyzeCount) || 6});
-    appendLog('analyze · ' + (S.analyzeCount || 6) + ' candidates · ' + (infinite ? '∞' : (S.analyzeSeconds || 3) + 's'));
+    appendLog('analyze · ' + (S.analyzeCount || 6) + ((S.analyzeCount || 6) === 1 ? ' candidate · ' : ' candidates · ') + (infinite ? '∞' : (S.analyzeSeconds || 3) + 's'));
     setStatus(infinite ? '正在进行无限分析（可随时停止）…' : '正在分析候选…');
     updateEngineCard();
   }
@@ -2143,7 +2143,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
   function finishStudy(d, ms, visits, win) {
     S.analysisReq = 0;
     const list = collectStudyData(d, ms, visits, win);
-    appendLog('study · ' + list.length + ' candidates · ' + S.analysis.visits + ' visits');
+    appendLog('study · ' + list.length + (list.length === 1 ? ' candidate · ' : ' candidates · ') + S.analysis.visits + ' visits');
     setStatus('分析完成 · ' + list.length + ' 个候选');
     updateAll();
   }
@@ -2667,14 +2667,14 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     S.opening.phase = 'candidates';
     S.opening.candidates = [];
     closeModal();
-    setStatus(L('Soosorv-8 · 黑方提交 ' + S.opening.fifthCount + ' 个第五手候选', 'Soosorv-8 · Black offers ' + S.opening.fifthCount + ' candidate 5th moves'));
+    setStatus(L('Soosorv-8 · 黑方提交 ' + S.opening.fifthCount + ' 个第五手候选', 'Soosorv-8 · Black offers ' + S.opening.fifthCount + (S.opening.fifthCount === 1 ? ' candidate 5th move' : ' candidate 5th moves')));
     updateAll(); maybeAI();
   }
   function soosorvSubmitCandidates() {
     if (S.opening.candidates.length < S.opening.fifthCount) { toast(L('第五手候选数量不足', 'Not enough 5th-move candidates')); return; }
     S.opening.phase = 'pick';
     if (S.ai === 2) setTimeout(() => pickSoosorvCandidate(0), 120);
-    else setStatus(L('Soosorv-8 · 请点击棋盘上的虚线圈，从 ' + S.opening.candidates.length + ' 个候选中选出第五手', 'Soosorv-8 · Click a dashed circle on the board to choose the 5th move from ' + S.opening.candidates.length + ' candidates'));
+    else setStatus(L('Soosorv-8 · 请点击棋盘上的虚线圈，从 ' + S.opening.candidates.length + ' 个候选中选出第五手', 'Soosorv-8 · Click a dashed circle on the board to choose the 5th move from ' + S.opening.candidates.length + (S.opening.candidates.length === 1 ? ' candidate' : ' candidates')));
     updateAll();
   }
   function pickSoosorvCandidate(i) {
@@ -3545,7 +3545,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const code = positionCode(), url = shareURL();
     const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
     return '<div class="set-note">' + L('局面代码包含规则、棋盘尺寸与当前视图的落子序列；可直接编辑代码后点击“应用代码”还原局面，或使用分享链接打开自动还原。设置与棋盘皮肤会自动保存在本机浏览器。', 'The position code contains the rule, board size and move sequence of the current view. Edit it and apply, or share the URL to restore automatically. Settings and board skin are saved in this browser.') + '</div>' +
-      '<div class="set-row"><span class="label">' + L('当前局面', 'Current position') + '</span><span class="value">' + S.cursor + ' ' + L('手', 'moves') + ' · ' + ruleName() + '</span></div>' +
+      '<div class="set-row"><span class="label">' + L('当前局面', 'Current position') + '</span><span class="value">' + S.cursor + ' ' + L('手', S.cursor === 1 ? 'move' : 'moves') + ' · ' + ruleName() + '</span></div>' +
       '<div class="set-note">' + L('当前局面代码（可直接编辑）', 'Position code (editable)') + '</div>' +
       '<textarea class="load-text" id="posCode">' + esc(code) + '</textarea>' +
       '<div class="modal-actions"><button class="btn wide" data-act="copy-pos-code">' + L('复制局面代码', 'Copy Position Code') + '</button><button class="btn primary wide" data-act="apply-pos-code">' + L('应用代码', 'Apply Code') + '</button></div>' +
@@ -3824,8 +3824,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
           '  sgf | copy                      Print/copy current SGF\n' +
           '  clear | close                   Clear console output / close window')); break;
         case 'clear': { cmdLines = []; const o = $('cmdOut'); if (o) o.value = ''; break; }
-        case 'status': ok(L('规则 ', 'Rule ') + ruleName() + ' · ' + N + '×' + N + ' · ' + S.moves.length + L(' 手', ' moves') + ' · ' + L('行棋 ', 'Turn: ') + (S.turn === 1 ? L('黑','Black') : L('白','White')) +
-          ' · ' + L('人执', 'You: ') + (S.human === 1 ? L('黑','Black') : L('白','White')) + ' · ' + L('每步限时 ', 'Time/move: ') + S.seconds + 's' + (S.maxNodes > 0 ? ' · ' + L('最多 ', 'max ') + (S.maxNodes / 1000) + 'k ' + L('节点','nodes') : '') + (S.maxDepth > 0 ? ' · ' + L('最大深度 ', 'max depth ') + S.maxDepth : '') + ' · ' + L('分析 ', 'Analysis: ') + S.analyzeSeconds + 's/' + S.analyzeCount + L('候选',' candidates') +
+        case 'status': ok(L('规则 ', 'Rule ') + ruleName() + ' · ' + N + '×' + N + ' · ' + S.moves.length + L(' 手', S.moves.length === 1 ? ' move' : ' moves') + ' · ' + L('行棋 ', 'Turn: ') + (S.turn === 1 ? L('黑','Black') : L('白','White')) +
+          ' · ' + L('人执', 'You: ') + (S.human === 1 ? L('黑','Black') : L('白','White')) + ' · ' + L('每步限时 ', 'Time/move: ') + S.seconds + 's' + (S.maxNodes > 0 ? ' · ' + L('最多 ', 'max ') + (S.maxNodes / 1000) + 'k ' + L('节点','nodes') : '') + (S.maxDepth > 0 ? ' · ' + L('最大深度 ', 'max depth ') + S.maxDepth : '') + ' · ' + L('分析 ', 'Analysis: ') + S.analyzeSeconds + 's/' + L('候选', S.analyzeCount === 1 ? 'candidate' : 'candidates') +
           ' · visits ' + ($('visits').textContent || '—') + ' · ' + L('白胜率 ', 'White win rate ') + ($('winrate').textContent || '—')); break;
         case 'new': act('new'); ok(L('已新建棋局', 'New game started')); break;
         case 'undo': act('undo'); ok(L('已请求悔棋', 'Undo requested')); break;
