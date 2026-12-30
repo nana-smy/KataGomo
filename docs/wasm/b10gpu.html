@@ -1088,7 +1088,9 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^新局开始 · (黑先|白先) · 你执(黑|白)$/.exec(s))) return 'New game · ' + (m[1] === '黑先' ? 'Black' : 'White') + ' to play · You are ' + (m[2] === '黑' ? 'Black' : 'White');
     if ((m = /^引擎就绪 · 你执(黑|白)$/.exec(s))) return 'Engine ready · You are ' + (m[1] === '黑' ? 'Black' : 'White');
     if ((m = /^建议 ([A-V]\d+) · (\d+) visits$/.exec(s))) return 'Suggestion ' + m[1] + ' · ' + m[2] + (m[2] === '1' ? ' visit' : ' visits');
+    if ((m = /^· (\d+) visits$/.exec(s))) return '· ' + m[1] + (m[1] === '1' ? ' visit' : ' visits');
     if ((m = /^分析完成 · (\d+) 个候选$/.exec(s))) return 'Analysis complete · ' + m[1] + (m[1] === '1' ? ' candidate' : ' candidates');
+    if ((m = /^正在分析 (\d+) 个候选…$/.exec(s))) return 'Analyzing ' + m[1] + (m[1] === '1' ? ' candidate…' : ' candidates…');
     if ((m = /^棋谱已载入 · (\d+) 手(.*)$/.exec(s))) {
       const rest = ({' · 黑棋五连': ' · Black five in a row', ' · 白棋五连': ' · White five in a row', ' · 和棋': ' · Draw'}[m[2]] || m[2]);
       return 'Game loaded · ' + m[1] + (m[1] === '1' ? ' move' : ' moves') + rest;
@@ -1096,9 +1098,9 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^已悔棋 · 撤回上一手与 AI 应手$/.exec(s))) return 'Undo · withdrew last move and AI reply';
     if ((m = /^下载权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading weights ' + m[1] + ' / ' + m[2] + ' MB';
     if ((m = /^下载多尺寸权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading multi-size weights ' + m[1] + ' / ' + m[2] + ' MB';
-    if ((m = /^测试 (\d+) 线程（(\d+)\/(\d+)）…$/.exec(s))) return 'Testing ' + m[1] + ' threads (' + m[2] + '/' + m[3] + ')…';
-    if ((m = /^最优 (\d+) 线程（(\d+) visits\/s），正在应用…$/.exec(s))) return 'Best ' + m[1] + ' threads (' + m[2] + ' visits/s), applying…';
-    if ((m = /^准备测试 (.+) 线程…$/.exec(s))) return 'Preparing to test ' + m[1] + ' threads…';
+    if ((m = /^测试 (\d+) 线程（(\d+)\/(\d+)）…$/.exec(s))) return 'Testing ' + m[1] + (m[1] === '1' ? ' thread (' : ' threads (') + m[2] + '/' + m[3] + ')…';
+    if ((m = /^最优 (\d+) 线程（(\d+) visits\/s），正在应用…$/.exec(s))) return 'Best ' + m[1] + (m[1] === '1' ? ' thread (' : ' threads (') + m[2] + ' visits/s), applying…';
+    if ((m = /^准备测试 (.+) 线程…$/.exec(s))) return 'Preparing to test ' + m[1] + (m[1] === '1' ? ' thread…' : ' threads…');
     if ((m = /^(黑|白)方超时，(黑|白)方获胜$/.exec(s))) return (m[1] === '黑' ? 'Black' : 'White') + ' timeout, ' + (m[2] === '黑' ? 'Black' : 'White') + ' wins';
     if ((m = /^权重下载失败：(.+)$/.exec(s))) return 'Weight download failed: ' + m[1];
     if ((m = /^模型分块长度不符 (\d+)$/.exec(s))) return 'Model chunk length mismatch (' + m[1] + (m[1] === '1' ? ' byte' : ' bytes') + ')';
@@ -1131,7 +1133,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     if ((m = /^(AI )?(选择交换执子|选择不交换) · 你执(黑|白)$/.exec(s))) return (m[1] || '') + (m[2] === '选择交换执子' ? 'swapped sides' : 'kept sides') + ' · You are ' + (m[3] === '黑' ? 'Black' : 'White');
     if ((m = /^引擎错误：(.+)$/.exec(s))) return 'Engine error: ' + m[1];
     if ((m = /^引擎返回无效着法：(.+)$/.exec(s))) return 'Engine returned an invalid move: ' + m[1];
-    if ((m = /^线程已设为 (\d+)，但重载失败$/.exec(s))) return 'Threads set to ' + m[1] + ', but reload failed';
+    if ((m = /^线程已设为 (\d+)，但重载失败$/.exec(s))) return 'Thread count set to ' + m[1] + ', but reload failed';
     if ((m = /^棋谱尺寸 (\d+)×(\d+) 与当前 (\d+)×(\d+) 棋盘不一致$/.exec(s))) return 'Game size ' + m[1] + '×' + m[2] + ' does not match current ' + m[3] + '×' + m[4] + ' board';
     if ((m = /^棋谱着法顺序不合法：(.+)$/.exec(s))) return 'Invalid move order in game record: ' + m[1];
     if ((m = /^棋谱坐标不合法：(.+)$/.exec(s))) return 'Invalid coordinate in game record: ' + m[1];
@@ -2088,7 +2090,8 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
     worker.postMessage({type: 'analyze', req, moves, color: currentSide(), seconds: infinite ? 1 : (Number(S.analyzeSeconds) || 3), infinite, count: Number(S.analyzeCount) || 6});
     appendLog('analyze · ' + (S.analyzeCount || 6) + ((S.analyzeCount || 6) === 1 ? ' candidate · ' : ' candidates · ') + (infinite ? '∞' : (S.analyzeSeconds || 3) + 's'));
-    setStatus(infinite ? '正在进行无限分析（可随时停止）…' : '正在分析候选…');
+    const analyzeCount = Number(S.analyzeCount) || 6;
+    setStatus(infinite ? '正在进行无限分析（可随时停止）…' : '正在分析 ' + analyzeCount + ' 个候选…');
     updateEngineCard();
   }
   function stopStudy() {
@@ -2316,7 +2319,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('forceResult').textContent = forceText(S.forceResult);
     $('engState').textContent = S.thinking ? L('搜索中', 'Searching') : S.ready ? L('就绪', 'Ready') : L('装载中', 'Loading');
     $('engState').classList.toggle('live', S.ready && !S.thinking);
-    if (S.thinking) $('thinking').querySelector('span:last-child').textContent = S.balanceReq ? L('KataGomo 正在计算平衡点…', 'KataGomo is computing balance points…') : S.analysisReq ? L('KataGomo 正在分析候选…', 'KataGomo is analyzing candidates…') : L('KataGomo 正在搜索…', 'KataGomo is searching…');
+    if (S.thinking) $('thinking').querySelector('span:last-child').textContent = S.balanceReq ? L('KataGomo 正在计算平衡点…', 'KataGomo is computing balance points…') : S.analysisReq ? (() => { const ac = Number(S.analyzeCount) || 6; return L('KataGomo 正在分析 ' + ac + ' 个候选…', 'KataGomo is analyzing ' + ac + (ac === 1 ? ' candidate…' : ' candidates…')); })() : L('KataGomo 正在搜索…', 'KataGomo is searching…');
     $('depth').textContent = atEnd && S.analysis.candidates ? L(S.analysis.candidates.length + ' 个', S.analysis.candidates.length + (S.analysis.candidates.length === 1 ? ' candidate' : ' candidates')) : '—';
     const studyBtn = $('studyBtn');
     if (studyBtn) {
@@ -2803,7 +2806,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     }
     S.previewMove = null;
     if (d.req !== S.analysisReq && d.kind !== 'choice' && d.kind !== 'analyze') S.forceResult = null;
-    appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${visits} visits · ${(ms / 1000).toFixed(1)}s`);
+    appendLog(`result ${d.type || 'move'} · ${d.move || '-'} · ${visits} ${visits === 1 ? 'visit' : 'visits'} · ${(ms / 1000).toFixed(1)}s`);
     if (d.error) { S.analysisReq = 0; S.balanceReq = 0; S.balance = null; setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return; }
     if (d.req === S.balanceReq) { S.balanceReq = 0; handleBalanceResult(d, ms, visits, win); return; }
     if (d.req === S.analysisReq) { finishStudy(d, ms, visits, win); return; }
@@ -2914,7 +2917,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
       return;
     }
     if (!d.ok) {
-      appendLog(L('自动调优 ' + t.cur + ' 线程失败：', 'Auto-tune failed for ' + t.cur + ' threads: ') + (d.error || 'unknown'));
+      appendLog(L('自动调优 ' + t.cur + ' 线程失败：', 'Auto-tune failed for ' + t.cur + (t.cur === 1 ? ' thread: ' : ' threads: ')) + (d.error || 'unknown'));
       t.idx++; nextTuneCand(); return;
     }
     setLoad('正在自动调优线程', `测试 ${t.cur} 线程（${t.idx + 1}/${t.cands.length}）…`, 94);
@@ -2927,7 +2930,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     const ms = Math.max(1, Number(d.elapsed) || 2000);
     const nps = visits / (ms / 1000);
     t.scores[t.cur] = Math.round(nps * 10) / 10;
-    appendLog(L('自动调优 ' + t.cur + ' 线程：', 'Auto-tuned ' + t.cur + ' threads: ') + visits + ' visits / ' + (ms / 1000).toFixed(1) + 's ≈ ' + Math.round(nps) + '/s');
+    appendLog(L('自动调优 ' + t.cur + ' 线程：', 'Auto-tuned ' + t.cur + (t.cur === 1 ? ' thread: ' : ' threads: ')) + visits + (visits === 1 ? ' visit / ' : ' visits / ') + (ms / 1000).toFixed(1) + 's ≈ ' + Math.round(nps) + '/s');
     t.idx++; nextTuneCand();
   }
   function finishTune() {
