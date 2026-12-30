@@ -869,7 +869,7 @@ body.debug .debug-bar{display:flex}
     chartHover: null, engineBasicRule: -1,
     handicap: 0, pondering: false, candRange: 3, maxNodes: 0, maxDepth: 0, stopSab: null, balance: null, balanceReq: 0,
     gpuModel: 'model.b10gomoku3', hashPow: 'auto', lang: 'zh',
-    analysis: null, realtime: null, analysisReq: 0, openingCandidatesReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
+    analysis: null, realtime: null, analysisReq: 0, openingCandidatesReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto', setupPos: false,
     swapFirstPending: false, swapFirstResolved: false,
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' },
     boardSkin: 'wood', tapMode: 'direct', pendingMove: null,
@@ -1881,10 +1881,7 @@ body.debug .debug-bar{display:flex}
   }
   function handleTimeout(side) {
     if (S.gameOver) return;
-    if (S.thinking) {
-      S.req++; S.thinking = false; S.analysisReq = 0; S.balanceReq = 0;
-      $('thinking').classList.remove('show');
-    }
+    if (S.thinking) cancelEngineRequests();
     S.gameOver = true;
     const loser = side === 1 ? '黑方' : '白方';
     const winner = side === 1 ? '白方' : '黑方';
@@ -2073,6 +2070,12 @@ body.debug .debug-bar{display:flex}
   const STUDY_COLORS = ['#d94b3d', '#e07b39', '#d4a72c', '#7a9a3c', '#3d9b8f', '#4a7fb5', '#7b6bb0', '#9a6c55'];
   function studyColor(i) { return STUDY_COLORS[i % STUDY_COLORS.length]; }
   function clearStudy() { S.analysis = null; S.analysisReq = 0; }
+  function cancelEngineRequests() {
+    S.req++; S.thinking = false;
+    S.analysisReq = 0; S.balanceReq = 0; S.balance = null;
+    S.forceEngineMove = false; S.pendingMoveColor = 0;
+    $('thinking').classList.remove('show');
+  }
   function studyAtEnd() { return S.analysis && S.cursor === S.moves.length; }
   function renderStudy() {
     const panel = $('studyPanel'), list = $('studyList'), meta = $('studyMeta');
@@ -2279,6 +2282,7 @@ body.debug .debug-bar{display:flex}
     for (let i = S.moves.length - 1; i >= 0; i--) {
       if (S.moves[i].x === x && S.moves[i].y === y) {
         S.moves.splice(i, 1);
+        S.setupPos = true;
         S.cursor = S.moves.length; S.redo = []; S.hint = null; clearStudy(); S.gameOver = false;
         S.last = S.moves.length ? {x: S.moves[S.moves.length - 1].x, y: S.moves[S.moves.length - 1].y} : null;
         setStatus(S.moves.length ? '摆棋模式 · 删除 · ' + coord(x, y) : '摆棋模式 · 棋盘为空');
@@ -2291,6 +2295,7 @@ body.debug .debug-bar{display:flex}
   function transformEditBoard(fn, label) {
     if (!S.editMode) { toast('请先进入摆棋模式'); return; }
     S.moves.forEach(m => { const p = fn(m.x, m.y); m.x = p[0]; m.y = p[1]; });
+    S.setupPos = true;
     S.cursor = S.moves.length; S.redo = []; S.hint = null; clearStudy(); S.gameOver = false;
     S.last = S.moves.length ? {x: S.moves[S.moves.length - 1].x, y: S.moves[S.moves.length - 1].y} : null;
     setStatus('摆棋模式 · ' + label);
@@ -2397,7 +2402,7 @@ body.debug .debug-bar{display:flex}
       if (fb) { toast(fb); return null; }
     }
     // 只有确认落点合法后才截断复盘未来着法和重做栈，避免非法点击破坏棋谱。
-    if (reviewing) S.moves = S.moves.slice(0, S.cursor);
+    if (reviewing) { cancelReview(); S.moves = S.moves.slice(0, S.cursor); }
     S.redo = [];
     if (S.gameOver && !S.editMode) S.gameOver = false;
     const m = {x, y, c, win: null, visits: 0, time: 0, pv: []};
@@ -2418,6 +2423,7 @@ body.debug .debug-bar{display:flex}
       }
     }
     if (S.editMode) {
+      S.setupPos = true;
       S.gameOver = false;
       setStatus('摆棋模式 · 已落子 · ' + coord(x, y));
     } else if (openingActive() && recognizedOpening) {
@@ -3319,7 +3325,7 @@ body.debug .debug-bar{display:flex}
     S.pendingMove = null; S.previewMove = null; S.bestlineMoves = []; S.forceResult = null;
     S.balance = null; S.balanceReq = 0; stopPonder();
     S.moves = []; S.cursor = 0; S.redo = []; S.gameOver = false;
-    S.editMode = false; S.editColor = 'auto'; clearStudy(); S.openingCandidatesReq = 0;
+    S.editMode = false; S.editColor = 'auto'; S.setupPos = false; clearStudy(); S.openingCandidatesReq = 0;
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = null; S.hint = null; S.realtime = null; S.bestline = ''; S.evalLast = null;
@@ -3383,6 +3389,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     stopPonder();
     if (S.cursor <= 0) { toast('已在开局，没有可悔的着法'); return; }
     stopReplay(true);
+    cancelReview();
     clearChartTip();
     let cut = Math.max(0, S.cursor - 1);
     const simpleRule = ['freestyle', 'standard', 'renju'].includes(S.rule);
@@ -3401,6 +3408,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.cursor = cut;
     S.gameOver = false; S.last = S.cursor ? {x: S.moves[S.cursor - 1].x, y: S.moves[S.cursor - 1].y} : null;
     S.hint = null; clearStudy();
+    S.balance = null; S.balanceReq = 0;
+    S.forceEngineMove = false; S.pendingMoveColor = 0;
     if (openingProtocol() !== 'none' && S.moves.length < 5) {
       const wasFinalized = !!S.opening.finalized;
       S.human = (S.opening.initHuman === 1 || S.opening.initHuman === 2) ? S.opening.initHuman : S.human;
@@ -3421,12 +3430,15 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     stopPonder();
     if (S.cursor !== S.moves.length) return;
     stopReplay(true);
+    cancelReview();
     clearChartTip();
     S.req++;
     S.thinking = false; $('thinking').classList.remove('show');
     const m = S.redo.pop();
     S.moves.push(m); S.cursor = S.moves.length;
     S.last = {x: m.x, y: m.y}; S.hint = null; clearStudy();
+    S.balance = null; S.balanceReq = 0;
+    S.forceEngineMove = false; S.pendingMoveColor = 0;
     const w = winAt(m.x, m.y, m.c);
     if (w.five) {
       S.gameOver = true;
@@ -3450,7 +3462,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const rb = S.moves.map(m => ';' + (m.c === 1 ? 'B' : 'W') + '[' + String.fromCharCode(97 + m.x) + String.fromCharCode(97 + m.y) + ']').join('');
     const pb = S.human === 1 ? 'Human' : 'KataGomo';
     const pw = S.human === 2 ? 'Human' : 'KataGomo';
-    return '(;GM[1]FF[4]CA[UTF-8]AP[KataGomo-WASM]SZ[' + N + ']RU[' + ruleName() + ']PB[' + pb + ']PW[' + pw + ']KM[0]' + rb + ')';
+    return '(;GM[1]FF[4]CA[UTF-8]AP[KataGomo-WASM]SZ[' + N + ']RU[' + ruleName() + ']PB[' + pb + ']PW[' + pw + ']KM[0]' + (S.setupPos ? 'C[KataGomo setup]' : '') + rb + ')';
   }
   function copyText(text, okMsg, failMsg) {
     let ok = false;
@@ -3473,6 +3485,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function copySGF(text) { copyText(text, 'SGF 已复制', '复制失败，请使用保存窗口中的文本'); }
   function loadSGF(text) {
     const oldRule = S.rule;
+    const setupImport = /C\[KataGomo setup\]/.test(text);
     const sz = /SZ\[(\d+)(?::(\d+))?\]/.exec(text);
     if (sz) {
       const w = Number(sz[1]), h = sz[2] ? Number(sz[2]) : w;
@@ -3496,10 +3509,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     while ((mm = re.exec(text))) {
       const c = mm[1] === 'B' ? 1 : 2;
       const raw = mm[2].trim();
-      if (!sawToken && c !== 1) { toast('棋谱首手必须为黑方'); return false; }
+      if (!sawToken && c !== 1 && !setupImport) { toast('棋谱首手必须为黑方'); return false; }
       sawToken = true;
       if (!expected) expected = c;
-      if (c !== expected) { toast('棋谱着法顺序不合法：' + mm[0]); return false; }
+      if (!setupImport && c !== expected) { toast('棋谱着法顺序不合法：' + mm[0]); return false; }
       expected = 3 - c;
       const lower = raw.toLowerCase();
       if (!raw || lower === 'tt') { sawPass = true; continue; }
@@ -3517,7 +3530,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.rule = pendingRule;
     const b = new Int8Array(N * N);
     let lastWinColor = 0;
-    for (let i = 0; i < parsed.length; i++) {
+    if (!setupImport) for (let i = 0; i < parsed.length; i++) {
       const m = parsed[i];
       b[m.y * N + m.x] = m.c;
       const w = winAt(m.x, m.y, m.c, b);
@@ -3534,7 +3547,9 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     clearChartTip();
     S.pendingMove = null; S.previewMove = null; S.bestlineMoves = []; S.forceResult = null;
     S.moves = parsed; S.cursor = parsed.length; S.redo = []; S.gameOver = false;
-    S.editMode = false; S.editColor = 'auto'; clearStudy(); S.openingCandidatesReq = 0;
+    S.editMode = false; S.editColor = 'auto'; S.setupPos = setupImport; clearStudy(); S.openingCandidatesReq = 0;
+    S.balance = null; S.balanceReq = 0; stopPonder(); S.req++;
+    S.forceEngineMove = false; S.pendingMoveColor = 0; S.realtime = null;
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = parsed.length ? {x: parsed[parsed.length - 1].x, y: parsed[parsed.length - 1].y} : null;
     S.hint = null; S.turn = expected || 1; S.turnStart = Date.now();
@@ -3607,28 +3622,26 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     }
     return {rule, moves, boardSize: codeN};
   }
-  function validateDecodedPosition(decoded) {
-    const codeN = decoded.boardSize || N;
+  function positionNeedsSetup(moves, rule, codeN) {
+    if (!moves.length) return false;
     const savedN = N, savedRule = S.rule;
-    N = codeN; S.rule = decoded.rule;
+    N = codeN; S.rule = rule;
     try {
       const b = new Int8Array(codeN * codeN);
-      let expected = 0;
-      for (let i = 0; i < decoded.moves.length; i++) {
-        const m = decoded.moves[i];
-        if (!expected) expected = m.c;
-        if (m.c !== expected) { toast('棋谱着法顺序不合法：' + ';' + (m.c === 1 ? 'B' : 'W') + '[' + coord(m.x, m.y) + ']'); return false; }
+      let expected = 1;
+      for (let i = 0; i < moves.length; i++) {
+        const m = moves[i];
+        if (m.c !== expected) return true;
         expected = 3 - m.c;
         b[m.y * codeN + m.x] = m.c;
         const w = winAt(m.x, m.y, m.c, b);
         if (w && w.five) {
-          if (i !== decoded.moves.length - 1) { toast('棋谱在五连后仍包含后续着法'); return false; }
-        } else if ((decoded.rule === 'renju' || decoded.rule === 'soosorv') && m.c === 1) {
-          const fb = forbiddenAt(m.x, m.y, 1, b);
-          if (fb) { toast('棋谱包含黑方禁手：' + fb); return false; }
+          if (i !== moves.length - 1) return true;
+        } else if ((rule === 'renju' || rule === 'soosorv') && m.c === 1) {
+          if (forbiddenAt(m.x, m.y, 1, b)) return true;
         }
       }
-      return true;
+      return false;
     } finally {
       N = savedN; S.rule = savedRule;
     }
@@ -3636,7 +3649,6 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function loadPositionCode(raw, silent) {
     const decoded = decodePositionCode(raw);
     if (decoded.error) { toast(decoded.error); return false; }
-    if (decoded.moves.length && !validateDecodedPosition(decoded)) return false;
     const oldRule = S.rule;
     const wantN = decoded.boardSize || N;
     const sizeChanged = wantN !== N;
@@ -3658,7 +3670,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       return true;
     }
     const body = decoded.moves.map(m => ';' + (m.c === 1 ? 'B' : 'W') + '[' + String.fromCharCode(97 + m.x) + String.fromCharCode(97 + m.y) + ']').join('');
-    const sgf = '(;GM[1]FF[4]SZ[' + N + ']RU[' + (SGF_RULES[decoded.rule] || 'FREESTYLE') + ']' + body + ')';
+    const setupImport = positionNeedsSetup(decoded.moves, decoded.rule, decoded.boardSize || N);
+    const sgf = '(;GM[1]FF[4]SZ[' + N + ']RU[' + (SGF_RULES[decoded.rule] || 'FREESTYLE') + ']' + (setupImport ? 'C[KataGomo setup]' : '') + body + ')';
     if (!loadSGF(sgf)) return false;
     if (!silent) toast('局面已载入 · ' + decoded.moves.length + ' 手 · ' + ruleName());
     return true;
@@ -4329,7 +4342,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         if (S.editMode) cancelReview(); else scheduleReview(120);
         if (!S.editMode) S.editColor = 'auto';
         clearStudy();
-        if (S.editMode && S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); }
+        if (S.editMode) { cancelEngineRequests(); updateEngineCard(); }
         $('menuNote').textContent = S.editMode ? L('摆棋模式 · 点击落子', 'Setup mode · Click to place') : ruleName() + ' · ' + N + '×' + N;
         setStatus(S.editMode ? '摆棋模式 · 点击落子' : '已退出摆棋模式');
         toast(S.editMode ? '摆棋模式：点击棋盘落子，不触发 AI' : '已退出摆棋模式');
@@ -4344,6 +4357,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         if (!S.editMode) { toast('请先进入摆棋模式'); break; }
         clearChartTip();
         S.moves = []; S.cursor = 0; S.redo = []; S.last = null; S.hint = null; clearStudy(); S.gameOver = false;
+        S.setupPos = true;
         setStatus('摆棋模式 · 棋盘已清空'); updateAll(); toast('棋盘已清空'); break;
       case 'edit-rotate': transformEditBoard((x, y) => [N - 1 - y, x], '顺时针旋转90°'); toast('已旋转90°'); break;
       case 'edit-fliph': transformEditBoard((x, y) => [N - 1 - x, y], '左右翻转'); toast('已左右翻转'); break;
@@ -4365,8 +4379,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'ai-black': S.human = 2; S.ai = 1; newGame(); toast('AI 执黑，你执白'); break;
       case 'ai-white': S.human = 1; S.ai = 2; newGame(); toast('AI 执白，你执黑'); break;
       case 'swap': S.human = 3 - S.human; S.ai = 3 - S.ai; newGame(); toast('已交换执子'); break;
-      case 'resign': stopReplay(true); if (S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); } S.gameOver = true; setStatus('已认输'); updateAll(); toast('已认输'); break;
-      case 'draw': stopReplay(true); if (S.thinking) { S.req++; S.thinking = false; $('thinking').classList.remove('show'); updateEngineCard(); } S.gameOver = true; setStatus('已提和'); updateAll(); toast('已提和'); break;
+      case 'resign': stopReplay(true); cancelEngineRequests(); clearStudy(); S.gameOver = true; setStatus('已认输'); updateAll(); toast('已认输'); break;
+      case 'draw': stopReplay(true); cancelEngineRequests(); clearStudy(); S.gameOver = true; setStatus('已提和'); updateAll(); toast('已提和'); break;
       case 'toggle-numbers': S.showNumbers = !S.showNumbers; writeSettings(); syncPreferenceUI(); draw(); toast(S.showNumbers ? '显示手数' : '隐藏手数'); break;
       case 'toggle-coords': S.showCoords = !S.showCoords; writeSettings(); syncPreferenceUI(); draw(); toast(S.showCoords ? '显示坐标' : '隐藏坐标'); break;
       case 'toggle-forbidden': S.showForbidden = !S.showForbidden; writeSettings(); syncPreferenceUI(); draw(); toast(S.showForbidden ? '显示禁手' : '隐藏禁手'); break;
@@ -4795,7 +4809,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   setInterval(()=>{try{
     const cmdRaw=localStorage.getItem('kgCmd');
     if(cmdRaw){const cmd=JSON.parse(cmdRaw); if(cmd.id!==self.__kgCmdId){self.__kgCmdId=cmd.id;
-      if(cmd.type==='new'){S.human=Number(cmd.human)||2;S.ai=Number(cmd.ai)||(3-S.human);S.seconds=Number(cmd.seconds)||1;S.moves=[];S.cursor=0;S.redo=[];S.gameOver=false;S.thinking=false;S.last=null;S.hint=null;S.bestline='';S.evalLast=null;S.editMode=false;S.editColor='auto';S.analysis=null;S.analysisReq=0;S.turn=1;S.clock={1:0,2:0};S.opening={finalized:false,phase:'offer',fifthCount:2,candidates:[],name:'',code:'',category:''};S.turnStart=Date.now();S.req++;if(worker){try{worker.postMessage({type:'reset'});}catch(_){}}updateAll();if(S.ready&&S.ai===1){setTimeout(()=>aiMove(),50);}}
+      if(cmd.type==='new'){S.human=Number(cmd.human)||2;S.ai=Number(cmd.ai)||(3-S.human);S.seconds=Number(cmd.seconds)||1;S.moves=[];S.cursor=0;S.redo=[];S.gameOver=false;cancelEngineRequests();S.last=null;S.hint=null;S.bestline='';S.evalLast=null;S.editMode=false;S.editColor='auto';S.analysis=null;S.analysisReq=0;S.openingCandidatesReq=0;S.setupPos=false;S.turn=1;S.clock={1:0,2:0};S.opening={finalized:false,phase:'offer',fifthCount:2,candidates:[],name:'',code:'',category:''};S.turnStart=Date.now();S.req++;if(worker){try{worker.postMessage({type:'reset'});}catch(_){}}updateAll();if(S.ready&&S.ai===1){setTimeout(()=>aiMove(),50);}}
       else if(cmd.type==='move'){const x=Number(cmd.x),y=Number(cmd.y);if(x>=0&&y>=0&&x<N&&y<N){const made=applyMove(x,y,currentSide(),true);if(made&&cmd.ask!==false&&!S.gameOver){setTimeout(()=>askEngine('move'),30);}}}
     }}
     const last=S.moves.length?S.moves[S.moves.length-1]:null;
