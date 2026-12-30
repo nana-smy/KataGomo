@@ -869,7 +869,7 @@ body.debug .debug-bar{display:flex}
     chartHover: null, engineBasicRule: -1,
     handicap: 0, pondering: false, candRange: 3, maxNodes: 0, maxDepth: 0, stopSab: null, balance: null, balanceReq: 0,
     gpuModel: 'model.b10gomoku3', hashPow: 'auto', lang: 'zh',
-    analysis: null, realtime: null, analysisReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
+    analysis: null, realtime: null, analysisReq: 0, openingCandidatesReq: 0, analyzeCount: 6, analyzeSeconds: 3, editColor: 'auto',
     swapFirstPending: false, swapFirstResolved: false,
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' },
     boardSkin: 'wood', tapMode: 'direct', pendingMove: null,
@@ -2597,6 +2597,7 @@ body.debug .debug-bar{display:flex}
       return;
     }
     const req = ++S.req;
+    S.openingCandidatesReq = req;
     S.thinking = true; S.hint = null; S.realtime = null;
     $('thinking').classList.add('show');
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
@@ -2881,6 +2882,8 @@ body.debug .debug-bar{display:flex}
       return;
     }
     if (d.kind === 'analyze') {
+      if (!S.openingCandidatesReq || d.req !== S.openingCandidatesReq) { updateEngineCard(); return; }
+      S.openingCandidatesReq = 0;
       if (d.error) {
         setStatus('引擎候选搜索失败，使用启发式候选');
         proposeSoosorvCandidates();
@@ -3308,7 +3311,7 @@ body.debug .debug-bar{display:flex}
     S.pendingMove = null; S.previewMove = null; S.bestlineMoves = []; S.forceResult = null;
     S.balance = null; S.balanceReq = 0; stopPonder();
     S.moves = []; S.cursor = 0; S.redo = []; S.gameOver = false;
-    S.editMode = false; S.editColor = 'auto'; clearStudy();
+    S.editMode = false; S.editColor = 'auto'; clearStudy(); S.openingCandidatesReq = 0;
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = null; S.hint = null; S.realtime = null; S.bestline = ''; S.evalLast = null;
@@ -3350,14 +3353,18 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     if (S.chartHover != null && S.chartHover !== i) clearChartTip();
     i = Math.max(0, Math.min(S.moves.length, i));
     const atEnd = i === S.moves.length;
-    if (S.thinking && !atEnd) {
+    const hadStudy = S.thinking && (S.analysisReq || S.balanceReq);
+    const hadBalance = hadStudy && !!S.balanceReq;
+    if (S.thinking && (!atEnd || hadStudy)) {
       S.req++;
       S.thinking = false;
+      S.analysisReq = 0; S.balanceReq = 0; S.balance = null;
       $('thinking').classList.remove('show');
     }
     S.cursor = i; S.pendingMove = null; S.previewMove = null; S.forceResult = null;
     S.last = i ? {x: S.moves[i - 1].x, y: S.moves[i - 1].y} : null;
     S.hint = null; clearStudy();
+    if (hadStudy) setStatus(hadBalance ? '已停止平衡点计算' : '已停止分析');
     S.turn = currentSide();
     if (atEnd) S.turnStart = Date.now();
     updateAll();
@@ -3386,7 +3393,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.cursor = cut;
     S.gameOver = false; S.last = S.cursor ? {x: S.moves[S.cursor - 1].x, y: S.moves[S.cursor - 1].y} : null;
     S.hint = null; clearStudy();
-    if (openingProtocol() && S.moves.length < 5) {
+    if (openingProtocol() !== 'none' && S.moves.length < 5) {
       const wasFinalized = !!S.opening.finalized;
       S.human = (S.opening.initHuman === 1 || S.opening.initHuman === 2) ? S.opening.initHuman : S.human;
       S.ai = (S.opening.initAi === 1 || S.opening.initAi === 2) ? S.opening.initAi : 3 - S.human;
@@ -3425,7 +3432,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       setStatus('已重做 · ' + coord(m.x, m.y));
     }
     S.turn = currentSide(); updateAll();
-    if (!S.gameOver) maybeAI();
+    // 还有待重做着法时不要让 AI 抢先落子，否则会覆盖重做栈里的原始应手。
+    if (!S.gameOver && !S.redo.length) maybeAI();
     scheduleReview(180);
   }
 
@@ -3518,7 +3526,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     clearChartTip();
     S.pendingMove = null; S.previewMove = null; S.bestlineMoves = []; S.forceResult = null;
     S.moves = parsed; S.cursor = parsed.length; S.redo = []; S.gameOver = false;
-    S.editMode = false; S.editColor = 'auto'; clearStudy();
+    S.editMode = false; S.editColor = 'auto'; clearStudy(); S.openingCandidatesReq = 0;
     S.thinking = false; $('thinking').classList.remove('show');
     S.last = parsed.length ? {x: parsed[parsed.length - 1].x, y: parsed[parsed.length - 1].y} : null;
     S.hint = null; S.turn = expected || 1; S.turnStart = Date.now();
