@@ -1097,7 +1097,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     }
     if ((m = /^已悔棋 · 撤回上一手与 AI 应手$/.exec(s))) return 'Undo · withdrew last move and AI reply';
     if ((m = /^下载权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading weights ' + m[1] + ' / ' + m[2] + ' MB';
-    if ((m = /^下载多尺寸权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading multi-size weights ' + m[1] + ' / ' + m[2] + ' MB';
+    if ((m = /^下载多尺寸权重 ([\d.]+) \/ (\d+) MB$/.exec(s))) return 'Downloading multi-size weights ' + m[1] + ' / ' + m[2] + ' MB';
     if ((m = /^测试 (\d+) 线程（(\d+)\/(\d+)）…$/.exec(s))) return 'Testing ' + m[1] + (m[1] === '1' ? ' thread (' : ' threads (') + m[2] + '/' + m[3] + ')…';
     if ((m = /^最优 (\d+) 线程（(\d+) visits\/s），正在应用…$/.exec(s))) return 'Best ' + m[1] + (m[1] === '1' ? ' thread (' : ' threads (') + m[2] + ' visits/s), applying…';
     if ((m = /^准备测试 (.+) 线程…$/.exec(s))) return 'Preparing to test ' + m[1] + (m[1] === '1' ? ' thread…' : ' threads…');
@@ -2981,6 +2981,10 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
     $('thinking').classList.remove('show');
     S.ready = false;
     $('loadMask').classList.add('show');
+    $('engineBadge').classList.remove('live');
+    $('engineBadgeText').textContent = L('引擎装载中', 'Loading engine');
+    setStatus('等待引擎装载…');
+    updateEngineCard();
     worker = new Worker('engine-worker-b10gomoku-v21v54.js?v=rule100');
     const isBig = N !== 15;
     const BIG_BYTES = 97489810;
@@ -3002,36 +3006,56 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
             q.onsuccess = () => res(q.result || null); q.onerror = () => res(null);
           });
           if (bb && bb.byteLength !== BIG_BYTES) bb = null;
+          if (bb instanceof ArrayBuffer) bb = new Uint8Array(bb);
         }
         if (!bb) {
-          const r = await fetch('dist/tworule_20x_b18.bin.gz');
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          const chunks = []; let got = 0;
-          if (r.body) {
-            const rd = r.body.getReader();
-            while (true) {
-              const {done, value} = await rd.read();
-              if (done) break;
-              chunks.push(value); got += value.length;
-              setLoad('正在装载 KataGomo', `下载多尺寸权重 ${Math.round(got/1048576)} / 93 MB`, 5 + got / BIG_BYTES * 80);
+          const localSrc = 'dist/tworule_20x_b18.bin.gz';
+          const sources = isLocalBig ? [localSrc] : ['https://aka.doubaocdn.com/s/45ifG1rywz', localSrc];
+          let lastErr = null, got = 0, chunks = [];
+          for (const src of sources) {
+            try {
               if (gen !== S.workerGen) return;
+              got = 0; chunks = [];
+              setLoad('正在装载 KataGomo', `下载多尺寸权重 ${(got/1048576).toFixed(1)} / 93 MB`, 5);
+              const r = await fetch(src);
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              const declared = +(r.headers.get('content-length') || 0);
+              if (declared && declared !== BIG_BYTES) throw new Error('size ' + declared);
+              if (r.body) {
+                const rd = r.body.getReader();
+                while (true) {
+                  const {done, value} = await rd.read();
+                  if (done) break;
+                  chunks.push(value); got += value.length;
+                  setLoad('正在装载 KataGomo', `下载多尺寸权重 ${(got/1048576).toFixed(1)} / 93 MB`, 5 + got / BIG_BYTES * 80);
+                  if (gen !== S.workerGen) return;
+                }
+              } else { const ab = await r.arrayBuffer(); chunks.push(new Uint8Array(ab)); got = ab.byteLength; }
+              if (got !== BIG_BYTES) throw new Error('size ' + got);
+              lastErr = null;
+              break;
+            } catch (err) {
+              if (gen !== S.workerGen) return;
+              lastErr = err; chunks = []; got = 0;
             }
-          } else { const ab = await r.arrayBuffer(); chunks.push(new Uint8Array(ab)); got = ab.byteLength; }
+          }
+          if (lastErr || got !== BIG_BYTES) throw lastErr || new Error('size ' + got);
           bb = new Uint8Array(got); let off = 0;
           for (const c of chunks) { bb.set(c, off); off += c.length; }
-          if (!isLocalBig && got === BIG_BYTES) {
+          if (!isLocalBig) {
             const db = await idbOpenBig();
             if (db) { try { db.transaction('blobs', 'readwrite').objectStore('blobs').put(bb.buffer, 'b18'); } catch (_) {} }
           }
         }
         buf = bb;
-        S.modelBufferBig = buf.buffer;
+        S.modelBufferBig = buf instanceof Uint8Array ? buf.buffer : (buf instanceof ArrayBuffer ? buf : null);
         setLoad('正在装载 KataGomo', '多尺寸权重已下载，正在启动后端…', 88);
       } catch (err) {
         if (gen !== S.workerGen) return;
         S.ready = false;
         $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
         $('engineBadge').classList.remove('live');
+        updateEngineCard();
         setLoad('引擎装载失败', '权重下载失败：' + err.message, 0);
         setStatus('权重下载失败：' + err.message);
         appendLog('ERROR ' + err.message);
@@ -3124,6 +3148,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
         S.ready = false;
         $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
         $('engineBadge').classList.remove('live');
+        updateEngineCard();
         setLoad('引擎装载失败', '权重下载失败：' + err.message, 0);
         setStatus('权重下载失败：' + err.message);
         appendLog('ERROR ' + err.message);
@@ -3162,6 +3187,7 @@ if(window.isSecureContext && 'serviceWorker' in navigator){
         S.ready = false;
         $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
         $('engineBadge').classList.remove('live');
+        updateEngineCard();
         setLoad('引擎装载失败', d.error, 0);
         setStatus('装载失败：' + d.error);
         appendLog('ERROR ' + d.error);
