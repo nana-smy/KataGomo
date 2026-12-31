@@ -1918,7 +1918,7 @@ body.debug .debug-bar{display:flex}
     return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   }
   function markLastMoveTerminal(win) {
-    const i = Math.min(S.cursor, S.moves.length) - 1;
+    const i = S.moves.length - 1;
     if (i >= 0) { S.moves[i].win = win; S.moves[i].reviewTried = true; }
   }
   function handleTimeout(side) {
@@ -1977,6 +1977,8 @@ body.debug .debug-bar{display:flex}
   }
   // ---------- background review: fill per-position neural winrate for the chart ----------
   function cancelReview() {
+    const idx = S.reviewIndex, rm = S.reviewMove;
+    if (rm && idx >= 0 && S.moves[idx] === rm) rm.reviewTried = false;
     S.reviewReq = 0; S.reviewIndex = -1; S.reviewMove = null;
     if (S.reviewTimer) { clearTimeout(S.reviewTimer); S.reviewTimer = null; }
     if (S.reviewGuard) { clearTimeout(S.reviewGuard); S.reviewGuard = null; }
@@ -2320,6 +2322,8 @@ body.debug .debug-bar{display:flex}
   function clearStudy() {
     if (S.stopSab) { try { Atomics.store(new Int32Array(S.stopSab), 0, 1); } catch (_) {} }
     S.analysis = null; S.analysisReq = 0;
+    S.bestline = ''; S.bestlineMoves = [];
+    S.realtime = null; S.forceResult = null;
   }
   function cancelEngineRequests() {
     clearStudy();
@@ -2357,7 +2361,7 @@ body.debug .debug-bar{display:flex}
     if (S.tuning) { toast('线程调优中，请稍候'); return; }
     const req = ++S.req;
     S.analysisReq = req; S.thinking = true; S.hint = null; S.analysis = null; S.realtime = null;
-    S.forceResult = null; S.previewMove = null; S.bestlineMoves = []; S.balance = null;
+    S.forceResult = null; S.previewMove = null; S.bestline = ''; S.bestlineMoves = []; S.balance = null;
     const infinite = Number(S.analyzeSeconds) === 0;
     if (infinite && (!S.stopSab || typeof SharedArrayBuffer === 'undefined')) { toast('当前浏览器不支持无限分析'); S.analysisReq = 0; S.thinking = false; return; }
     if (infinite && S.stopSab) Atomics.store(new Int32Array(S.stopSab), 0, 0);
@@ -2747,13 +2751,16 @@ body.debug .debug-bar{display:flex}
       return;
     }
     // 人类执黑落第一手，AI 执白自动判断是否交换：中央区域的第一手通常较强，交换执黑
-    later(() => {
+    const decide = () => {
       if (S.editMode) return;
       if (S.rule !== 'swapfirst' || !S.swapFirstPending || S.moves.length !== 1) return;
+      if (S.thinking) { later(decide, 160); return; }
+      const cur = S.moves[0];
       const mid = Math.floor((N - 1) / 2);
-      const d = Math.max(Math.abs(first.x - mid), Math.abs(first.y - mid));
+      const d = Math.max(Math.abs(cur.x - mid), Math.abs(cur.y - mid));
       resolveSwapFirst(d <= 4, true);
-    }, 350);
+    };
+    later(decide, 350);
   }
   function resolveSwapFirst(doSwap, byAI) {
     if (S.rule !== 'swapfirst' || S.editMode || S.gameOver || S.moves.length !== 1 || !S.swapFirstPending) return;
@@ -2795,6 +2802,7 @@ body.debug .debug-bar{display:flex}
   function responderChoose() {
     if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'swap2' && openingStage() === 'responder' && S.moves.length === 3)) return;
+    if (S.thinking) { later(responderChoose, 160); return; }
     const b = boardArray();
     const diff = evalSide(b, 1) - evalSide(b, 2);
     if (diff > 3000) finalizeResponder(1);
@@ -2814,6 +2822,7 @@ body.debug .debug-bar{display:flex}
   function openHumanResponderChoice() {
     if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'swap2' && openingStage() === 'responder' && S.moves.length === 3)) return;
+    if (S.thinking) { later(openHumanResponderChoice, 160); return; }
     openModal(L('Swap2 回应选色', 'Swap2 Response'), '<div class="about-box">' + L('AI 已摆放开局三手。请选择你要执黑还是执白，或补下第四、五手。', 'AI placed the 3 opening stones. Choose Black or White, or add moves 4–5.') + '</div>' +
       '<div class="modal-actions"><button class="btn wide" data-act="swap2-resp-black">' + L('我执黑', 'I play Black') + '</button><button class="btn wide" data-act="swap2-resp-white">' + L('我执白', 'I play White') + '</button><button class="btn primary wide" data-act="swap2-resp-extend">' + L('补四五手', 'Add moves 4–5') + '</button></div>', null, true);
   }
@@ -2840,6 +2849,7 @@ body.debug .debug-bar{display:flex}
   function proposerChooseAI() {
     if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'swap2' && S.moves.length === 5)) return;
+    if (S.thinking) { later(proposerChooseAI, 160); return; }
     const b = boardArray();
     const diff = evalSide(b, 1) - evalSide(b, 2);
     const aiSide = diff >= 0 ? 1 : 2;
@@ -2852,8 +2862,9 @@ body.debug .debug-bar{display:flex}
     updateAll(); maybeAI();
   }
   function aiSwap2OfferStep() {
-    if (!S.ready || S.gameOver || S.editMode || S.thinking) return;
+    if (!S.ready || S.gameOver || S.editMode) return;
     if (!(openingActive() && openingProtocol() === 'swap2' && openingStage() === 'offer' && S.ai === 1 && S.human === 2)) return;
+    if (S.thinking) { later(aiSwap2OfferStep, 160); return; }
     if (S.moves.length >= 3) return;
     const n = S.moves.length;
     const ctr = Math.floor((N - 1) / 2);
@@ -2892,8 +2903,9 @@ body.debug .debug-bar{display:flex}
     }
   }
   function askSoosorvCandidates() {
-    if (S.editMode || S.gameOver || S.thinking) return;
+    if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'soosorv' && openingStage() === 'fifthOffer')) return;
+    if (S.thinking) { later(askSoosorvCandidates, 160); return; }
     if (!S.ready || !worker) {
       proposeSoosorvCandidates();
       soosorvSubmitCandidates();
@@ -2936,8 +2948,9 @@ body.debug .debug-bar{display:flex}
     updateAll(); maybeAI();
   }
   function aiSoosorvOfferStep() {
-    if (!S.ready || S.gameOver || S.editMode || S.thinking) return;
+    if (!S.ready || S.gameOver || S.editMode) return;
     if (!(openingActive() && openingProtocol() === 'soosorv' && openingStage() === 'offer' && S.ai === 1 && S.human === 2)) return;
+    if (S.thinking) { later(aiSoosorvOfferStep, 160); return; }
     const n = S.moves.length;
     if (n >= 3) return;
     const ctr = Math.floor((N - 1) / 2);
@@ -2955,7 +2968,8 @@ body.debug .debug-bar{display:flex}
   function askSoosorvFirstChoice() {
     if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'soosorv' && openingStage() === 'firstChoice')) return;
-    if (!S.ready || S.thinking || !worker) { soosorvFirstChoose(); return; }
+    if (S.thinking) { later(askSoosorvFirstChoice, 160); return; }
+    if (!S.ready || !worker) { soosorvFirstChoose(); return; }
     const req = ++S.req;
     S.thinking = true; S.hint = null;
     $('thinking').classList.add('show');
@@ -2974,7 +2988,8 @@ body.debug .debug-bar{display:flex}
   function applySoosorvFourth() {
     if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'soosorv' && openingStage() === 'fourth')) return;
-    if (!S.ready || S.thinking || !worker) {
+    if (S.thinking) { later(applySoosorvFourth, 160); return; }
+    if (!S.ready || !worker) {
       const side = currentSide();
       const m = bestHeuristicMove(side);
       if (m && applyMove(m.x, m.y, side, true)) maybeAI();
@@ -2990,6 +3005,7 @@ body.debug .debug-bar{display:flex}
   function soosorvAfterFourth() {
     if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'soosorv' && openingStage() === 'secondChoice')) return;
+    if (S.thinking) { later(soosorvAfterFourth, 160); return; }
     const countOptions = Array.from({length: 8}, (_, i) => {
       const n = i + 1;
       return `<option value="${n}" ${S.opening.fifthCount === n ? 'selected' : ''}>${n}</option>`;
@@ -3018,6 +3034,7 @@ body.debug .debug-bar{display:flex}
   function soosorvSubmitCandidates() {
     if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'soosorv' && openingStage() === 'fifthOffer')) return;
+    if (S.thinking) { later(soosorvSubmitCandidates, 160); return; }
     if (S.opening.candidates.length < S.opening.fifthCount) { toast(L('第五手候选数量不足', 'Not enough 5th-move candidates')); return; }
     S.opening.phase = 'pick';
     if (S.ai === 2) later(() => pickSoosorvCandidate(0), 120);
@@ -3027,6 +3044,7 @@ body.debug .debug-bar{display:flex}
   function pickSoosorvCandidate(i) {
     if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'soosorv' && openingStage() === 'pickFifth')) return;
+    if (S.thinking) { later(() => pickSoosorvCandidate(i), 160); return; }
     const cand = S.opening.candidates[i];
     if (!cand) return;
     S.opening.candidates = [];
@@ -3063,7 +3081,9 @@ body.debug .debug-bar{display:flex}
       if (stage === 'secondChoice') { later(soosorvAfterFourth, 120); return; }
       if (stage === 'fifthOffer') {
         if (S.opening.candidates.length >= S.opening.fifthCount) { later(soosorvSubmitCandidates, 80); return; }
-        if (S.ai === 1 && !S.thinking && !S.opening.candidates.length) askSoosorvCandidates();
+        if (S.ai === 1 && !S.opening.candidates.length) {
+          if (S.thinking) later(maybeAI, 160); else askSoosorvCandidates();
+        }
         return;
       }
       if (stage === 'pickFifth' && S.ai === 2) { later(() => pickSoosorvCandidate(0), 120); return; }
@@ -3083,8 +3103,9 @@ body.debug .debug-bar{display:flex}
     try { worker.postMessage({type:'ponder'}); } catch (_) {}
   }
   function aiMove() {
-    if (!S.ready || S.thinking || S.gameOver || S.editMode) return;
+    if (!S.ready || S.gameOver || S.editMode) return;
     if (S.cursor !== S.moves.length || S.turn !== S.ai) return;
+    if (S.thinking) { later(aiMove, 160); return; }
     if (S.moves.length === 0) { const m = applyMove(Math.floor((N - 1) / 2), Math.floor((N - 1) / 2), S.ai, true); if (m) { S.evalLast = 0.5; maybeAI(); } return; }
     askEngine('move');
   }
@@ -3099,6 +3120,7 @@ body.debug .debug-bar{display:flex}
     if (kind === 'move' && S.moves.length === 0) { applyMove(Math.floor((N - 1) / 2), Math.floor((N - 1) / 2), searchColor, true); S.evalLast = 0.5; updateAll(); return; }
     const req = ++S.req;
     S.thinking = true; S.hint = null;
+    S.bestline = ''; S.bestlineMoves = []; S.previewMove = null;
     S.forceEngineMove = kind === 'move' && !!forceColor;
     S.pendingMoveColor = kind === 'hint' ? 0 : searchColor;
     $('thinking').classList.add('show');
@@ -3143,6 +3165,29 @@ body.debug .debug-bar{display:flex}
     cands.sort((a, b) => b.score - a.score);
     return cands[0] || null;
   }
+  function playEngineFallback(side, forcedMove, leadZh, leadEn, detail) {
+    if (S.cursor !== S.moves.length || S.gameOver || S.editMode) return false;
+    const fb = chooseFallbackMove(side);
+    if (!fb) {
+      const full = !boardArray().some(v => !v);
+      S.gameOver = true; S.result = '0';
+      markLastMoveTerminal(0.5);
+      setStatus(full ? '棋盘已满 · 和棋' : L('无可用合法着法 · 和棋', 'No legal move available · Draw'));
+      toast(L('引擎搜索失败，盘面无可用点 · 判和', 'Engine search failed and no legal point remains · Draw'));
+      updateAll(); scheduleReview(120);
+      return true;
+    }
+    const made = applyMove(fb.x, fb.y, side, true);
+    if (!made) return false;
+    appendLog((leadEn || 'engine') + ' fallback · ' + coord(fb.x, fb.y));
+    if (!S.gameOver) setStatus(L(leadZh, leadEn) + (detail == null ? '' : detail) + L(' · 已使用应急着法 ', ' · emergency move played ') + coord(fb.x, fb.y));
+    toast(L('引擎搜索失败，已使用应急着法', 'Engine search failed; emergency move played'));
+    updateAll();
+    if (!forcedMove) maybeAI();
+    scheduleReview(160);
+    if (!forcedMove && !S.gameOver && S.turn === S.human && S.pondering) setTimeout(maybePonder, 320);
+    return true;
+  }
 
   // ---------- engine result ----------
   function onEngineResult(d) {
@@ -3151,18 +3196,19 @@ body.debug .debug-bar{display:flex}
       S.reviewReq = 0;
       if (S.reviewGuard) { clearTimeout(S.reviewGuard); S.reviewGuard = null; }
       const idx = S.reviewIndex, rm = S.reviewMove; S.reviewIndex = -1; S.reviewMove = null;
-      if (idx >= 0 && S.moves[idx] && !d.error) {
+      let reviewOk = false;
+      if (idx >= 0 && S.moves[idx] && !d.error && d.win != null && d.win !== '') {
         const w = Number(d.win);
         if (Number.isFinite(w)) {
           S.moves[idx].win = w;
           S.moves[idx].visits = Number.isFinite(d.newVisits) ? d.newVisits : (d.visits || 0);
           S.moves[idx].time = d.elapsed || 0;
           if (d.pv && d.pv.length) S.moves[idx].pv = d.pv.slice(0, 8);
+          reviewOk = true;
           updateAll();
         }
-      } else if (d.error && rm && S.moves[idx] === rm) {
-        rm.reviewTried = false;
       }
+      if (!reviewOk && rm && idx >= 0 && S.moves[idx] === rm) rm.reviewTried = false;
       scheduleReview(60);
       if (!S.thinking && S.pondering) setTimeout(maybePonder, 120);
       return;
@@ -3216,6 +3262,8 @@ body.debug .debug-bar{display:flex}
         soosorvSubmitCandidates();
         return;
       }
+      if (d.kind !== 'hint' && d.kind !== 'analyze' && d.kind !== 'choice'
+          && playEngineFallback(forcedMove ? moveColor : S.ai, forcedMove, '引擎错误：', 'Engine error: ', d.error)) return;
       setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return;
     }
     if (d.req === S.balanceReq) { S.balanceReq = 0; handleBalanceResult(d, ms, visits, win); return; }
@@ -3232,7 +3280,8 @@ body.debug .debug-bar{display:flex}
     }
     if (String(d.move || '').toLowerCase() === 'pass') {
       if (S.cursor === S.moves.length && !boardArray().some(v => !v)) {
-        S.gameOver = true;
+        S.gameOver = true; S.result = '0';
+        markLastMoveTerminal(0.5);
         setStatus('棋盘已满 · 和棋');
         updateAll();
       } else if (d.kind === 'hint') {
@@ -3254,14 +3303,21 @@ body.debug .debug-bar{display:flex}
           scheduleReview(160);
           if (!forcedMove && !S.gameOver && S.turn === S.human && S.pondering) setTimeout(maybePonder, 320);
         } else {
-          setStatus('引擎选择虚手');
-          updateEngineCard();
+          const full = !boardArray().some(v => !v);
+          S.gameOver = true; S.result = '0';
+          markLastMoveTerminal(0.5);
+          setStatus(full ? '棋盘已满 · 和棋' : L('无可用合法着法 · 和棋', 'No legal move available · Draw'));
+          toast(L('引擎未能给出落子 · 判和', 'Engine could not provide a move · Draw'));
+          updateAll(); scheduleReview(120);
         }
       }
       return;
     }
     const m = parse(d.move);
-    if (!m) { setStatus('引擎返回无效着法：' + d.move); updateEngineCard(); return; }
+    if (!m) {
+      if (d.kind !== 'hint' && playEngineFallback(forcedMove ? moveColor : S.ai, forcedMove, '引擎返回无效着法：', 'Engine returned an invalid move: ', d.move)) return;
+      setStatus('引擎返回无效着法：' + d.move); updateEngineCard(); return;
+    }
     if (S.cursor !== S.moves.length && d.kind !== 'hint') { updateEngineCard(); return; }
     if (d.kind === 'hint') {
       S.hint = m; setStatus('建议 <b>' + coord(m.x, m.y) + '</b> · ' + visits + ' visits');
@@ -3719,11 +3775,30 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     if (atEnd) maybeAI();
   }
   function undo() {
-    if (!S.moves.length) return;
+    if (!S.moves.length) {
+      if (S.gameOver && !S.editMode) {
+        gameEpoch++; stopReplay(true); cancelReview(); cancelEngineRequests(); stopPonder(); clearStudy();
+        S.gameOver = false; S.result = '';
+        S.pendingMove = null; S.previewMove = null; S.forceResult = null;
+        S.clock = {1: 0, 2: 0}; S.turnStart = Date.now(); S.turn = currentSide();
+        updateAll();
+        setStatus(L('已撤销终局', 'Game end undone'));
+        toast(L('已撤销终局', 'Game end undone'));
+        maybeAI(); scheduleReview(120);
+      } else {
+        toast('已在开局，没有可悔的着法');
+      }
+      return;
+    }
     const wasEdit = S.editMode;
     gameEpoch++;
     stopPonder();
     if (S.cursor <= 0) { toast('已在开局，没有可悔的着法'); return; }
+    const wasGameOver = S.gameOver;
+    if (wasGameOver) {
+      const lm = S.moves[S.moves.length - 1];
+      if (lm) { lm.win = null; lm.reviewTried = false; }
+    }
     S.result = '';
     stopReplay(true);
     cancelReview();
@@ -4737,7 +4812,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
   function modalRange(key, min, max, step, suffix) {
     const v = Number(S[key]) || 0;
-    return '<div class="range-wrap"><input type="range" data-range="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '"><b>' + v + (suffix || '') + '</b></div>';
+    return '<div class="range-wrap"><input type="range" data-range="' + key + '" data-suffix="' + (suffix || '') + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '"><b>' + v + (suffix || '') + '</b></div>';
   }
   function colorDefaults() { return {board: boardSkin().bg, lastStep: '#3482FF', winline: '#d94b3d', best: '#E74C3C', thought: '#3C5EE7', lost: '#FDFEFE'}; }
   function colorRow(key, label) {
@@ -5478,7 +5553,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   document.addEventListener('input', e => {
     if (e.target && e.target.matches && e.target.matches('[data-range]')) {
       const b = e.target.parentElement && e.target.parentElement.querySelector('b');
-      if (b) b.textContent = e.target.value;
+      if (b) b.textContent = e.target.value + (e.target.dataset.suffix || '');
     }
   });
   document.addEventListener('keydown', e => {
