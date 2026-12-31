@@ -1917,6 +1917,10 @@ body.debug .debug-bar{display:flex}
     sec = Math.max(0, Math.floor(sec));
     return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   }
+  function markLastMoveTerminal(win) {
+    const i = Math.min(S.cursor, S.moves.length) - 1;
+    if (i >= 0) { S.moves[i].win = win; S.moves[i].reviewTried = true; }
+  }
   function handleTimeout(side) {
     if (S.gameOver) return;
     gameEpoch++;
@@ -1930,6 +1934,7 @@ body.debug .debug-bar{display:flex}
     stopReplay(true); cancelEngineRequests(); stopPonder(); clearStudy();
     S.pendingMove = null; S.previewMove = null; S.forceResult = null;
     S.gameOver = true; S.result = side === 1 ? 'W' : 'B';
+    markLastMoveTerminal(side === 1 ? 1 : 0);
     const loser = side === 1 ? '黑方' : '白方';
     const winner = side === 1 ? '白方' : '黑方';
     setStatus('<b>' + L(loser + '超时', (side === 1 ? 'Black' : 'White') + ' timeout') + '</b> · ' + L(winner + '获胜', (side === 1 ? 'White' : 'Black') + ' wins'));
@@ -5067,6 +5072,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         gameEpoch++; stopReplay(true); cancelEngineRequests(); stopPonder(); clearStudy();
         S.pendingMove = null; S.previewMove = null; S.forceResult = null; S.gameOver = true;
         S.result = name === 'resign' ? (S.human === 1 ? 'W' : 'B') : '0';
+        markLastMoveTerminal(name === 'resign' ? (S.human === 1 ? 1 : 0) : 0.5);
         const msg = name === 'resign' ? '已认输' : '已提和';
         setStatus(msg); updateAll(); toast(msg); break;
       }
