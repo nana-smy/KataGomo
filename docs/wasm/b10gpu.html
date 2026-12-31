@@ -402,7 +402,7 @@ body.debug .debug-bar{display:flex}
 .chart-delta.bad{background:rgba(217,58,42,.12);color:var(--danger)}
 @media (prefers-color-scheme:dark){.chart-delta.good{background:rgba(47,158,110,.24);color:#7FE0B4}}
 .chart-split{display:flex;height:8px;margin:8px 2px 0;border-radius:999px;overflow:hidden;background:var(--card-soft);box-shadow:inset 0 0 0 1px rgba(128,128,128,.18)}
-.chart-split i{display:block;height:100%;min-width:2px;transition:width .18s var(--spring)}
+.chart-split i{display:block;height:100%;min-width:0;transition:width .18s var(--spring)}
 .chart-split.pending i{display:none}
 #chartSplitBlack{background:#151515}
 #chartSplitWhite{background:#FFFFFF;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
@@ -2107,6 +2107,8 @@ body.debug .debug-bar{display:flex}
     c.fillStyle = 'rgba(120,128,140,.65)'; c.textAlign = 'center'; c.textBaseline = 'top';
     const step = maxI <= 12 ? 1 : Math.ceil(maxI / 10);
     for (let i = 0; i <= maxI; i += step) c.fillText(String(i), x(i), H - pad.b + 5);
+    // evaluation may arrive while the pointer stays over a point: refresh visible tooltip too
+    if (S.chartHover != null && S.chart[S.chartHover] && $('chartTip').style.display === 'block') showChartTip(S.chart[S.chartHover]);
   }
   function chartIndexAt(e) {
     const canvas = $('winChart');
@@ -2298,6 +2300,7 @@ body.debug .debug-bar{display:flex}
     if (infinite && (!S.stopSab || typeof SharedArrayBuffer === 'undefined')) { toast('当前浏览器不支持无限分析'); S.analysisReq = 0; S.thinking = false; return; }
     if (infinite && S.stopSab) Atomics.store(new Int32Array(S.stopSab), 0, 0);
     $('thinking').classList.add('show');
+    $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…'; $('nps').textContent = '…';
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
     worker.postMessage({type: 'analyze', req, moves, color: currentSide(), seconds: infinite ? 1 : (Number(S.analyzeSeconds) || 3), infinite, count: Number(S.analyzeCount) || 6});
     appendLog('analyze · ' + (S.analyzeCount || 6) + ((S.analyzeCount || 6) === 1 ? ' candidate · ' : ' candidates · ') + (infinite ? '∞' : (S.analyzeSeconds || 3) + 's'));
