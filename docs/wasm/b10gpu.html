@@ -197,6 +197,7 @@ kbd{
   background:var(--card);border-radius:var(--r-lg);box-shadow:0 24px 70px rgba(0,0,0,.24);
   padding:10px 10px 14px;animation:sheetIn .26s var(--spring) both;
 }
+.modal-card:focus{outline:none}
 @keyframes sheetIn{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px 10px}
 .modal-head h3{margin:0;font-size:18px;font-weight:600}
@@ -1905,7 +1906,9 @@ body.debug .debug-bar{display:flex}
   }
   function handleTimeout(side) {
     if (S.gameOver) return;
-    if (S.thinking) cancelEngineRequests();
+    gameEpoch++;
+    stopReplay(true); cancelEngineRequests(); stopPonder(); clearStudy();
+    S.pendingMove = null; S.previewMove = null; S.forceResult = null;
     S.gameOver = true;
     const loser = side === 1 ? '黑方' : '白方';
     const winner = side === 1 ? '白方' : '黑方';
@@ -3619,12 +3622,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const removedTwo = cut === S.moves.length - 2 && cut === Math.max(0, S.cursor - 2);
     const removed = S.moves.slice(cut);
     S.moves = S.moves.slice(0, cut);
-    S.redo = removed.reverse().concat(S.redo);
+    // redo 从末尾 pop：新撤下的更早着法必须排在最末，才能按历史顺序重做
+    S.redo = S.redo.concat(removed.reverse());
     S.req++;
     S.thinking = false; $('thinking').classList.remove('show');
     S.cursor = cut;
     S.gameOver = false; S.last = S.cursor ? {x: S.moves[S.cursor - 1].x, y: S.moves[S.cursor - 1].y} : null;
-    S.hint = null; clearStudy();
+    S.hint = null; S.pendingMove = null; S.previewMove = null; S.forceResult = null; clearStudy();
     S.balance = null; S.balanceReq = 0;
     S.forceEngineMove = false; S.pendingMoveColor = 0;
     if (openingProtocol() !== 'none' && S.moves.length < 5) {
@@ -3659,7 +3663,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.thinking = false; $('thinking').classList.remove('show');
     const m = S.redo.pop();
     S.moves.push(m); S.cursor = S.moves.length;
-    S.last = {x: m.x, y: m.y}; S.hint = null; clearStudy();
+    S.last = {x: m.x, y: m.y}; S.hint = null; S.pendingMove = null; S.previewMove = null; S.forceResult = null; clearStudy();
     S.balance = null; S.balanceReq = 0;
     S.forceEngineMove = false; S.pendingMoveColor = 0;
     // 重做第三手时补回开局识别，避免后续选色弹窗显示“尚未识别”
@@ -3924,11 +3928,21 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       toast('移动后会有棋子超出棋盘');
       return false;
     }
+    const wasEdit = S.editMode, savedEditColor = S.editColor;
     const shifted = S.moves.map(m => ({x: m.x + dx, y: m.y + dy, c: m.c}));
-    const setupShift = S.setupPos || positionNeedsSetup(shifted, S.rule, N);
+    const setupShift = wasEdit || S.setupPos || positionNeedsSetup(shifted, S.rule, N);
     const body = shifted.map(m => ';' + (m.c === 1 ? 'B' : 'W') + '[' + String.fromCharCode(97 + m.x) + String.fromCharCode(97 + m.y) + ']').join('');
     const sgf = '(;GM[1]FF[4]SZ[' + N + ']RU[' + (SGF_RULES[S.rule] || 'FREESTYLE') + ']' + (setupShift ? 'C[KataGomo setup]' : '') + body + ')';
     if (!loadSGF(sgf)) return false;
+    // 摆棋模式下整盘移动后保持摆棋状态，避免突然恢复对局/AI 行棋
+    if (wasEdit) {
+      gameEpoch++;
+      S.editMode = true; S.editColor = savedEditColor || 'auto'; S.setupPos = true; S.thinking = false;
+      cancelReview(); cancelEngineRequests(); stopReplay(true);
+      $('menuNote').textContent = L('摆棋模式 · 点击落子', 'Setup mode · Click to place');
+      setStatus('摆棋模式 · ' + label);
+      updateEditBar(); updateAll();
+    }
     closeModal();
     const dirZh = dx > 0 ? '右移' : dx < 0 ? '左移' : dy > 0 ? '下移' : '上移';
     const dirEn = dx > 0 ? 'right' : dx < 0 ? 'left' : dy > 0 ? 'down' : 'up';
@@ -4166,7 +4180,33 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   }
 
   // ---------- modals ----------
+  let modalReturnFocus = null;
+  function setAppInert(on) {
+    const app = document.querySelector('.app');
+    if (!app) return;
+    if ('inert' in app) app.inert = !!on;
+    if (on) app.setAttribute('aria-hidden', 'true'); else app.removeAttribute('aria-hidden');
+  }
+  function modalFocusables() {
+    const m = $('modal');
+    return Array.from(m.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+      .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+  }
+  function focusModalStart() {
+    const mc = $('modal').querySelector('.modal-card');
+    if (mc) {
+      mc.setAttribute('tabindex', '-1');
+      try { mc.focus({preventScroll: true}); } catch (_) {}
+      if (document.activeElement === mc) return;
+    }
+    const fs = modalFocusables();
+    if (fs.length) { try { fs[0].focus({preventScroll: true}); } catch (_) {} }
+  }
   function openModal(title, html, headAct, locked) {
+    if ($('modal').hidden) {
+      const ae = document.activeElement;
+      modalReturnFocus = ae && ae !== document.body && !(ae.closest && ae.closest('#modal')) ? ae : null;
+    }
     $('modalTitle').textContent = title;
     $('modalBody').innerHTML = html; $('modalBody').dataset.resetColors = '0';
     $('modal').dataset.locked = locked ? '1' : '';
@@ -4185,10 +4225,24 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     }
     applyStaticLanguage($('modal'));
     $('modal').hidden = false;
+    setAppInert(true);
     const mc = $('modal').querySelector('.modal-card');
     if (mc) mc.scrollTop = 0;
+    focusModalStart();
   }
-  function closeModal() { $('modal').hidden = true; $('modal').dataset.locked = ''; }
+  function closeModal() {
+    const wasOpen = !$('modal').hidden;
+    const active = document.activeElement;
+    $('modal').hidden = true; $('modal').dataset.locked = '';
+    setAppInert(false);
+    if (wasOpen) {
+      if (active && active.closest && active.closest('#modal')) { try { active.blur(); } catch (_) {} }
+      const rf = modalReturnFocus; modalReturnFocus = null;
+      if (rf && rf.isConnected && rf.getClientRects().length && !(rf.closest && rf.closest('.menu-pop:not(.open)'))) {
+        try { rf.focus({preventScroll: true}); } catch (_) {}
+      }
+    }
+  }
   function cmdLog(line) {
     cmdLines.push(line);
     if (cmdLines.length > 240) cmdLines.shift();
@@ -4579,7 +4633,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'move-left': shiftPosition(-1, 0, L('左移', 'Move Left')); break;
       case 'move-right': shiftPosition(1, 0, L('右移', 'Move Right')); break;
       case 'edit': {
-        stopReplay(true);
+        stopReplay(true); S.pendingMove = null; S.previewMove = null; S.forceResult = null;
         if (!S.editMode && S.ready && S.cursor === S.moves.length && !S.gameOver) {
           const cs = currentSide();
           S.clock[cs] += Math.max(0, (Date.now() - S.turnStart) / 1000);
@@ -4626,8 +4680,14 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'ai-black': S.human = 2; S.ai = 1; newGame(); toast('AI 执黑，你执白'); break;
       case 'ai-white': S.human = 1; S.ai = 2; newGame(); toast('AI 执白，你执黑'); break;
       case 'swap': S.human = 3 - S.human; S.ai = 3 - S.ai; newGame(); toast('已交换执子'); break;
-      case 'resign': gameEpoch++; stopReplay(true); cancelEngineRequests(); clearStudy(); S.gameOver = true; setStatus('已认输'); updateAll(); toast('已认输'); break;
-      case 'draw': gameEpoch++; stopReplay(true); cancelEngineRequests(); clearStudy(); S.gameOver = true; setStatus('已提和'); updateAll(); toast('已提和'); break;
+      case 'resign': case 'draw': {
+        if (S.editMode) { toast('摆棋模式下不能认输或提和'); break; }
+        if (S.gameOver) { toast('对局已经结束'); break; }
+        gameEpoch++; stopReplay(true); cancelEngineRequests(); stopPonder(); clearStudy();
+        S.pendingMove = null; S.previewMove = null; S.forceResult = null; S.gameOver = true;
+        const msg = name === 'resign' ? '已认输' : '已提和';
+        setStatus(msg); updateAll(); toast(msg); break;
+      }
       case 'toggle-numbers': S.showNumbers = !S.showNumbers; writeSettings(); syncPreferenceUI(); draw(); toast(S.showNumbers ? '显示手数' : '隐藏手数'); break;
       case 'toggle-coords': S.showCoords = !S.showCoords; writeSettings(); syncPreferenceUI(); draw(); toast(S.showCoords ? '显示坐标' : '隐藏坐标'); break;
       case 'toggle-forbidden': S.showForbidden = !S.showForbidden; writeSettings(); syncPreferenceUI(); draw(); toast(S.showForbidden ? '显示禁手' : '隐藏禁手'); break;
@@ -5023,6 +5083,17 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     }
   });
   document.addEventListener('keydown', e => {
+    if (!$('modal').hidden && e.key === 'Tab') {
+      const fs = modalFocusables();
+      if (!fs.length) { e.preventDefault(); return; }
+      const first = fs[0], last = fs[fs.length - 1];
+      const a = document.activeElement;
+      const inModal = !!(a && a.closest && a.closest('#modal'));
+      const card = $('modal').querySelector('.modal-card');
+      if (!inModal) { e.preventDefault(); (e.shiftKey ? last : first).focus(); return; }
+      if (e.shiftKey && (a === first || a === card)) { e.preventDefault(); last.focus(); return; }
+      if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); return; }
+    }
     if (e.key === 'Escape') {
       if (!$('modal').hidden) { e.preventDefault(); if ($('modal').dataset.locked !== '1') closeModal(); return; }
       const openMenu = document.querySelector('.menu.open');
@@ -5033,6 +5104,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       return;
     }
     if (e.target.isContentEditable) return;
+    if (!$('modal').hidden && !(e.target.closest && e.target.closest('#modal'))) return;
     // 焦点在按钮/链接上时，空格与回车应触发该控件自身（如“新局”），不能被全局快捷键截走
     if ((e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter') && e.target.closest && e.target.closest('button, a, summary, [role="button"]')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
