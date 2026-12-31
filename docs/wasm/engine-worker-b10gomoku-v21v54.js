@@ -40,8 +40,11 @@ self.kgGpuEval=function(spatialPtr,globalPtr,n,policyPtr,valuePtr){
     const valOff=polOff+POL_STRIDE*nb;
     Atomics.store(CTRL,2,0);
     gpuWorker.postMessage({type:'eval',batch:nb});
-    const r=Atomics.wait(CTRL,2,0,180000);
-    if(r==='timed-out'||Atomics.load(CTRL,2)!==1){return 0;}
+    const r=Atomics.wait(CTRL,2,0,30000);
+    if(r==='timed-out'||Atomics.load(CTRL,2)!==1){
+      try{postMessage({type:'error',error:r==='timed-out'?'GPU eval timeout':'GPU eval failed'});}catch(_){}
+      return 0;
+    }
     try{if(!self.__topLog){self.__topLog=1;let bi=0,bv=-1e9;for(let i=0;i<225;i++){let v=F32[polOff+i];if(v>bv){bv=v;bi=i;}}postMessage({type:'debug',text:'pol top='+bi+' v='+bv.toFixed(4)+' p0='+F32[polOff]+' val='+F32[valOff].toFixed(4)});}}catch(e){}
     M.HEAPF32.set(F32.subarray(polOff,polOff+POL_STRIDE*nb),policyPtr>>2); try{if(!self.__polLog||self.__polLog<5){self.__polLog=(self.__polLog||0)+1;console.info('[gpuout]',F32[polOff],F32[polOff+1],M.HEAPF32[policyPtr>>2],M.HEAPF32[(policyPtr>>2)+1]);}}catch(e){}
     M.HEAPF32.set(F32.subarray(valOff,valOff+VAL_STRIDE*nb),valuePtr>>2); try{self.__gpuVal=[F32[valOff],F32[valOff+1],F32[valOff+2]];}catch(e){}

@@ -897,6 +897,7 @@ body.debug .debug-bar{display:flex}
     opening: { finalized: false, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '' },
     boardSkin: 'wood', tapMode: 'direct', pendingMove: null,
     previewMove: null, bestlineMoves: [], forceResult: null,
+    engineWatchdog: null, activeEngineReq: null, pendingEngineAction: null, recoveryTimer: null, recoveryLog: [], engineRecoveryCount: 0,
     reviewSeq: 0, reviewReq: 0, reviewTimer: null, reviewGuard: null, reviewIndex: -1, nnFallback: '',
     colors: {}, viewRot: 0, viewFlipH: false, viewFlipV: false
   };
@@ -2327,6 +2328,7 @@ body.debug .debug-bar{display:flex}
   }
   function cancelEngineRequests() {
     clearStudy();
+    clearEngineWatchdog(); S.activeEngineReq = null; S.pendingEngineAction = null;
     S.req++; S.thinking = false;
     S.balanceReq = 0; S.balance = null; S.openingCandidatesReq = 0;
     S.forceEngineMove = false; S.pendingMoveColor = 0;
@@ -2354,7 +2356,7 @@ body.debug .debug-bar{display:flex}
         (pvText ? '<span class="study-pv">' + escText(pvText) + '</span>' : '') + '</button>';
     }).join('');
   }
-  function startStudy() {
+  function startStudy(retryCount = 0) {
     if (!S.ready || !worker) { toast('引擎尚未就绪'); return; }
     if (S.thinking) { toast('请等待当前搜索结束'); return; }
     if (S.editMode) { toast('摆棋模式不进行 AI 搜索'); return; }
@@ -2369,6 +2371,7 @@ body.debug .debug-bar{display:flex}
     $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…'; $('nps').textContent = '…';
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
     worker.postMessage({type: 'analyze', req, moves, color: currentSide(), seconds: infinite ? 1 : (Number(S.analyzeSeconds) || 3), infinite, count: Number(S.analyzeCount) || 6});
+    registerEngineRequest('analyze', req, {attempts: retryCount});
     appendLog('analyze · ' + (S.analyzeCount || 6) + ((S.analyzeCount || 6) === 1 ? ' candidate · ' : ' candidates · ') + (infinite ? '∞' : (S.analyzeSeconds || 3) + 's'));
     const analyzeCount = Number(S.analyzeCount) || 6;
     setStatus(infinite ? '正在进行无限分析（可随时停止）…' : '正在分析 ' + analyzeCount + ' 个候选…');
@@ -2377,6 +2380,7 @@ body.debug .debug-bar{display:flex}
   function stopStudy() {
     if (S.balanceReq) {
       S.req++; S.balanceReq = 0; S.balance = null; S.thinking = false;
+      clearEngineWatchdog(); S.activeEngineReq = null;
       $('thinking').classList.remove('show');
       setStatus('已停止平衡点计算');
       updateEngineCard();
@@ -2386,6 +2390,7 @@ body.debug .debug-bar{display:flex}
     if (!S.thinking || !S.analysisReq) { toast('当前没有进行中的分析'); return; }
     if (S.stopSab) { try { Atomics.store(new Int32Array(S.stopSab), 0, 1); } catch (_) {} }
     S.req++; S.analysisReq = 0; S.thinking = false;
+    clearEngineWatchdog(); S.activeEngineReq = null; S.pendingEngineAction = null;
     $('thinking').classList.remove('show');
     setStatus('已停止分析');
     updateEngineCard();
@@ -2442,6 +2447,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.add('show');
     $('thinking').querySelector('span:last-child').textContent = L('KataGomo 正在计算平衡点…', 'KataGomo is computing balance points…');
     worker.postMessage({type: 'analyze', req, moves: movesCsv, color: currentSide(), seconds, count});
+    registerEngineRequest('balance', req, {attempts: 0, seconds});
     updateEngineCard();
   }
   function startBalance(mode) {
@@ -2902,13 +2908,14 @@ body.debug .debug-bar{display:flex}
       if (!candidatesHas(m.x, m.y)) S.opening.candidates.push(m);
     }
   }
-  function askSoosorvCandidates() {
+  function askSoosorvCandidates(retryCount = 0) {
     if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'soosorv' && openingStage() === 'fifthOffer')) return;
-    if (S.thinking) { later(askSoosorvCandidates, 160); return; }
+    if (S.thinking) { later(() => askSoosorvCandidates(retryCount), 160); return; }
     if (!S.ready || !worker) {
-      proposeSoosorvCandidates();
-      soosorvSubmitCandidates();
+      if (S.recoveryLog && S.recoveryLog.length >= 3) return;
+      setStatus(L('等待引擎就绪以生成开局候选…', 'Waiting for engine to generate opening candidates…'));
+      later(() => askSoosorvCandidates(retryCount), 250);
       return;
     }
     const req = ++S.req;
@@ -2917,6 +2924,7 @@ body.debug .debug-bar{display:flex}
     $('thinking').classList.add('show');
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
     worker.postMessage({type: 'analyze', req, moves, color: S.ai, seconds: S.seconds, count: S.opening.fifthCount});
+    registerEngineRequest('opening-analyze', req, {attempts: retryCount});
     updateEngineCard();
   }
   function applyAnalyzeCandidates(d) {
@@ -2965,17 +2973,23 @@ body.debug .debug-bar{display:flex}
     if (S.moves.length < 3) later(aiSoosorvOfferStep, 320);
     else maybeAI();
   }
-  function askSoosorvFirstChoice() {
+  function askSoosorvFirstChoice(retryCount = 0) {
     if (S.editMode || S.gameOver) return;
     if (!(openingActive() && openingProtocol() === 'soosorv' && openingStage() === 'firstChoice')) return;
-    if (S.thinking) { later(askSoosorvFirstChoice, 160); return; }
-    if (!S.ready || !worker) { soosorvFirstChoose(); return; }
+    if (S.thinking) { later(() => askSoosorvFirstChoice(retryCount), 160); return; }
+    if (!S.ready || !worker) {
+      if (S.recoveryLog && S.recoveryLog.length >= 3) return;
+      setStatus(L('等待引擎就绪以完成开局选色…', 'Waiting for engine to complete opening color choice…'));
+      later(() => askSoosorvFirstChoice(retryCount), 250);
+      return;
+    }
     const req = ++S.req;
     S.thinking = true; S.hint = null;
     $('thinking').classList.add('show');
     $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…';
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
     worker.postMessage({type: 'analyze', mode: 'choice', req, moves, color: 2, seconds: S.seconds, count: 1});
+    registerEngineRequest('opening-choice', req, {attempts: retryCount});
     updateEngineCard();
   }
   function applySoosorvFirstChoice(d) {
@@ -2990,17 +3004,12 @@ body.debug .debug-bar{display:flex}
     if (!(openingActive() && openingProtocol() === 'soosorv' && openingStage() === 'fourth')) return;
     if (S.thinking) { later(applySoosorvFourth, 160); return; }
     if (!S.ready || !worker) {
-      const side = currentSide();
-      const m = bestHeuristicMove(side);
-      if (m && applyMove(m.x, m.y, side, true)) maybeAI();
+      if (S.recoveryLog && S.recoveryLog.length >= 3) return;
+      setStatus(L('等待引擎就绪以下第四手…', 'Waiting for engine to play move 4…'));
+      later(applySoosorvFourth, 250);
       return;
     }
     askEngine('move');
-  }
-  function soosorvFirstChoose() {
-    const b = boardArray();
-    const diff = evalSide(b, 1) - evalSide(b, 2);
-    applySoosorvFirstColor(diff > 3000 ? 1 : 2);
   }
   function soosorvAfterFourth() {
     if (S.editMode || S.gameOver) return;
@@ -3109,7 +3118,7 @@ body.debug .debug-bar{display:flex}
     if (S.moves.length === 0) { const m = applyMove(Math.floor((N - 1) / 2), Math.floor((N - 1) / 2), S.ai, true); if (m) { S.evalLast = 0.5; maybeAI(); } return; }
     askEngine('move');
   }
-  function askEngine(kind, forceColor) {
+  function askEngine(kind, forceColor, retryCount = 0) {
     if (S.editMode) { toast('摆棋模式不进行 AI 搜索'); return; }
     if (!S.ready || S.thinking || !worker) return;
     if (S.gameOver && !(kind === 'hint' && S.cursor !== S.moves.length)) {
@@ -3127,66 +3136,149 @@ body.debug .debug-bar{display:flex}
     $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…';
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
     worker.postMessage({type: kind === 'hint' ? 'hint' : 'genmove', req, moves, color: searchColor, seconds: S.seconds});
+    registerEngineRequest(kind === 'hint' ? 'hint' : 'move', req, {attempts: retryCount, forceColor: kind === 'move' && forceColor ? searchColor : null});
     updateEngineCard();
   }
 
-  function chooseFallbackMove(side) {
+  function engineMoveLegal(m, side) {
+    if (!m || !Number.isInteger(m.x) || !Number.isInteger(m.y) || m.x < 0 || m.y < 0 || m.x >= N || m.y >= N) return false;
     const b = boardArray();
-    const opp = 3 - side;
-    const cx = (N - 1) / 2, cy = (N - 1) / 2;
-    const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
-    const cands = [];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if (b[y * N + x]) continue;
-      if (side === 1 && (S.rule === 'renju' || S.rule === 'soosorv') && forbiddenAt(x, y, 1)) continue;
-      let win = 0, block = 0;
-      for (const [dx, dy] of dirs) {
-        let c = 1;
-        for (const sg of [1, -1]) {
-          let xx = x + dx * sg, yy = y + dy * sg;
-          while (xx >= 0 && xx < N && yy >= 0 && yy < N && b[yy * N + xx] === side) { c++; xx += dx * sg; yy += dy * sg; }
-        }
-        if (c >= 5) win = 1;
-        c = 1;
-        for (const sg of [1, -1]) {
-          let xx = x + dx * sg, yy = y + dy * sg;
-          while (xx >= 0 && xx < N && yy >= 0 && yy < N && b[yy * N + xx] === opp) { c++; xx += dx * sg; yy += dy * sg; }
-        }
-        if (c >= 5) block = 1;
-      }
-      let adj = 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue;
-        const xx = x + dx, yy = y + dy;
-        if (xx >= 0 && xx < N && yy >= 0 && yy < N && b[yy * N + xx]) adj++;
-      }
-      cands.push({ x, y, score: (win ? 1e6 : 0) + (block ? 1e5 : 0) + adj * 50 - (Math.abs(x - cx) + Math.abs(y - cy)) * 0.1 });
-    }
-    cands.sort((a, b) => b.score - a.score);
-    return cands[0] || null;
-  }
-  function playEngineFallback(side, forcedMove, leadZh, leadEn, detail) {
-    if (S.cursor !== S.moves.length || S.gameOver || S.editMode) return false;
-    const fb = chooseFallbackMove(side);
-    if (!fb) {
-      const full = !boardArray().some(v => !v);
-      S.gameOver = true; S.result = '0';
-      markLastMoveTerminal(0.5);
-      setStatus(full ? '棋盘已满 · 和棋' : L('无可用合法着法 · 和棋', 'No legal move available · Draw'));
-      toast(L('引擎搜索失败，盘面无可用点 · 判和', 'Engine search failed and no legal point remains · Draw'));
-      updateAll(); scheduleReview(120);
-      return true;
-    }
-    const made = applyMove(fb.x, fb.y, side, true);
-    if (!made) return false;
-    appendLog((leadEn || 'engine') + ' fallback · ' + coord(fb.x, fb.y));
-    if (!S.gameOver) setStatus(L(leadZh, leadEn) + (detail == null ? '' : detail) + L(' · 已使用应急着法 ', ' · emergency move played ') + coord(fb.x, fb.y));
-    toast(L('引擎搜索失败，已使用应急着法', 'Engine search failed; emergency move played'));
-    updateAll();
-    if (!forcedMove) maybeAI();
-    scheduleReview(160);
-    if (!forcedMove && !S.gameOver && S.turn === S.human && S.pondering) setTimeout(maybePonder, 320);
+    if (b[m.y * N + m.x]) return false;
+    if (side === 1 && !S.editMode && (S.rule === 'renju' || S.rule === 'soosorv') && forbiddenAt(m.x, m.y, 1)) return false;
     return true;
+  }
+  function clearEngineWatchdog() {
+    if (S.engineWatchdog) { clearTimeout(S.engineWatchdog); S.engineWatchdog = null; }
+  }
+  function armEngineWatchdog(req, ms, label) {
+    clearEngineWatchdog();
+    if (!ms || ms <= 0) return;
+    S.engineWatchdog = setTimeout(() => {
+      S.engineWatchdog = null;
+      if (S.req !== req || !S.thinking) return;
+      const active = S.activeEngineReq && S.activeEngineReq.req === req ? S.activeEngineReq : null;
+      S.thinking = false; S.activeEngineReq = null;
+      $('thinking').classList.remove('show');
+      appendLog('WATCHDOG ' + label + ' · ' + Math.round(ms / 1000) + 's');
+      if (active) queuePendingEngineAction(active);
+      scheduleEngineRestart('timeout ' + label);
+    }, ms);
+  }
+  function registerEngineRequest(kind, req, meta = {}) {
+    const active = {req, kind, attempts: Number(meta.attempts) || 0, forceColor: meta.forceColor || null};
+    S.activeEngineReq = active;
+    let ms = 0;
+    if (kind === 'move' || kind === 'hint') ms = Math.max(15000, (Number(S.seconds) || 15) * 1000 + 10000);
+    else if (kind === 'opening-analyze' || kind === 'opening-choice') ms = Math.max(12000, (Number(S.seconds) || 15) * 1000 + 10000);
+    else if (kind === 'analyze') ms = Number(S.analyzeSeconds) === 0 ? 0 : Math.max(10000, (Number(S.analyzeSeconds) || 3) * 1000 + 10000);
+    else if (kind === 'balance') ms = Math.max(12000, (Number(meta.seconds) || 3) * 1000 + 10000);
+    armEngineWatchdog(req, ms, kind);
+  }
+  function canRetryEngineAction(active) {
+    if (!active) return false;
+    if (active.kind === 'move') {
+      if (S.editMode || S.gameOver || S.cursor !== S.moves.length) return false;
+      return active.forceColor ? true : S.turn === S.ai;
+    }
+    if (active.kind === 'hint') return !S.editMode && !(S.gameOver && S.cursor === S.moves.length);
+    if (active.kind === 'analyze' || active.kind === 'opening-analyze' || active.kind === 'opening-choice') {
+      return !S.editMode && !S.gameOver && S.cursor === S.moves.length;
+    }
+    return false;
+  }
+  function queuePendingEngineAction(active) {
+    if (!active || !canRetryEngineAction(active)) return;
+    if (active.kind === 'hint' || active.kind === 'analyze' || (active.kind === 'move' && active.forceColor)) {
+      S.pendingEngineAction = {kind: active.kind, attempts: 0, forceColor: active.forceColor || null};
+    }
+  }
+  function queueCurrentEngineAction() {
+    const active = S.activeEngineReq;
+    if (active && active.req === S.req && S.thinking) queuePendingEngineAction(active);
+  }
+  function retryEngineAction(active) {
+    if (!active || !S.ready || S.thinking || !canRetryEngineAction(active)) return false;
+    if (active.kind === 'move') { askEngine('move', active.forceColor || undefined, active.attempts || 0); return true; }
+    if (active.kind === 'hint') { askEngine('hint', undefined, active.attempts || 0); return true; }
+    if (active.kind === 'analyze') { startStudy(active.attempts || 0); return true; }
+    if (active.kind === 'opening-analyze') { askSoosorvCandidates(active.attempts || 0); return true; }
+    if (active.kind === 'opening-choice') { askSoosorvFirstChoice(active.attempts || 0); return true; }
+    return false;
+  }
+  function scheduleEngineRetry(active, delay = 180) {
+    setTimeout(() => {
+      if (!S.ready || !canRetryEngineAction(active)) return;
+      if (S.thinking) { scheduleEngineRetry(active, 300); return; }
+      retryEngineAction(active);
+    }, delay);
+  }
+  function handleEngineRequestFailure(active, reason) {
+    appendLog('ENGINE-FAIL ' + (active ? active.kind : '-') + ' · ' + reason);
+    S.engineError = String(reason || 'engine error');
+    if (active && active.kind === 'balance') {
+      S.balance = null; S.balanceReq = 0; S.thinking = false; S.req++;
+      clearEngineWatchdog(); S.activeEngineReq = null;
+      $('thinking').classList.remove('show');
+      setStatus(L('平衡点计算失败', 'Balance calculation failed'));
+      toast(L('平衡点计算失败', 'Balance calculation failed'));
+      updateEngineCard();
+      return;
+    }
+    if (active && !canRetryEngineAction(active)) {
+      clearEngineWatchdog(); S.activeEngineReq = null;
+      setStatus(L('引擎请求已过期', 'Engine request is no longer relevant'));
+      updateEngineCard();
+      return;
+    }
+    if (active && canRetryEngineAction(active) && (active.attempts || 0) < 2) {
+      active.attempts = (active.attempts || 0) + 1;
+      setStatus(L('引擎返回异常，正在重试…', 'Engine returned an error; retrying…'));
+      updateEngineCard();
+      scheduleEngineRetry(active);
+      return;
+    }
+    if (active) queuePendingEngineAction(active);
+    scheduleEngineRestart(reason);
+  }
+  function scheduleEngineRestart(reason) {
+    if (S.recoveryTimer) return;
+    const now = Date.now();
+    S.recoveryLog = (S.recoveryLog || []).filter(t => now - t < 120000);
+    if (S.recoveryLog.length >= 3) {
+      clearEngineWatchdog(); S.activeEngineReq = null; S.pendingEngineAction = null; S.req++;
+      if (worker) { const old = worker; worker = null; try { old.onmessage = null; old.onerror = null; old.onmessageerror = null; old.terminate(); } catch (_) {} }
+      S.ready = false; S.thinking = false; S.engineError = String(reason || 'error');
+      $('thinking').classList.remove('show');
+      $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
+      $('engineBadge').classList.remove('live');
+      setLoad(L('引擎装载失败', 'Engine load failed'), String(reason || ''), 0);
+      setStatus(L('引擎多次恢复失败，请刷新页面重试', 'Engine recovery failed repeatedly; reload to retry'));
+      appendLog('RECOVERY-ABORT ' + reason);
+      updateEngineCard(); updateAll();
+      return;
+    }
+    S.recoveryLog.push(now);
+    S.engineRecoveryCount = (S.engineRecoveryCount || 0) + 1;
+    clearEngineWatchdog(); S.activeEngineReq = null; S.req++;
+    S.ready = false; S.thinking = false; S.engineError = String(reason || 'error');
+    $('thinking').classList.remove('show');
+    if (worker) {
+      const old = worker; worker = null;
+      try { old.onmessage = null; old.onerror = null; old.onmessageerror = null; old.terminate(); } catch (_) {}
+    }
+    if (S.recoveryLog.length >= 2 && !S.forceCpu && N === 15 && /WEBGPU/i.test(String(S.backend || ''))) {
+      S.forceCpu = true;
+      appendLog('RECOVERY backend=EIGEN');
+      toast(L('WebGPU 引擎异常，已切换 CPU 引擎重试', 'WebGPU failed; retrying with CPU engine'));
+    }
+    $('engineBadgeText').textContent = L('引擎恢复中', 'Recovering engine');
+    $('engineBadge').classList.remove('live');
+    $('loadMask').classList.add('show');
+    setLoad(L('引擎恢复中', 'Recovering engine'), L('检测到引擎异常，正在重新装载…', 'Engine issue detected; reloading…'), 10);
+    setStatus(L('引擎异常，正在重启…', 'Engine issue detected; restarting…'));
+    appendLog('RECOVERY ' + reason);
+    updateEngineCard();
+    S.recoveryTimer = setTimeout(() => { S.recoveryTimer = null; initWorker(); }, 600);
   }
 
   // ---------- engine result ----------
@@ -3222,6 +3314,9 @@ body.debug .debug-bar{display:flex}
       }
       return;
     }
+    clearEngineWatchdog();
+    const activeReq = S.activeEngineReq && S.activeEngineReq.req === d.req ? S.activeEngineReq : null;
+    S.activeEngineReq = null;
     S.thinking = false;
     S.realtime = null;
     const forcedMove = !!S.forceEngineMove;
@@ -3248,23 +3343,11 @@ body.debug .debug-bar{display:flex}
     if (d.req !== S.analysisReq && d.kind !== 'choice' && d.kind !== 'analyze') S.forceResult = null;
     appendLog(`result ${d.kind || 'move'} · ${d.move || '-'} · ${visits} ${visits === 1 ? 'visit' : 'visits'} · ${(ms / 1000).toFixed(1)}s`);
     if (d.error) {
-      S.analysisReq = 0; S.balanceReq = 0; S.balance = null;
-      if (d.kind === 'choice') {
-        setStatus('引擎选色失败，使用启发式选色');
-        soosorvFirstChoose();
-        return;
-      }
-      if (d.kind === 'analyze' && S.openingCandidatesReq && d.req === S.openingCandidatesReq) {
-        S.openingCandidatesReq = 0;
-        setStatus('引擎候选搜索失败，使用启发式候选');
-        proposeSoosorvCandidates();
-        updateAll();
-        soosorvSubmitCandidates();
-        return;
-      }
-      if (d.kind !== 'hint' && d.kind !== 'analyze' && d.kind !== 'choice'
-          && playEngineFallback(forcedMove ? moveColor : S.ai, forcedMove, '引擎错误：', 'Engine error: ', d.error)) return;
-      setStatus('引擎错误：' + d.error); toast('引擎搜索失败'); updateEngineCard(); return;
+      S.analysisReq = 0; S.balanceReq = 0;
+      if (activeReq && activeReq.kind === 'opening-analyze') S.openingCandidatesReq = 0;
+      if (activeReq && activeReq.kind === 'balance') S.balance = null;
+      handleEngineRequestFailure(activeReq, String(d.error));
+      return;
     }
     if (d.req === S.balanceReq) { S.balanceReq = 0; handleBalanceResult(d, ms, visits, win); return; }
     if (d.req === S.analysisReq) { finishStudy(d, ms, visits, win); return; }
@@ -3285,40 +3368,23 @@ body.debug .debug-bar{display:flex}
         setStatus('棋盘已满 · 和棋');
         updateAll();
       } else if (d.kind === 'hint') {
-        const hf = chooseFallbackMove(S.turn);
-        if (hf) {
-          S.hint = hf;
-          setStatus('建议 <b>' + coord(hf.x, hf.y) + '</b>');
-          updateAll();
-        } else {
-          setStatus('引擎选择虚手');
-          updateEngineCard();
-        }
+        setStatus('引擎选择虚手');
+        updateEngineCard();
+      } else if (activeReq) {
+        handleEngineRequestFailure(activeReq, 'engine returned pass');
       } else {
-        const fb = chooseFallbackMove(forcedMove ? moveColor : S.ai);
-        appendLog('pass fallback · ' + (fb ? coord(fb.x, fb.y) : 'none'));
-        if (fb && applyMove(fb.x, fb.y, forcedMove ? moveColor : S.ai, true)) {
-          updateAll();
-          if (!forcedMove) maybeAI();
-          scheduleReview(160);
-          if (!forcedMove && !S.gameOver && S.turn === S.human && S.pondering) setTimeout(maybePonder, 320);
-        } else {
-          const full = !boardArray().some(v => !v);
-          S.gameOver = true; S.result = '0';
-          markLastMoveTerminal(0.5);
-          setStatus(full ? '棋盘已满 · 和棋' : L('无可用合法着法 · 和棋', 'No legal move available · Draw'));
-          toast(L('引擎未能给出落子 · 判和', 'Engine could not provide a move · Draw'));
-          updateAll(); scheduleReview(120);
-        }
+        setStatus('引擎选择虚手');
+        updateEngineCard();
       }
       return;
     }
     const m = parse(d.move);
-    if (!m) {
-      if (d.kind !== 'hint' && playEngineFallback(forcedMove ? moveColor : S.ai, forcedMove, '引擎返回无效着法：', 'Engine returned an invalid move: ', d.move)) return;
+    const side = d.kind === 'hint' ? S.turn : (forcedMove ? moveColor : S.ai);
+    if (S.cursor !== S.moves.length && d.kind !== 'hint') { updateEngineCard(); return; }
+    if (!engineMoveLegal(m, side)) {
+      if (activeReq) { handleEngineRequestFailure(activeReq, 'invalid/illegal move: ' + d.move); return; }
       setStatus('引擎返回无效着法：' + d.move); updateEngineCard(); return;
     }
-    if (S.cursor !== S.moves.length && d.kind !== 'hint') { updateEngineCard(); return; }
     if (d.kind === 'hint') {
       S.hint = m; setStatus('建议 <b>' + coord(m.x, m.y) + '</b> · ' + visits + ' visits');
       // Root of the search is the position after S.cursor moves, not necessarily the final move.
@@ -3332,12 +3398,14 @@ body.debug .debug-bar{display:flex}
       prevM.win = win; prevM.visits = visits; prevM.time = ms;
       if (d.pv && d.pv.length) prevM.pv = d.pv.slice(0, 8);
     }
-    const made = applyMove(m.x, m.y, forcedMove ? moveColor : S.ai, true);
+    const made = applyMove(m.x, m.y, side, true);
     if (made) {
       updateAll();
       if (!forcedMove) maybeAI();
       scheduleReview(160);
       if (!forcedMove && !S.gameOver && S.turn === S.human && S.pondering) setTimeout(maybePonder, 320);
+    } else if (activeReq) {
+      handleEngineRequestFailure(activeReq, 'move rejected: ' + d.move);
     }
   }
 
@@ -3364,8 +3432,17 @@ body.debug .debug-bar{display:flex}
     $('loadMask').classList.remove('show');
     setStatus('引擎就绪 · 你执' + (S.human === 1 ? '黑' : '白'));
     if (location.search.indexOf('auto=1') >= 0) setTimeout(autoSelfplay, 300);
+    const pending = S.pendingEngineAction; S.pendingEngineAction = null;
     if (!consumeHashPosition()) {
       if (!S.moves.length) newGame(); else maybeAI();
+    }
+    if (pending) {
+      setTimeout(() => {
+        if (!S.ready || S.thinking) return;
+        if (pending.kind === 'hint' && canRetryEngineAction({kind: 'hint'})) askEngine('hint');
+        else if (pending.kind === 'analyze' && canRetryEngineAction({kind: 'analyze'})) startStudy(pending.attempts || 0);
+        else if (pending.kind === 'move' && pending.forceColor && canRetryEngineAction({kind: 'move', forceColor: pending.forceColor})) askEngine('move', pending.forceColor, pending.attempts || 0);
+      }, 120);
     }
     updateAll();
     scheduleReview(250);
@@ -3430,6 +3507,7 @@ body.debug .debug-bar{display:flex}
     worker.postMessage({type: 'retune', threads: best, handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, maxDepth: S.maxDepth, ponderTime: ponderSeconds()});
   }
   async function initWorker() {
+    if (S.recoveryTimer) { clearTimeout(S.recoveryTimer); S.recoveryTimer = null; }
     S.nnFallback = '';
     S.engineError = '';
     // SharedArrayBuffer is required by the WASM runtime. Without cross-origin isolation do not start
@@ -3460,6 +3538,7 @@ body.debug .debug-bar{display:flex}
     }
     const gen = ++S.workerGen;
     if (worker) { try { worker.terminate(); } catch (_) {} }
+    clearEngineWatchdog(); S.activeEngineReq = null;
     S.req++;
     clearStudy();
     cancelReview();
@@ -3674,13 +3753,9 @@ body.debug .debug-bar{display:flex}
       if (d.type === 'result' && S.tuning && S.tune && d.req === S.tune.req) { onTuneResult(d); return; }
     if (d.type === 'debug') { try { localStorage.setItem('kgDebug', d.text); } catch (_) {} return; }
       if (d.type === 'error') {
-        S.ready = false; S.engineError = String(d.error || 'error');
-        $('engineBadgeText').textContent = L('引擎错误', 'Engine Error');
-        $('engineBadge').classList.remove('live');
-        updateEngineCard();
-        setLoad('引擎装载失败', d.error, 0);
-        setStatus('装载失败：' + d.error);
-        appendLog('ERROR ' + d.error);
+        queueCurrentEngineAction();
+        appendLog('ERROR ' + (d.error || 'error'));
+        scheduleEngineRestart('worker: ' + (d.error || 'error'));
         return;
       }
       if (d.type === 'realtime') {
@@ -3694,7 +3769,19 @@ body.debug .debug-bar{display:flex}
       }
       if (d.type === 'result') onEngineResult(d);
     };
-    worker.onerror = e => { S.ready = false; S.engineError = String(e.message || e.error || 'worker error'); try{ localStorage.setItem('kgErr', JSON.stringify({msg:e.message,file:e.filename,line:e.lineno,col:e.colno,stack:String(e.error&&e.error.stack||''),t:Date.now()})); }catch(_){} appendLog('WORKER ' + (e.message || 'error')); setStatus('Worker 错误：' + (e.message || 'unknown')); $('engineBadgeText').textContent = L('引擎错误', 'Engine Error'); $('engineBadge').classList.remove('live'); updateEngineCard(); };
+    worker.onerror = e => {
+      try { if (e && e.preventDefault) e.preventDefault(); } catch (_) {}
+      const msg = String((e && (e.message || e.error)) || 'worker error');
+      try { localStorage.setItem('kgErr', JSON.stringify({msg: e && e.message, file: e && e.filename, line: e && e.lineno, col: e && e.colno, stack: String((e && e.error && e.error.stack) || ''), t: Date.now()})); } catch (_) {}
+      appendLog('WORKER ' + msg);
+      queueCurrentEngineAction();
+      scheduleEngineRestart('worker error: ' + msg);
+    };
+    worker.onmessageerror = e => {
+      appendLog('WORKER messageerror');
+      queueCurrentEngineAction();
+      scheduleEngineRestart('worker message error');
+    };
     worker.postMessage({type: 'init', model: isBig ? 'dist/tworule_20x_b18.bin.gz' : 'dist/b10_freestyle15x.bin.gz', cfg: isBig ? 'dist/gtp-wasm.cfg' : 'dist/gtp-wasm-nn3.cfg', board: N, threads: S.threads, rule: S.rule || 'freestyle', modelBuffer: isBig ? S.modelBufferBig : S.modelBuffer, modelIsText: false, nnWorker: 'gpu-b10', forceCpu: !!S.forceCpu || isBig, touchPoints: Number(navigator.maxTouchPoints)||0, stopSab: S.stopSab, handicap: S.handicap, candRange: S.candRange, maxNodes: S.maxNodes, maxDepth: S.maxDepth, ponderTime: ponderSeconds(), gpuModel: S.gpuModel, hashPow: effectiveHashPow()});
     if (isBig) S.modelBufferBig = null;
   }
@@ -3704,6 +3791,7 @@ body.debug .debug-bar{display:flex}
     gameEpoch++;
     stopReplay(true);
     cancelReview();
+    clearEngineWatchdog(); S.activeEngineReq = null; S.pendingEngineAction = null;
     clearChartTip(); slideTouch = null;
     S.pendingMove = null; S.previewMove = null; S.bestlineMoves = []; S.forceResult = null;
     S.balance = null; S.balanceReq = 0; stopPonder(); slideTouch = null;
