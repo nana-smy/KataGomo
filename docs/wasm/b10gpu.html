@@ -1931,7 +1931,7 @@ body.debug .debug-bar{display:flex}
       }
       S.swapFirstPending = false; S.swapFirstResolved = true;
     }
-    stopReplay(true); cancelEngineRequests(); stopPonder(); clearStudy();
+    stopReplay(true); cancelReview(); cancelEngineRequests(); stopPonder(); clearStudy();
     S.pendingMove = null; S.previewMove = null; S.forceResult = null;
     S.gameOver = true; S.result = side === 1 ? 'W' : 'B';
     markLastMoveTerminal(side === 1 ? 1 : 0);
@@ -5069,7 +5069,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       case 'resign': case 'draw': {
         if (S.editMode) { toast('摆棋模式下不能认输或提和'); break; }
         if (S.gameOver) { toast('对局已经结束'); break; }
-        gameEpoch++; stopReplay(true); cancelEngineRequests(); stopPonder(); clearStudy();
+        gameEpoch++; stopReplay(true); cancelReview(); cancelEngineRequests(); stopPonder(); clearStudy();
         S.pendingMove = null; S.previewMove = null; S.forceResult = null; S.gameOver = true;
         S.result = name === 'resign' ? (S.human === 1 ? 'W' : 'B') : '0';
         markLastMoveTerminal(name === 'resign' ? (S.human === 1 ? 1 : 0) : 0.5);
