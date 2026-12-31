@@ -176,6 +176,32 @@ self.onmessage=async(e)=>{
       const t0=performance.now();
       const count=Math.max(1,Math.min(16,Number(d.count)||8));
       const inf=!!d.infinite || Number(d.seconds)<=0;
+      if(!inf && d.stream){
+        if(STOP_CTRL && Atomics.load(STOP_CTRL,0)===1){ postMessage({type:'result',req:d.req,kind:d.mode==='choice'?'choice':'analyze',elapsed:0,partial:false,stopped:true}); return; }
+        const total=Math.max(0.2,Number(d.seconds)||3);
+        const firstChunk=Math.min(total,0.5);
+        let raw=M.ccall('kg_analyze','string',['string','number','number','number'],[d.moves||'',d.color||1,firstChunk,count]);
+        let result; try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
+        const deco=(r,partial)=>{r.req=d.req;r.kind=d.mode==='choice'?'choice':'analyze';r.elapsed=Math.round(performance.now()-t0);r.partial=partial;r.infinite=false;if(r.error)r.error=String(r.error).slice(0,200);return r;};
+        if(!result.error){
+          result=deco(result,true);
+          postMessage({type:'result',...result});
+          let spent=firstChunk;
+          while(spent<total-0.05){
+            if(STOP_CTRL && Atomics.load(STOP_CTRL,0)===1){ result.stopped=true; break; }
+            const chunk=Math.min(0.75,total-spent);
+            raw=M.ccall('kg_analyze_continue','string',['number','number'],[chunk,count]);
+            try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}
+            spent+=chunk;
+            if(result.error){ result=deco(result,false); postMessage({type:'result',...result}); return; }
+            result=deco(result,true);
+            postMessage({type:'result',...result});
+          }
+        }
+        result=deco(result,false);
+        postMessage({type:'result',...result});
+        return;
+      }
       if(inf && !STOP_CTRL){
         const raw=M.ccall('kg_analyze','string',['string','number','number','number'],[d.moves||'',d.color||1,30,count]);
         let result;try{result=JSON.parse(raw);}catch(e){result={error:'bad result '+raw};}

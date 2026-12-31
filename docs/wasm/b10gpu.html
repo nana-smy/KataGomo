@@ -2366,11 +2366,11 @@ body.debug .debug-bar{display:flex}
     S.forceResult = null; S.previewMove = null; S.bestline = ''; S.bestlineMoves = []; S.balance = null;
     const infinite = Number(S.analyzeSeconds) === 0;
     if (infinite && (!S.stopSab || typeof SharedArrayBuffer === 'undefined')) { toast('当前浏览器不支持无限分析'); S.analysisReq = 0; S.thinking = false; return; }
-    if (infinite && S.stopSab) Atomics.store(new Int32Array(S.stopSab), 0, 0);
+    if (S.stopSab) { try { Atomics.store(new Int32Array(S.stopSab), 0, 0); } catch (_) {} }
     $('thinking').classList.add('show');
     $('visits').textContent = '…'; $('winrate').textContent = '…'; $('thinkTime').textContent = '…'; $('nps').textContent = '…';
     const moves = S.moves.slice(0, S.cursor).map(m => coord(m.x, m.y) + ':' + m.c).join(',');
-    worker.postMessage({type: 'analyze', req, moves, color: currentSide(), seconds: infinite ? 1 : (Number(S.analyzeSeconds) || 3), infinite, count: Number(S.analyzeCount) || 6});
+    worker.postMessage({type: 'analyze', req, moves, color: currentSide(), seconds: infinite ? 1 : (Number(S.analyzeSeconds) || 3), infinite, stream: !infinite, count: Number(S.analyzeCount) || 6});
     registerEngineRequest('analyze', req, {attempts: retryCount});
     appendLog('analyze · ' + (S.analyzeCount || 6) + ((S.analyzeCount || 6) === 1 ? ' candidate · ' : ' candidates · ') + (infinite ? '∞' : (S.analyzeSeconds || 3) + 's'));
     const analyzeCount = Number(S.analyzeCount) || 6;
@@ -2391,6 +2391,7 @@ body.debug .debug-bar{display:flex}
     if (S.stopSab) { try { Atomics.store(new Int32Array(S.stopSab), 0, 1); } catch (_) {} }
     S.req++; S.analysisReq = 0; S.thinking = false;
     clearEngineWatchdog(); S.activeEngineReq = null; S.pendingEngineAction = null;
+    if (S.analysis) S.analysis.partial = false;
     $('thinking').classList.remove('show');
     setStatus('已停止分析');
     updateEngineCard();
@@ -2438,7 +2439,12 @@ body.debug .debug-bar{display:flex}
   function updateStudyPartial(d, ms, visits, win) {
     collectStudyData(d, ms, visits, win);
     $('thinkTime').textContent = (ms / 1000).toFixed(1) + 's';
-    setStatus('无限分析中 · ' + S.analysis.visits.toLocaleString() + ' visits（点击“停止分析”结束）');
+    if (Number(S.analyzeSeconds) === 0) {
+      setStatus('无限分析中 · ' + S.analysis.visits.toLocaleString() + ' visits（点击“停止分析”结束）');
+    } else {
+      const ac = Number(S.analyzeCount) || 6;
+      setStatus(L('正在分析 ' + ac + ' 个候选… · ' + S.analysis.visits.toLocaleString() + ' visits', 'Analyzing ' + ac + ' candidates… · ' + S.analysis.visits.toLocaleString() + ' visits'));
+    }
     updateAll();
   }
   function balanceRequest(movesCsv, count, seconds) {
