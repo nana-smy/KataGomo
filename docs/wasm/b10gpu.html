@@ -390,11 +390,26 @@ body.debug .debug-bar{display:flex}
 .board-toolbar button.primary{background:var(--blue);color:#fff}
 .board-toolbar .spacer{flex:1 1 0;min-width:0}
 .chart-card{padding:16px 18px 13px}
-.chart-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:2px 2px 8px}
+.chart-head{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:2px 2px 8px}
 .chart-head h3{margin:0;font-size:17px;font-weight:600}
-.chart-now{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+.chart-head-right{display:flex;align-items:center;gap:10px;margin-left:auto;min-width:0}
+.chart-now{display:flex;flex-direction:column;align-items:flex-end;gap:1px;flex:none}
 .chart-now b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--blue-ink)}
 .chart-now span{font-size:10px;color:var(--text-3)}
+.chart-delta{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 9px;border-radius:999px;background:var(--card-soft);color:var(--text-2);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+.chart-delta[hidden]{display:none}
+.chart-delta.good{background:rgba(47,158,110,.14);color:#1f7a55}
+.chart-delta.bad{background:rgba(217,58,42,.12);color:var(--danger)}
+@media (prefers-color-scheme:dark){.chart-delta.good{background:rgba(47,158,110,.24);color:#7FE0B4}}
+.chart-split{display:flex;height:8px;margin:8px 2px 0;border-radius:999px;overflow:hidden;background:var(--card-soft);box-shadow:inset 0 0 0 1px rgba(128,128,128,.18)}
+.chart-split i{display:block;height:100%;min-width:2px;transition:width .18s var(--spring)}
+#chartSplitBlack{background:#151515}
+#chartSplitWhite{background:#FFFFFF;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.chart-split-labels{display:flex;justify-content:space-between;gap:8px;padding:4px 2px 0;font-size:11px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.chart-split-labels span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.chart-split-labels span::before{content:'';width:8px;height:8px;border-radius:50%;flex:none}
+#chartSplitBlackLabel::before{background:#151515;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+#chartSplitWhiteLabel::before{background:#FFFFFF;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
 .chart-wrap{position:relative;height:168px}
 #winChart{display:block;width:100%;height:168px;cursor:crosshair;touch-action:pan-y;user-select:none}
 #winChart:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:8px}
@@ -772,9 +787,11 @@ body.debug .debug-bar{display:flex}
       <section class="card chart-card" aria-label="胜率曲线">
         <div class="chart-head">
           <div><span class="eyebrow">智子式复盘</span><h3>胜率曲线</h3></div>
-          <div class="chart-now"><b id="chartNow">50.0%</b><span>白方胜率</span></div>
+          <div class="chart-head-right"><span class="chart-delta" id="chartDelta" hidden></span><div class="chart-now"><b id="chartNow">50.0%</b><span>白方胜率</span></div></div>
         </div>
         <div class="chart-wrap"><canvas id="winChart" tabindex="0" role="slider"></canvas><div class="chart-tip" id="chartTip"></div></div>
+        <div class="chart-split" aria-hidden="true"><i id="chartSplitBlack"></i><i id="chartSplitWhite"></i></div>
+        <div class="chart-split-labels" aria-live="off"><span id="chartSplitBlackLabel">黑方 50.0%</span><span id="chartSplitWhiteLabel">白方 50.0%</span></div>
         <div class="chart-foot"><span>点击或拖动曲线可跳到对应手数</span><span id="chartRange">第 0 手 / 共 0 手</span></div>
       </section>
 
@@ -1973,6 +1990,19 @@ body.debug .debug-bar{display:flex}
       if (S.reviewReq === req) { S.reviewReq = 0; S.reviewIndex = -1; S.reviewGuard = null; scheduleReview(250); }
     }, 3000);
   }
+  function signedPct(v) { return Math.abs(v) < 0.05 ? '0.0%' : (v > 0 ? '+' : '-') + Math.abs(v).toFixed(1) + '%'; }
+  function chartDeltaInfo(i) {
+    if (!(i > 0)) return null;
+    const p = S.chart[i], prev = S.chart[i - 1];
+    if (!p || !prev || p.pending || prev.pending) return null;
+    const pw = Number(p.win), qw = Number(prev.win);
+    if (!Number.isFinite(pw) || !Number.isFinite(qw)) return null;
+    const raw = (pw - qw) * 100;
+    const m = p.move || S.moves[i - 1];
+    const mover = m && m.c ? m.c : (i % 2 === 1 ? 1 : 2);
+    const gain = Math.round((mover === 1 ? -raw : raw) * 100) / 100;
+    return { raw, gain, mover, grade: gain >= 5 ? 'good' : gain <= -5 ? 'bad' : 'even' };
+  }
   function drawChart() {
     const canvas = $('winChart');
     if (!canvas || !canvas.clientWidth) return;
@@ -1982,7 +2012,15 @@ body.debug .debug-bar{display:flex}
     canvas.setAttribute('aria-valuemin', '0');
     canvas.setAttribute('aria-valuemax', String(S.moves.length));
     canvas.setAttribute('aria-valuenow', String(S.cursor));
-    canvas.setAttribute('aria-valuetext', L('第 ' + S.cursor + ' 手，共 ' + S.moves.length + ' 手，白方胜率 ' + nowWin, 'Move ' + S.cursor + ' of ' + S.moves.length + ', White ' + nowWin));
+    let ariaText = L('第 ' + S.cursor + ' 手，共 ' + S.moves.length + ' 手，白方胜率 ' + nowWin, 'Move ' + S.cursor + ' of ' + S.moves.length + ', White ' + nowWin);
+    const cursorDelta = chartDeltaInfo(S.cursor);
+    if (nowPoint && nowPoint.pending && S.cursor > 0) {
+      ariaText += L('，当前手评估中', ', this move is being evaluated');
+    } else if (cursorDelta) {
+      const q = cursorDelta.grade === 'good' ? L('好棋', 'good move') : cursorDelta.grade === 'bad' ? L('恶手', 'bad move') : L('变化', 'change');
+      ariaText += L('，当前手' + q + ' ' + signedPct(cursorDelta.gain), ', this move ' + q + ' ' + signedPct(cursorDelta.gain));
+    }
+    canvas.setAttribute('aria-valuetext', ariaText);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = canvas.clientWidth, H = canvas.clientHeight || 168;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
@@ -2012,6 +2050,19 @@ body.debug .debug-bar{display:flex}
     c.beginPath(); c.moveTo(x(0), y(.5));
     pts.forEach(p => c.lineTo(x(p.i), y(p.win)));
     c.lineTo(x(pts[pts.length - 1].i), y(.5)); c.closePath(); c.fillStyle = grad; c.fill();
+    // win-rate swing stems: only noticeable neural changes, coloured by direction
+    c.lineCap = 'round';
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (a.pending || b.pending) continue;
+      const d = b.win - a.win;
+      if (Math.abs(d) < .02) continue;
+      const active = b.i === (S.chartHover != null ? S.chartHover : S.cursor);
+      c.strokeStyle = d < 0 ? (active ? 'rgba(217,58,42,.85)' : 'rgba(217,58,42,.55)') : (active ? 'rgba(31,138,92,.85)' : 'rgba(31,138,92,.50)');
+      c.lineWidth = active ? 4 : 2.8;
+      c.beginPath(); c.moveTo(x(b.i), y(a.win)); c.lineTo(x(b.i), y(b.win)); c.stroke();
+    }
+    c.lineCap = 'butt';
     // line
     c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(x(p.i), y(p.win)) : c.moveTo(x(p.i), y(p.win)));
     c.strokeStyle = '#3482FF'; c.lineWidth = 2; c.lineJoin = 'round'; c.stroke();
@@ -2050,10 +2101,15 @@ body.debug .debug-bar{display:flex}
     const line2 = L('白方 ' + winPct + ' · 黑方 ' + losePct, 'White ' + winPct + ' · Black ' + losePct);
     const prev = p.i > 0 ? S.chart[p.i - 1] : null;
     let line3 = '';
-    if (prev && Number.isFinite(Number(prev.win))) {
+    if (p.pending) {
+      line3 = '\n' + L('评估中…', 'Evaluating…');
+    } else if (prev && !prev.pending && Number.isFinite(Number(prev.win))) {
       const d = (p.win - prev.win) * 100;
-      const txt = Math.abs(d) < 0.05 ? '0.0%' : (d > 0 ? '+' : '') + d.toFixed(1) + '%';
-      line3 = '\n' + L('较上一手 ' + txt, 'vs previous ' + txt);
+      line3 = '\n' + L('白方较上一手 ' + signedPct(d), 'White vs previous ' + signedPct(d));
+      const dq = chartDeltaInfo(p.i);
+      if (dq && dq.grade !== 'even') {
+        line3 += '\n' + (dq.mover === 1 ? L('黑方', 'Black ') : L('白方', 'White ')) + (dq.grade === 'good' ? L('好棋 ', 'good move ') : L('恶手 ', 'bad move ')) + signedPct(dq.gain);
+      }
     }
     return line1 + '\n' + line2 + line3;
   }
@@ -2092,6 +2148,39 @@ body.debug .debug-bar{display:flex}
     if (tip) tip.style.display = 'none';
   }
 
+  function renderChartSummary() {
+    const idx = Math.min(S.cursor, Math.max(0, S.chart.length - 1));
+    const p = S.chart[idx] || {win: .5};
+    const white = Number.isFinite(Number(p.win)) ? Number(p.win) : .5;
+    const black = 1 - white;
+    $('chartNow').textContent = fmtPct(white);
+    $('chartSplitBlack').style.width = (black * 100).toFixed(1) + '%';
+    $('chartSplitWhite').style.width = (white * 100).toFixed(1) + '%';
+    $('chartSplitBlackLabel').textContent = L('黑方 ' + fmtPct(black), 'Black ' + fmtPct(black));
+    $('chartSplitWhiteLabel').textContent = L('白方 ' + fmtPct(white), 'White ' + fmtPct(white));
+    const chip = $('chartDelta');
+    if (!chip) return;
+    chip.hidden = false;
+    chip.classList.remove('good', 'bad');
+    if (idx === 0) {
+      chip.textContent = L('开局', 'Start');
+      chip.title = L('开局胜率 50.0%', 'Opening win rate 50.0%');
+      return;
+    }
+    const d = chartDeltaInfo(idx);
+    if (!d) {
+      chip.textContent = L('评估中…', 'Evaluating…');
+      chip.title = L('这一手尚未获得神经网络评估', 'Neural evaluation pending for this move');
+      return;
+    }
+    const side = d.mover === 1 ? L('黑方', 'Black') : L('白方', 'White');
+    const val = signedPct(d.gain);
+    if (d.grade === 'good') { chip.classList.add('good'); chip.textContent = L('好棋 ', 'Good ') + val; }
+    else if (d.grade === 'bad') { chip.classList.add('bad'); chip.textContent = L('恶手 ', 'Bad ') + val; }
+    else chip.textContent = side + ' ' + val;
+    chip.title = L('当前手行棋方视角：' + side + '胜率 ' + val, 'From the mover\'s perspective: ' + side + ' win rate ' + val);
+  }
+
   // ---------- UI ----------
   function renderMoveList() {
     const box = $('moveList');
@@ -2109,7 +2198,7 @@ body.debug .debug-bar{display:flex}
     }
     $('recordCount').textContent = L(S.moves.length + ' 手', S.moves.length + (S.moves.length === 1 ? ' move' : ' moves'));
     $('chartRange').textContent = L('第 ' + S.cursor + ' 手 / 共 ' + S.moves.length + ' 手', 'Move ' + S.cursor + ' / ' + S.moves.length);
-    $('chartNow').textContent = fmtPct(S.chart[Math.min(S.cursor, S.chart.length - 1)] ? S.chart[Math.min(S.cursor, S.chart.length - 1)].win : 0.5);
+    renderChartSummary();
   }
   const STUDY_COLORS = ['#d94b3d', '#e07b39', '#d4a72c', '#7a9a3c', '#3d9b8f', '#4a7fb5', '#7b6bb0', '#9a6c55'];
   function studyColor(i) { return STUDY_COLORS[i % STUDY_COLORS.length]; }
