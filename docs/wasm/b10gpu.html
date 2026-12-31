@@ -403,6 +403,7 @@ body.debug .debug-bar{display:flex}
 @media (prefers-color-scheme:dark){.chart-delta.good{background:rgba(47,158,110,.24);color:#7FE0B4}}
 .chart-split{display:flex;height:8px;margin:8px 2px 0;border-radius:999px;overflow:hidden;background:var(--card-soft);box-shadow:inset 0 0 0 1px rgba(128,128,128,.18)}
 .chart-split i{display:block;height:100%;min-width:2px;transition:width .18s var(--spring)}
+.chart-split.pending i{display:none}
 #chartSplitBlack{background:#151515}
 #chartSplitWhite{background:#FFFFFF;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
 .chart-split-labels{display:flex;justify-content:space-between;gap:8px;padding:4px 2px 0;font-size:11px;color:var(--text-3);font-variant-numeric:tabular-nums}
@@ -1017,6 +1018,7 @@ body.debug .debug-bar{display:flex}
     '摆棋：': 'Setup:', '交替': 'Alternate', '黑子': 'Black', '白子': 'White', '橡皮': 'Eraser', '清空': 'Clear',
     '旋转90°': 'Rotate 90°', '左右翻转': 'Flip H', '上下翻转': 'Flip V',
     '智子式复盘': 'AI Review', '胜率曲线': 'Win Rate Curve', '白方胜率': 'White win rate', '黑方胜率': 'Black win rate',
+    '黑方 —': 'Black —', '白方 —': 'White —', '上一手评估中': 'Previous move evaluating', '上一手评估中，无法比较': 'Previous move evaluating; no comparison',
     '点击曲线可跳到对应手数': 'Click curve to jump', '点击或拖动曲线跳转': 'Click or drag to jump', '对局双方': 'Players', '菜单「执子」可切换': 'Switch in Side menu',
     '你执黑': 'You are Black', '你执白': 'You are White', '行棋': 'To play', '白': 'White', '黑': 'Black',
     '新局开始 · 黑先 · 你执黑': 'New game · Black to play', '引擎': 'Engine', '就绪': 'Ready', '白方胜率 · 本地估计': 'White win rate · local estimate',
@@ -1932,24 +1934,13 @@ body.debug .debug-bar{display:flex}
     for (let i = 0; i < n; i++) {
       const m = S.moves[i];
       const w = (m.win == null ? NaN : Number(m.win));
-      raw[i + 1] = Number.isFinite(w) ? Math.max(0.01, Math.min(0.99, w)) : null;
+      // 只展示引擎真实评估值：保留真实 0%/100%，缺失点保持为空，绝不插值伪造胜率
+      raw[i + 1] = Number.isFinite(w) ? Math.max(0, Math.min(1, w)) : null;
     }
-    // 胜率曲线只使用引擎神经网络评估值；缺失点用相邻已知值线性插值/保持，绝不再混入启发式估值造成 50%↔0% 锯齿
-    let prevIdx = 0, prevVal = raw[0];
-    for (let i = 1; i <= n; i++) {
-      if (raw[i] != null) {
-        if (i - prevIdx > 1) {
-          const gap = i - prevIdx;
-          for (let k = 1; k < gap; k++) raw[prevIdx + k] = prevVal + (raw[i] - prevVal) * k / gap;
-        }
-        prevIdx = i; prevVal = raw[i];
-      }
-    }
-    if (prevIdx < n) for (let k = prevIdx + 1; k <= n; k++) raw[k] = prevVal;
     const chart = [{i: 0, win: raw[0], label: '开局'}];
     for (let i = 1; i <= n; i++) {
       const m = S.moves[i - 1];
-      chart.push({i, win: raw[i], move: m, label: coord(m.x, m.y), pending: (m.win == null || !Number.isFinite(Number(m.win)))});
+      chart.push({i, win: raw[i], move: m, label: coord(m.x, m.y), pending: raw[i] == null});
     }
     S.chart = chart;
     S.evalLast = chart[Math.min(S.cursor, chart.length - 1)].win;
@@ -1991,6 +1982,13 @@ body.debug .debug-bar{display:flex}
     }, 3000);
   }
   function signedPct(v) { return Math.abs(v) < 0.05 ? '0.0%' : (v > 0 ? '+' : '-') + Math.abs(v).toFixed(1) + '%'; }
+  // 黑白胜率由同一个一位小数百分比派生，保证两者始终精确互补为 100.0%
+  function winPctStrings(white) {
+    const w = Number.isFinite(Number(white)) ? Math.max(0, Math.min(1, Number(white))) : .5;
+    const wNum = Number((w * 100).toFixed(1));
+    const bNum = Number((100 - wNum).toFixed(1));
+    return { w: wNum.toFixed(1) + '%', b: bNum.toFixed(1) + '%', wn: wNum, bn: bNum };
+  }
   function chartDeltaInfo(i) {
     if (!(i > 0)) return null;
     const p = S.chart[i], prev = S.chart[i - 1];
@@ -2001,24 +1999,33 @@ body.debug .debug-bar{display:flex}
     const m = p.move || S.moves[i - 1];
     const mover = m && m.c ? m.c : (i % 2 === 1 ? 1 : 2);
     const gain = Math.round((mover === 1 ? -raw : raw) * 100) / 100;
-    return { raw, gain, mover, grade: gain >= 5 ? 'good' : gain <= -5 ? 'bad' : 'even' };
+    // 好棋/恶手阈值与界面展示的一位小数保持一致，避免显示“+5.0%”却不算好棋
+    const shownGain = Math.abs(gain) < 0.05 ? 0 : (gain < 0 ? -1 : 1) * Number(Math.abs(gain).toFixed(1));
+    return { raw, gain, mover, grade: shownGain >= 5 ? 'good' : shownGain <= -5 ? 'bad' : 'even' };
   }
   function drawChart() {
     const canvas = $('winChart');
     if (!canvas || !canvas.clientWidth) return;
     const nowPoint = S.chart[Math.min(S.cursor, Math.max(0, S.chart.length - 1))];
-    const nowWin = fmtPct(nowPoint ? nowPoint.win : .5);
+    const nowPending = !!(nowPoint && nowPoint.pending);
+    const nowPair = winPctStrings(nowPoint ? nowPoint.win : .5);
     canvas.setAttribute('aria-label', L('胜率曲线', 'Win rate curve'));
     canvas.setAttribute('aria-valuemin', '0');
     canvas.setAttribute('aria-valuemax', String(S.moves.length));
     canvas.setAttribute('aria-valuenow', String(S.cursor));
-    let ariaText = L('第 ' + S.cursor + ' 手，共 ' + S.moves.length + ' 手，白方胜率 ' + nowWin, 'Move ' + S.cursor + ' of ' + S.moves.length + ', White ' + nowWin);
-    const cursorDelta = chartDeltaInfo(S.cursor);
-    if (nowPoint && nowPoint.pending && S.cursor > 0) {
-      ariaText += L('，当前手评估中', ', this move is being evaluated');
-    } else if (cursorDelta) {
-      const q = cursorDelta.grade === 'good' ? L('好棋', 'good move') : cursorDelta.grade === 'bad' ? L('恶手', 'bad move') : L('变化', 'change');
-      ariaText += L('，当前手' + q + ' ' + signedPct(cursorDelta.gain), ', this move ' + q + ' ' + signedPct(cursorDelta.gain));
+    let ariaText;
+    if (nowPending && S.cursor > 0) {
+      ariaText = L('第 ' + S.cursor + ' 手，共 ' + S.moves.length + ' 手，当前手评估中', 'Move ' + S.cursor + ' of ' + S.moves.length + ', current move evaluating');
+    } else {
+      ariaText = L('第 ' + S.cursor + ' 手，共 ' + S.moves.length + ' 手，白方胜率 ' + nowPair.w + '，黑方 ' + nowPair.b, 'Move ' + S.cursor + ' of ' + S.moves.length + ', White ' + nowPair.w + ', Black ' + nowPair.b);
+      const cursorDelta = chartDeltaInfo(S.cursor);
+      const prevPoint = S.cursor > 0 ? S.chart[S.cursor - 1] : null;
+      if (prevPoint && prevPoint.pending) {
+        ariaText += L('，上一手评估中，无法比较', ', previous move evaluating; no comparison');
+      } else if (cursorDelta) {
+        const q = cursorDelta.grade === 'good' ? L('好棋', 'good move') : cursorDelta.grade === 'bad' ? L('恶手', 'bad move') : L('变化', 'change');
+        ariaText += L('，当前手' + q + ' ' + signedPct(cursorDelta.gain), ', this move ' + q + ' ' + signedPct(cursorDelta.gain));
+      }
     }
     canvas.setAttribute('aria-valuetext', ariaText);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -2044,12 +2051,23 @@ body.debug .debug-bar{display:flex}
     c.beginPath(); c.moveTo(pad.l, y(.5)); c.lineTo(W - pad.r, y(.5)); c.stroke(); c.setLineDash([]);
     const pts = S.chart.slice();
     if (!pts.length) return;
-    // fill
+    // fill: only continuous evaluated runs; pending positions leave a real gap
     const grad = c.createLinearGradient(0, pad.t, 0, pad.t + plotH);
     grad.addColorStop(0, 'rgba(52,130,255,.20)'); grad.addColorStop(1, 'rgba(52,130,255,.03)');
-    c.beginPath(); c.moveTo(x(0), y(.5));
-    pts.forEach(p => c.lineTo(x(p.i), y(p.win)));
-    c.lineTo(x(pts[pts.length - 1].i), y(.5)); c.closePath(); c.fillStyle = grad; c.fill();
+    let fillRun = [];
+    const flushFill = () => {
+      if (fillRun.length > 1) {
+        c.beginPath(); c.moveTo(x(fillRun[0].i), y(.5));
+        fillRun.forEach(p => c.lineTo(x(p.i), y(p.win)));
+        c.lineTo(x(fillRun[fillRun.length - 1].i), y(.5)); c.closePath(); c.fillStyle = grad; c.fill();
+      }
+      fillRun = [];
+    };
+    pts.forEach(p => {
+      if (p.pending || !Number.isFinite(Number(p.win))) flushFill();
+      else fillRun.push(p);
+    });
+    flushFill();
     // win-rate swing stems: only noticeable neural changes, coloured by direction
     c.lineCap = 'round';
     for (let i = 1; i < pts.length; i++) {
@@ -2063,11 +2081,18 @@ body.debug .debug-bar{display:flex}
       c.beginPath(); c.moveTo(x(b.i), y(a.win)); c.lineTo(x(b.i), y(b.win)); c.stroke();
     }
     c.lineCap = 'butt';
-    // line
-    c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(x(p.i), y(p.win)) : c.moveTo(x(p.i), y(p.win)));
-    c.strokeStyle = '#3482FF'; c.lineWidth = 2; c.lineJoin = 'round'; c.stroke();
-    // points
+    // line: break at pending positions instead of drawing fabricated interpolation
+    c.beginPath();
+    let lineStarted = false;
     pts.forEach(p => {
+      if (p.pending || !Number.isFinite(Number(p.win))) { lineStarted = false; return; }
+      if (!lineStarted) { c.moveTo(x(p.i), y(p.win)); lineStarted = true; }
+      else c.lineTo(x(p.i), y(p.win));
+    });
+    c.strokeStyle = '#3482FF'; c.lineWidth = 2; c.lineJoin = 'round'; c.stroke();
+    // points: evaluated positions only
+    pts.forEach(p => {
+      if (p.pending || !Number.isFinite(Number(p.win))) return;
       c.beginPath(); c.arc(x(p.i), y(p.win), p.i === S.cursor ? 4.5 : 2.2, 0, Math.PI * 2);
       c.fillStyle = p.i === S.cursor ? '#3482FF' : 'rgba(52,130,255,.55)'; c.fill();
       if (p.i === S.cursor) { c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
@@ -2092,18 +2117,19 @@ body.debug .debug-bar{display:flex}
     return Math.max(0, Math.min(S.moves.length, idx));
   }
   function chartTipText(p) {
-    const winPct = fmtPct(p.win), losePct = fmtPct(1 - p.win);
-    if (!p.i) return L('开局 · 白方 ' + winPct + ' · 黑方 ' + losePct, 'Start · White ' + winPct + ' · Black ' + losePct);
+    const pct = winPctStrings(p.win);
+    if (!p.i) return L('开局 · 白方 ' + pct.w + ' · 黑方 ' + pct.b, 'Start · White ' + pct.w + ' · Black ' + pct.b);
     const m = p.move;
     const coordTxt = m ? coord(m.x, m.y) : '';
     const color = m ? (m.c === 1 ? L('黑', 'Black') : L('白', 'White')) : '';
     const line1 = L('第 ' + p.i + ' 手 · ' + coordTxt + '（' + color + '）', 'Move ' + p.i + ' · ' + coordTxt + ' (' + color + ')');
-    const line2 = L('白方 ' + winPct + ' · 黑方 ' + losePct, 'White ' + winPct + ' · Black ' + losePct);
+    if (p.pending || !Number.isFinite(Number(p.win))) return line1 + '\n' + L('评估中…', 'Evaluating…');
+    const line2 = L('白方 ' + pct.w + ' · 黑方 ' + pct.b, 'White ' + pct.w + ' · Black ' + pct.b);
     const prev = p.i > 0 ? S.chart[p.i - 1] : null;
     let line3 = '';
-    if (p.pending) {
-      line3 = '\n' + L('评估中…', 'Evaluating…');
-    } else if (prev && !prev.pending && Number.isFinite(Number(prev.win))) {
+    if (prev && prev.pending) {
+      line3 = '\n' + L('上一手评估中，无法比较', 'Previous move evaluating; no comparison');
+    } else if (prev && Number.isFinite(Number(prev.win))) {
       const d = (p.win - prev.win) * 100;
       line3 = '\n' + L('白方较上一手 ' + signedPct(d), 'White vs previous ' + signedPct(d));
       const dq = chartDeltaInfo(p.i);
@@ -2151,14 +2177,31 @@ body.debug .debug-bar{display:flex}
   function renderChartSummary() {
     const idx = Math.min(S.cursor, Math.max(0, S.chart.length - 1));
     const p = S.chart[idx] || {win: .5};
-    const white = Number.isFinite(Number(p.win)) ? Number(p.win) : .5;
-    const black = 1 - white;
-    $('chartNow').textContent = fmtPct(white);
-    $('chartSplitBlack').style.width = (black * 100).toFixed(1) + '%';
-    $('chartSplitWhite').style.width = (white * 100).toFixed(1) + '%';
-    $('chartSplitBlackLabel').textContent = L('黑方 ' + fmtPct(black), 'Black ' + fmtPct(black));
-    $('chartSplitWhiteLabel').textContent = L('白方 ' + fmtPct(white), 'White ' + fmtPct(white));
     const chip = $('chartDelta');
+    const split = document.querySelector('.chart-split');
+    const pending = idx > 0 && (p.pending || !Number.isFinite(Number(p.win)));
+    if (pending) {
+      if (split) split.classList.add('pending');
+      $('chartNow').textContent = '—';
+      $('chartSplitBlack').style.width = '0%';
+      $('chartSplitWhite').style.width = '0%';
+      $('chartSplitBlackLabel').textContent = L('黑方 —', 'Black —');
+      $('chartSplitWhiteLabel').textContent = L('白方 —', 'White —');
+      if (!chip) return;
+      chip.hidden = false;
+      chip.classList.remove('good', 'bad');
+      chip.textContent = L('评估中…', 'Evaluating…');
+      chip.title = L('这一手尚未获得神经网络评估', 'Neural evaluation pending for this move');
+      return;
+    }
+    if (split) split.classList.remove('pending');
+    const white = Number.isFinite(Number(p.win)) ? Number(p.win) : .5;
+    const pct = winPctStrings(white);
+    $('chartNow').textContent = pct.w;
+    $('chartSplitBlack').style.width = pct.b;
+    $('chartSplitWhite').style.width = pct.w;
+    $('chartSplitBlackLabel').textContent = L('黑方 ' + pct.b, 'Black ' + pct.b);
+    $('chartSplitWhiteLabel').textContent = L('白方 ' + pct.w, 'White ' + pct.w);
     if (!chip) return;
     chip.hidden = false;
     chip.classList.remove('good', 'bad');
@@ -2169,8 +2212,14 @@ body.debug .debug-bar{display:flex}
     }
     const d = chartDeltaInfo(idx);
     if (!d) {
-      chip.textContent = L('评估中…', 'Evaluating…');
-      chip.title = L('这一手尚未获得神经网络评估', 'Neural evaluation pending for this move');
+      const prev = idx > 0 ? S.chart[idx - 1] : null;
+      if (prev && prev.pending) {
+        chip.textContent = L('上一手评估中', 'Previous move evaluating');
+        chip.title = L('上一手尚未获得神经网络评估，无法比较', 'Previous move is still being evaluated; no comparison');
+      } else {
+        chip.textContent = L('评估中…', 'Evaluating…');
+        chip.title = L('这一手尚未获得神经网络评估', 'Neural evaluation pending for this move');
+      }
       return;
     }
     const side = d.mover === 1 ? L('黑方', 'Black') : L('白方', 'White');
@@ -2192,7 +2241,9 @@ body.debug .debug-bar{display:flex}
         const b = document.createElement('button');
         b.className = 'move-item' + (i + 1 === S.cursor ? ' current' : '');
         b.dataset.seek = String(i + 1);
-        b.innerHTML = '<span class="move-no">' + (i + 1) + '</span><span class="move-dot ' + (m.c === 1 ? 'b' : 'w') + '"></span><span class="move-coord">' + coord(m.x, m.y) + '</span><span class="move-eval">' + (S.chart[i + 1] ? fmtPct(S.chart[i + 1].win) : '—') + '</span>';
+        const cp = S.chart[i + 1];
+        const evalTxt = cp ? (cp.pending ? '…' : fmtPct(cp.win)) : '—';
+        b.innerHTML = '<span class="move-no">' + (i + 1) + '</span><span class="move-dot ' + (m.c === 1 ? 'b' : 'w') + '"></span><span class="move-coord">' + coord(m.x, m.y) + '</span><span class="move-eval">' + evalTxt + '</span>';
         box.appendChild(b);
       });
     }
@@ -2468,14 +2519,19 @@ body.debug .debug-bar{display:flex}
   }
   function updateEngineCard() {
     const atEnd = studyAtEnd();
-    const w = atEnd ? Number(S.analysis.win) : (S.chart[Math.min(S.cursor, S.chart.length - 1)] ? S.chart[Math.min(S.cursor, S.chart.length - 1)].win : 0.5);
-    const ww = Number.isFinite(w) ? w : 0.5;
-    $('evalNum').textContent = fmtPct(ww);
-    $('evalSub').textContent = L('白方胜率 · ', 'White win rate · ') + (S.thinking ? L('搜索中', 'Searching') : atEnd ? L('多候选分析', 'Multi-PV analysis') : S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : L('本地估计', 'Local estimate'));
+    const shownPoint = S.chart[Math.min(S.cursor, S.chart.length - 1)];
+    const rawW = atEnd ? Number(S.analysis.win) : (shownPoint ? shownPoint.win : null);
+    const hasEval = Number.isFinite(rawW);
+    const ww = hasEval ? Math.max(0, Math.min(1, rawW)) : .5;
+    $('evalNum').textContent = hasEval ? fmtPct(ww) : '—';
+    $('evalSub').textContent = L('白方胜率 · ', 'White win rate · ') + (S.thinking ? L('搜索中', 'Searching') : !hasEval ? L('评估中', 'Evaluating') : atEnd ? L('多候选分析', 'Multi-PV analysis') : S.backend.indexOf('WEBGPU') === 0 ? 'WebGPU' : L('本地估计', 'Local estimate'));
     const fill = $('evalFill');
-    if (ww >= .5) { fill.style.left = '50%'; fill.style.width = ((ww - .5) * 100) + '%'; }
+    if (!hasEval) { fill.style.left = '50%'; fill.style.width = '0%'; }
+    else if (ww >= .5) { fill.style.left = '50%'; fill.style.width = ((ww - .5) * 100) + '%'; }
     else { fill.style.left = (ww * 100) + '%'; fill.style.width = ((.5 - ww) * 100) + '%'; }
-    if (atEnd && Number.isFinite(Number(S.analysis.winLoss))) {
+    if (!hasEval) {
+      $('analysisScore').textContent = L('评估中…', 'Evaluating…');
+    } else if (atEnd && Number.isFinite(Number(S.analysis.winLoss))) {
       const sc = Number(S.analysis.winLoss);
       $('analysisScore').textContent = L('白方综合分 ', 'White score ') + (sc >= 0 ? '+' : '') + sc.toFixed(2);
     } else {
