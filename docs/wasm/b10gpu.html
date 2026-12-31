@@ -1996,6 +1996,25 @@ body.debug .debug-bar{display:flex}
     const idx = missingEvalIndex();
     if (idx < 0) return;
     const m = S.moves[idx];
+    // 终局着法用确定的终局结果，不能把已五连/满盘的棋盘再交给神经网络猜胜率；
+    // 否则引擎对终局根节点的估值会把胜者反向显示成 100% 白胜。
+    if (m.win == null || !Number.isFinite(Number(m.win))) {
+      const tb = new Int8Array(N * N);
+      for (let i = 0; i <= idx; i++) { const q = S.moves[i]; tb[q.y * N + q.x] = q.c; }
+      const tw = winAt(m.x, m.y, m.c, tb);
+      if (tw && tw.five) {
+        m.win = m.c === 1 ? 0 : 1;
+        m.reviewTried = true;
+        updateAll(); scheduleReview(10);
+        return;
+      }
+      if (idx + 1 >= N * N) {
+        m.win = 0.5;
+        m.reviewTried = true;
+        updateAll(); scheduleReview(10);
+        return;
+      }
+    }
     m.reviewTried = true;
     const req = -(++S.reviewSeq);
     S.reviewReq = req; S.reviewIndex = idx; S.reviewMove = m;
@@ -2693,10 +2712,12 @@ body.debug .debug-bar{display:flex}
       setStatus(label + ' 开局 · ' + S.moves.length + ' 手');
     } else if (w.five) {
       S.gameOver = true; S.result = c === 1 ? 'B' : 'W';
+      m.win = c === 1 ? 0 : 1;
       setStatus('<b>' + (c === 1 ? '黑棋' : '白棋') + '五连</b> · ' + S.moves.length + ' 手');
       toast((c === 1 ? '黑棋' : '白棋') + '获胜');
     } else if (S.moves.length >= N * N) {
       S.gameOver = true; S.result = '0';
+      m.win = 0.5;
       setStatus('棋盘已满 · 和棋');
     } else if ((S.rule === 'renju' || S.rule === 'soosorv') && c === 1 && w.over) {
       // overline is not a win, but it's already handled by forbiddenAt
@@ -3786,10 +3807,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const w = winAt(m.x, m.y, m.c);
     if (w.five) {
       S.gameOver = true; S.result = m.c === 1 ? 'B' : 'W';
+      m.win = m.c === 1 ? 0 : 1; m.reviewTried = true;
       setStatus('<b>' + (m.c === 1 ? '黑棋' : '白棋') + '五连</b> · ' + S.moves.length + ' 手');
       toast((m.c === 1 ? '黑棋' : '白棋') + '获胜');
     } else if (S.moves.length >= N * N) {
       S.gameOver = true; S.result = '0';
+      m.win = 0.5; m.reviewTried = true;
       setStatus('棋盘已满 · 和棋');
     } else if (redoneOpening) {
       S.gameOver = false;
@@ -4006,6 +4029,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       if (w.five) {
         if (i !== parsed.length - 1) { S.rule = oldRule; toast('棋谱在五连后仍包含后续着法'); return false; }
         lastWinColor = m.c;
+        parsed[i].win = m.c === 1 ? 0 : 1; parsed[i].reviewTried = true;
       } else if ((pendingRule === 'renju' || pendingRule === 'soosorv') && m.c === 1) {
         const fb = forbiddenAt(m.x, m.y, 1, b);
         if (fb) { S.rule = oldRule; toast('棋谱包含黑方禁手：' + fb); return false; }
@@ -4013,10 +4037,13 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     }
     else {
       // 摆棋局面允许自由摆子与禁手，但若终盘已有五连仍需识别为终局，保证分享/导出往返不丢胜负。
+      let winIdx = -1;
       for (let i = parsed.length - 1; i >= 0; i--) {
         const m = parsed[i];
-        if (winAt(m.x, m.y, m.c, occ).five) { lastWinColor = m.c; break; }
+        if (winAt(m.x, m.y, m.c, occ).five) { lastWinColor = m.c; winIdx = i; break; }
       }
+      // 已经出现五连后后续都是终局后的摆子，胜率点一律固定在胜方 100%，避免终局误估值。
+      if (winIdx >= 0) for (let i = winIdx; i < parsed.length; i++) { parsed[i].win = lastWinColor === 1 ? 0 : 1; parsed[i].reviewTried = true; }
     }
     gameEpoch++;
     stopReplay(true);
@@ -4034,6 +4061,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.opening = { finalized: true, phase: 'offer', fifthCount: 2, candidates: [], name: '', code: '', category: '', initHuman: S.human, initAi: S.ai };
     S.swapFirstPending = false; S.swapFirstResolved = true;
     const fullDraw = !lastWinColor && parsed.length >= N * N;
+    if (fullDraw && parsed.length) { parsed[parsed.length - 1].win = 0.5; parsed[parsed.length - 1].reviewTried = true; }
     const boardResult = lastWinColor ? (lastWinColor === 1 ? 'B' : 'W') : (fullDraw ? '0' : '');
     S.result = boardResult || reResult;
     S.gameOver = !!S.result;
@@ -4973,6 +5001,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
             setupFull = !setupWin && limit >= N * N;
             S.gameOver = !!setupWin || setupFull;
             S.result = setupWin ? (setupWin === 1 ? 'B' : 'W') : (setupFull ? '0' : '');
+            // 摆棋形成的终局也在图表末点固定为真实结果，避免引擎对已终局棋盘给出相反胜率。
+            if (limit > 0 && (setupWin || setupFull)) {
+              const lm = S.moves[limit - 1];
+              lm.win = setupWin ? (setupWin === 1 ? 0 : 1) : 0.5;
+              lm.reviewTried = true;
+            }
           }
           scheduleReview(120);
         }
