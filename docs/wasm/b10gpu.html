@@ -1056,6 +1056,8 @@ body.debug .debug-bar{display:flex}
     '引擎搜索失败': 'Engine search failed', '当前是 AI 行棋': 'It is the AI\u2019s turn', '当前浏览器不支持无限分析': 'This browser does not support infinite analysis',
     '建议': 'Suggestion', '开局': 'Start', '已落子': 'Played', '已重做': 'Redo', '已悔棋': 'Undo', '棋谱已载入': 'Game loaded', '空棋谱已载入': 'Empty game loaded',
     '你执黑，AI 执白': 'You are Black, AI is White', '你执白，AI 执黑': 'You are White, AI is Black', 'AI 执黑，你执白': 'AI is Black, you are White', 'AI 执白，你执黑': 'AI is White, you are Black',
+    '等待跨源隔离…': 'Waiting for cross-origin isolation…', '请刷新页面以启用引擎': 'Reload the page to enable the engine', '当前浏览器不支持跨源隔离': 'This browser does not support cross-origin isolation',
+    '暂不支持 SGF 清子属性 AE': 'SGF erase property AE is not supported yet', '摆棋模式下不能认输或提和': 'Cannot resign or offer a draw in setup mode', '对局已经结束': 'The game is already over',
     '已停止回放': 'Replay stopped', '正在回放': 'Replaying', '已切换': 'Switched', '已复制': 'Copied', '已保存': 'Saved', '已载入': 'Loaded',
     '引擎装载中': 'Loading engine', '线程调优': 'Tuning threads', '检测中': 'Detecting',
     '配置运行时…': 'Configuring runtime…', '启动神经网络后端…': 'Starting neural backend…', '正在启动神经网络后端…': 'Starting neural backend…',
@@ -1131,6 +1133,7 @@ body.debug .debug-bar{display:flex}
     if ((m = /^新局开始 · (黑先|白先) · 你执(黑|白)$/.exec(s))) return 'New game · ' + (m[1] === '黑先' ? 'Black' : 'White') + ' to play · You are ' + (m[2] === '黑' ? 'Black' : 'White');
     if ((m = /^引擎就绪 · 你执(黑|白)$/.exec(s))) return 'Engine ready · You are ' + (m[1] === '黑' ? 'Black' : 'White');
     if ((m = /^建议 ([A-V]\d+) · (\d+) visits$/.exec(s))) return 'Suggestion ' + m[1] + ' · ' + m[2] + (m[2] === '1' ? ' visit' : ' visits');
+    if ((m = /^建议 ([A-V]\d+)$/.exec(s))) return 'Suggestion ' + m[1];
     if ((m = /^· (\d+) visits$/.exec(s))) return '· ' + m[1] + (m[1] === '1' ? ' visit' : ' visits');
     if ((m = /^分析完成 · (\d+) 个候选$/.exec(s))) return 'Analysis complete · ' + m[1] + (m[1] === '1' ? ' candidate' : ' candidates');
     if ((m = /^正在分析 (\d+) 个候选…$/.exec(s))) return 'Analyzing ' + m[1] + (m[1] === '1' ? ' candidate…' : ' candidates…');
@@ -4175,6 +4178,8 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function shiftPosition(dx, dy, label) {
     if (!S.moves.length) { toast('当前没有棋子可移动'); return false; }
     if (S.thinking) { toast('请等待当前搜索结束'); return false; }
+    if (!S.editMode && S.gameOver) { toast(L('对局已结束，不能移动整盘', 'Game is over; cannot shift the whole board')); return false; }
+    if (!S.editMode && openingActive()) { toast(L('开局流程中不能移动整盘', 'Cannot shift the whole board during opening protocol')); return false; }
     if (S.cursor !== S.moves.length) { toast('请先跳到末手再移动整盘'); return false; }
     if (S.moves.some(m => m.x + dx < 0 || m.x + dx >= N || m.y + dy < 0 || m.y + dy >= N)) {
       toast('移动后会有棋子超出棋盘');
@@ -4190,9 +4195,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     if (wasEdit) {
       gameEpoch++;
       S.editMode = true; S.editColor = savedEditColor || 'auto'; S.setupPos = true; S.thinking = false;
+      S.gameOver = false; S.result = '';
       cancelReview(); cancelEngineRequests(); stopReplay(true);
       $('menuNote').textContent = L('摆棋模式 · 点击落子', 'Setup mode · Click to place');
-      setStatus('摆棋模式 · ' + label);
+      setStatus(L('摆棋模式 · ', 'Setup mode · ') + label);
       updateEditBar(); updateAll();
     }
     closeModal();
@@ -4240,9 +4246,16 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       '<div class="modal-actions"><button class="btn wide" data-act="close">' + L('关闭','Close') + '</button><button class="btn primary wide" data-act="do-load-pos">' + L('载入局面','Load Position') + '</button></div>';
   }
   function exportPositionJPEG() {
+    const savedOverlay = {pendingMove: S.pendingMove, previewMove: S.previewMove, hint: S.hint, realtime: S.realtime, forceResult: S.forceResult, bestline: S.bestline, bestlineMoves: S.bestlineMoves.slice(), openingCandidates: S.opening.candidates.slice()};
+    S.pendingMove = null; S.previewMove = null; S.hint = null; S.realtime = null; S.forceResult = null; S.bestline = ''; S.bestlineMoves = []; S.opening.candidates = [];
+    const restoreOverlay = () => {
+      S.pendingMove = savedOverlay.pendingMove; S.previewMove = savedOverlay.previewMove; S.hint = savedOverlay.hint;
+      S.realtime = savedOverlay.realtime; S.forceResult = savedOverlay.forceResult; S.bestline = savedOverlay.bestline;
+      S.bestlineMoves = savedOverlay.bestlineMoves; S.opening.candidates = savedOverlay.openingCandidates;
+    };
     draw();
     const src = board;
-    if (!src || !src.width) { toast('棋盘尚未绘制完成'); return false; }
+    if (!src || !src.width) { restoreOverlay(); draw(); toast('棋盘尚未绘制完成'); return false; }
     const bs = 1600, pad = 80, head = 170, foot = 100;
     const out = document.createElement('canvas');
     out.width = bs + pad * 2; out.height = head + bs + foot;
@@ -4261,6 +4274,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     o.textAlign = 'right';
     o.fillText((S.lang === 'en' ? 'Position code ' : '局面代码 ') + positionCode().slice(0, 42) + (positionCode().length > 42 ? '…' : ''), out.width - pad, head + bs + 44);
     const name = 'katagomo-position-' + Date.now() + '.jpg';
+    restoreOverlay(); draw();
     if (out.toBlob) {
       out.toBlob(blob => {
         if (!blob) { toast('图片导出失败'); return; }
