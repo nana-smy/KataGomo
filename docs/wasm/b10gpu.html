@@ -1138,6 +1138,9 @@ body.debug .debug-bar{display:flex}
       const rest = ({' · 黑棋五连': ' · Black five in a row', ' · 白棋五连': ' · White five in a row', ' · 和棋': ' · Draw', ' · 黑胜': ' · Black wins', ' · 白胜': ' · White wins'}[m[2]] || m[2]);
       return 'Game loaded · ' + m[1] + (m[1] === '1' ? ' move' : ' moves') + rest;
     }
+    if ((m = /^空棋谱已载入( · (黑胜|白胜|和棋))?$/.exec(s))) {
+      return 'Empty game loaded' + (m[2] ? { '黑胜': ' · Black wins', '白胜': ' · White wins', '和棋': ' · Draw' }[m[2]] : '');
+    }
     if ((m = /^已悔棋 · 撤回上一手与 AI 应手$/.exec(s))) return 'Undo · withdrew last move and AI reply';
     if ((m = /^下载权重 (\d+) \/ (\d+) MB$/.exec(s))) return 'Downloading weights ' + m[1] + ' / ' + m[2] + ' MB';
     if ((m = /^下载多尺寸权重 ([\d.]+) \/ (\d+) MB$/.exec(s))) return 'Downloading multi-size weights ' + m[1] + ' / ' + m[2] + ' MB';
@@ -2945,7 +2948,7 @@ body.debug .debug-bar{display:flex}
     if (!S.ready || S.thinking || !worker) {
       const side = currentSide();
       const m = bestHeuristicMove(side);
-      if (m) { applyMove(m.x, m.y, side, true); maybeAI(); }
+      if (m && applyMove(m.x, m.y, side, true)) maybeAI();
       return;
     }
     askEngine('move');
@@ -2998,7 +3001,7 @@ body.debug .debug-bar{display:flex}
     const cand = S.opening.candidates[i];
     if (!cand) return;
     S.opening.candidates = [];
-    applyMove(cand.x, cand.y, 1, true);
+    if (!applyMove(cand.x, cand.y, 1, true)) return;
     S.opening.finalized = true;
     resetEngineOpening();
     setStatus(L('Soosorv-8 定色 · 你执' + (S.human === 1 ? '黑' : '白'), 'Soosorv-8 colors set · You play ' + (S.human === 1 ? 'Black' : 'White')));
@@ -3689,10 +3692,10 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
   function undo() {
     if (!S.moves.length) return;
     const wasEdit = S.editMode;
-    S.result = '';
     gameEpoch++;
     stopPonder();
     if (S.cursor <= 0) { toast('已在开局，没有可悔的着法'); return; }
+    S.result = '';
     stopReplay(true);
     cancelReview();
     clearChartTip();
@@ -4034,7 +4037,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     $('menuNote').textContent = ruleName() + ' · ' + N + '×' + N;
     let winner = lastWinColor ? (lastWinColor === 1 ? '黑棋' : '白棋') + '五连' : (fullDraw ? '和棋' : '');
     if (!winner && reResult) winner = reResult === 'B' ? '黑胜' : reResult === 'W' ? '白胜' : '和棋';
-    setStatus(parsed.length ? '棋谱已载入 · ' + parsed.length + ' 手' + (winner ? ' · ' + winner : '') : '空棋谱已载入');
+    setStatus(parsed.length ? '棋谱已载入 · ' + parsed.length + ' 手' + (winner ? ' · ' + winner : '') : '空棋谱已载入' + (winner ? ' · ' + winner : ''));
     updateAll();
     if (oldRule !== S.rule) initWorker(); else { maybeAI(); scheduleReview(300); }
     return true;
@@ -4561,7 +4564,6 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
         }
         case 'redo': {
           if (!S.redo.length) { bad(L('没有可重做的着法', 'Nothing to redo')); break; }
-          if (S.editMode) { bad(L('摆棋模式下不能重做', 'Cannot redo in setup mode')); break; }
           if (S.cursor !== S.moves.length) { bad(L('请先回到末手再重做', 'Return to the last move before redoing')); break; }
           act('redo'); ok(L('已重做', 'Redo applied')); break;
         }
