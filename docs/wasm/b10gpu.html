@@ -5003,6 +5003,9 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       if (e.target.id === 'cmdInput' && e.key === 'Enter') { e.preventDefault(); runConsoleCommand(); }
       return;
     }
+    if (e.target.isContentEditable) return;
+    // 焦点在按钮/链接上时，空格与回车应触发该控件自身（如“新局”），不能被全局快捷键截走
+    if ((e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter') && e.target.closest && e.target.closest('button, a, summary, [role="button"]')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!$('modal').hidden) return;
     if (e.key === '`' || e.key === '~') { e.preventDefault(); act('console'); return; }
