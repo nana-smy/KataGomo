@@ -396,8 +396,10 @@ body.debug .debug-bar{display:flex}
 .chart-now b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--blue-ink)}
 .chart-now span{font-size:10px;color:var(--text-3)}
 .chart-wrap{position:relative;height:168px}
-#winChart{display:block;width:100%;height:168px;cursor:crosshair}
-.chart-tip{position:absolute;display:none;pointer-events:none;padding:6px 9px;border-radius:9px;background:rgba(20,24,30,.88);color:#fff;font-size:11px;white-space:nowrap;transform:translate(-50%,0);z-index:5}
+#winChart{display:block;width:100%;height:168px;cursor:crosshair;touch-action:pan-y;user-select:none}
+#winChart:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:8px}
+#winChart:active{cursor:grabbing}
+.chart-tip{position:absolute;display:none;pointer-events:none;padding:6px 9px;border-radius:9px;background:rgba(20,24,30,.88);color:#fff;font-size:11px;line-height:1.45;white-space:pre-line;text-align:left;width:max-content;max-width:calc(100% - 8px);transform:translate(-50%,0);z-index:5}
 .chart-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 2px 0;font-size:11px;color:var(--text-3)}
 .eng-pv{display:flex;align-items:baseline;gap:8px;margin-top:10px;min-width:0}
 .eng-pv em{flex:none;font-style:normal;font-size:10px;color:var(--text-3);letter-spacing:.06em}
@@ -772,8 +774,8 @@ body.debug .debug-bar{display:flex}
           <div><span class="eyebrow">智子式复盘</span><h3>胜率曲线</h3></div>
           <div class="chart-now"><b id="chartNow">50.0%</b><span>白方胜率</span></div>
         </div>
-        <div class="chart-wrap"><canvas id="winChart"></canvas><div class="chart-tip" id="chartTip"></div></div>
-        <div class="chart-foot"><span>点击曲线可跳到对应手数</span><span id="chartRange">第 0 手 / 共 0 手</span></div>
+        <div class="chart-wrap"><canvas id="winChart" tabindex="0" role="slider"></canvas><div class="chart-tip" id="chartTip"></div></div>
+        <div class="chart-foot"><span>点击或拖动曲线可跳到对应手数</span><span id="chartRange">第 0 手 / 共 0 手</span></div>
       </section>
 
       <section class="card players" id="playersCard" aria-label="对局双方">
@@ -998,7 +1000,7 @@ body.debug .debug-bar{display:flex}
     '摆棋：': 'Setup:', '交替': 'Alternate', '黑子': 'Black', '白子': 'White', '橡皮': 'Eraser', '清空': 'Clear',
     '旋转90°': 'Rotate 90°', '左右翻转': 'Flip H', '上下翻转': 'Flip V',
     '智子式复盘': 'AI Review', '胜率曲线': 'Win Rate Curve', '白方胜率': 'White win rate', '黑方胜率': 'Black win rate',
-    '点击曲线可跳到对应手数': 'Click curve to jump', '对局双方': 'Players', '菜单「执子」可切换': 'Switch in Side menu',
+    '点击曲线可跳到对应手数': 'Click curve to jump', '点击或拖动曲线可跳到对应手数': 'Click or drag the curve to jump', '对局双方': 'Players', '菜单「执子」可切换': 'Switch in Side menu',
     '你执黑': 'You are Black', '你执白': 'You are White', '行棋': 'To play', '白': 'White', '黑': 'Black',
     '新局开始 · 黑先 · 你执黑': 'New game · Black to play', '引擎': 'Engine', '就绪': 'Ready', '白方胜率 · 本地估计': 'White win rate · local estimate',
     'KataGomo 正在搜索…': 'KataGomo is searching…', '最佳线': 'Best Line', '等待分析': 'Waiting for analysis', '速度': 'Speed', '候选': 'Candidates',
@@ -1240,7 +1242,7 @@ body.debug .debug-bar{display:flex}
   applySavedSettings();
   let worker = null, metrics = {size: 0, pad: 0, cell: 0}, cmdLines = [];
   let slideTouch = null, suppressClickUntil = 0, hashPositionTried = false;
-  let toastTimer = null, clockTimer = null, replayTimer = null;
+  let toastTimer = null, clockTimer = null, replayTimer = null, chartDragging = false, chartDragIdx = -1, chartTipHold = null;
   const TUNE_KEY = 'kgThreadTuneV7';
   let TUNE_CANDS = profileForSlots(64).cands.slice();
   function applySlotsProfile(slots) {
@@ -1974,6 +1976,13 @@ body.debug .debug-bar{display:flex}
   function drawChart() {
     const canvas = $('winChart');
     if (!canvas || !canvas.clientWidth) return;
+    const nowPoint = S.chart[Math.min(S.cursor, Math.max(0, S.chart.length - 1))];
+    const nowWin = fmtPct(nowPoint ? nowPoint.win : .5);
+    canvas.setAttribute('aria-label', L('胜率曲线', 'Win rate curve'));
+    canvas.setAttribute('aria-valuemin', '0');
+    canvas.setAttribute('aria-valuemax', String(S.moves.length));
+    canvas.setAttribute('aria-valuenow', String(S.cursor));
+    canvas.setAttribute('aria-valuetext', L('第 ' + S.cursor + ' 手，共 ' + S.moves.length + ' 手，白方胜率 ' + nowWin, 'Move ' + S.cursor + ' of ' + S.moves.length + ', White ' + nowWin));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = canvas.clientWidth, H = canvas.clientHeight || 168;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
@@ -2023,27 +2032,61 @@ body.debug .debug-bar{display:flex}
     const step = maxI <= 12 ? 1 : Math.ceil(maxI / 10);
     for (let i = 0; i <= maxI; i += step) c.fillText(String(i), x(i), H - pad.b + 5);
   }
-  function chartPointer(e) {
+  function chartIndexAt(e) {
     const canvas = $('winChart');
     const r = canvas.getBoundingClientRect();
     const pad = {l: 30, r: 14};
     const plotW = Math.max(1, r.width - pad.l - pad.r);
     const idx = Math.round((e.clientX - r.left - pad.l) / plotW * Math.max(1, S.moves.length));
-    S.chartHover = Math.max(0, Math.min(S.moves.length, idx));
-    const p = S.chart[S.chartHover];
-    const tip = $('chartTip');
-    if (p) {
-      tip.style.display = 'block';
-      tip.textContent = L('第 ' + p.i + ' 手 · 白 ' + fmtPct(p.win) + (p.label ? ' · ' + p.label : ''), 'Move ' + p.i + ' · White ' + fmtPct(p.win) + (p.label && p.label !== '开局' ? ' · ' + p.label : ''));
-      const wrapW = (tip.parentElement && tip.parentElement.clientWidth) || r.width;
-      const tipW = tip.offsetWidth || 120;
-      const rawX = (r.left - canvas.getBoundingClientRect().left) + pad.l + plotW * (p.i / Math.max(1, S.moves.length));
-      tip.style.left = Math.max(tipW / 2 + 2, Math.min(wrapW - tipW / 2 - 2, rawX)) + 'px';
-      tip.style.top = (r.top - canvas.getBoundingClientRect().top + 10) + 'px';
+    return Math.max(0, Math.min(S.moves.length, idx));
+  }
+  function chartTipText(p) {
+    const winPct = fmtPct(p.win), losePct = fmtPct(1 - p.win);
+    if (!p.i) return L('开局 · 白方 ' + winPct + ' · 黑方 ' + losePct, 'Start · White ' + winPct + ' · Black ' + losePct);
+    const m = p.move;
+    const coordTxt = m ? coord(m.x, m.y) : '';
+    const color = m ? (m.c === 1 ? L('黑', 'Black') : L('白', 'White')) : '';
+    const line1 = L('第 ' + p.i + ' 手 · ' + coordTxt + '（' + color + '）', 'Move ' + p.i + ' · ' + coordTxt + ' (' + color + ')');
+    const line2 = L('白方 ' + winPct + ' · 黑方 ' + losePct, 'White ' + winPct + ' · Black ' + losePct);
+    const prev = p.i > 0 ? S.chart[p.i - 1] : null;
+    let line3 = '';
+    if (prev && Number.isFinite(Number(prev.win))) {
+      const d = (p.win - prev.win) * 100;
+      const txt = Math.abs(d) < 0.05 ? '0.0%' : (d > 0 ? '+' : '') + d.toFixed(1) + '%';
+      line3 = '\n' + L('较上一手 ' + txt, 'vs previous ' + txt);
     }
-    drawChart();
+    return line1 + '\n' + line2 + line3;
+  }
+  function showChartTip(p) {
+    const canvas = $('winChart'), tip = $('chartTip');
+    const r = canvas.getBoundingClientRect();
+    const wrap = tip.parentElement || canvas.parentElement;
+    const wrapRect = wrap ? wrap.getBoundingClientRect() : r;
+    const wrapW = (wrap && wrap.clientWidth) || r.width;
+    const pad = {l: 30, r: 14, t: 20, b: 22};
+    const plotW = Math.max(1, r.width - pad.l - pad.r), plotH = Math.max(1, r.height - pad.t - pad.b);
+    tip.textContent = chartTipText(p);
+    tip.style.display = 'block';
+    const tipW = tip.offsetWidth || 120, tipH = tip.offsetHeight || 44;
+    const rawX = (r.left - wrapRect.left) + pad.l + plotW * (p.i / Math.max(1, S.moves.length));
+    tip.style.left = Math.max(tipW / 2 + 2, Math.min(wrapW - tipW / 2 - 2, rawX)) + 'px';
+    const py = pad.t + plotH * (1 - p.win);
+    const topInCanvas = py < r.height * 0.5 ? py + 10 : py - tipH - 10;
+    const top = Math.max(4, Math.min(r.height - tipH - 4, topInCanvas));
+    tip.style.top = (r.top - wrapRect.top + top) + 'px';
+  }
+  function chartPointerAt(e, doSeek) {
+    const idx = chartIndexAt(e);
+    S.chartHover = idx;
+    const p = S.chart[idx];
+    if (p) showChartTip(p);
+    if (doSeek != null && doSeek !== S.cursor) seek(idx);
+    else drawChart();
+    return idx;
   }
   function clearChartTip() {
+    if (chartTipHold) { clearTimeout(chartTipHold); chartTipHold = null; }
+    chartDragging = false; chartDragIdx = -1;
     S.chartHover = null;
     const tip = $('chartTip');
     if (tip) tip.style.display = 'none';
@@ -4753,12 +4796,47 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       if (el) jumpFromPreviewElement(el);
     });
   });
-  $('winChart').addEventListener('mousemove', chartPointer);
-  $('winChart').addEventListener('mouseleave', () => { S.chartHover = null; $('chartTip').style.display = 'none'; drawChart(); });
-  $('winChart').addEventListener('click', e => {
-    const canvas = $('winChart'), r = canvas.getBoundingClientRect();
-    const idx = Math.round((e.clientX - r.left - 30) / Math.max(1, r.width - 44) * Math.max(1, S.moves.length));
-    seek(Math.max(0, Math.min(S.moves.length, idx)));
+  $('winChart').addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (chartTipHold) { clearTimeout(chartTipHold); chartTipHold = null; }
+    chartDragging = true;
+    const idx = chartIndexAt(e);
+    chartDragIdx = idx;
+    try { $('winChart').focus({preventScroll:true}); } catch (_) {}
+    try { $('winChart').setPointerCapture(e.pointerId); } catch (_) {}
+    chartPointerAt(e, idx);
+    e.preventDefault();
+  });
+  $('winChart').addEventListener('pointermove', e => {
+    if (chartDragging) {
+      const idx = chartIndexAt(e);
+      S.chartHover = idx;
+      const p = S.chart[idx];
+      if (p) showChartTip(p);
+      if (idx !== chartDragIdx) { chartDragIdx = idx; seek(idx); }
+      else drawChart();
+    } else if (e.pointerType !== 'touch') {
+      chartPointerAt(e);
+    }
+  });
+  function endChartDrag(e) {
+    if (!chartDragging) return;
+    chartDragging = false; chartDragIdx = -1;
+    try { if ($('winChart').hasPointerCapture(e.pointerId)) $('winChart').releasePointerCapture(e.pointerId); } catch (_) {}
+    if (e.pointerType === 'touch') {
+      if (chartTipHold) clearTimeout(chartTipHold);
+      chartTipHold = setTimeout(() => {
+        chartTipHold = null;
+        if (chartDragging) return;
+        S.chartHover = null; $('chartTip').style.display = 'none'; drawChart();
+      }, 2600);
+    }
+  }
+  $('winChart').addEventListener('pointerup', endChartDrag);
+  $('winChart').addEventListener('pointercancel', endChartDrag);
+  $('winChart').addEventListener('pointerleave', e => {
+    if (chartDragging || chartTipHold) return;
+    S.chartHover = null; $('chartTip').style.display = 'none'; drawChart();
   });
   document.addEventListener('input', e => {
     if (e.target && e.target.matches && e.target.matches('[data-range]')) {
