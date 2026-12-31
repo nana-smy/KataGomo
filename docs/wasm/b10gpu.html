@@ -2038,7 +2038,9 @@ body.debug .debug-bar{display:flex}
     canvas.setAttribute('aria-valuemax', String(S.moves.length));
     canvas.setAttribute('aria-valuenow', String(S.cursor));
     let ariaText;
-    if (nowPending && S.cursor > 0) {
+    if (nowPending && S.cursor > 0 && S.editMode) {
+      ariaText = L('第 ' + S.cursor + ' 手，共 ' + S.moves.length + ' 手，摆棋模式暂不评估', 'Move ' + S.cursor + ' of ' + S.moves.length + ', setup mode: evaluation paused');
+    } else if (nowPending && S.cursor > 0) {
       ariaText = L('第 ' + S.cursor + ' 手，共 ' + S.moves.length + ' 手，当前手评估中', 'Move ' + S.cursor + ' of ' + S.moves.length + ', current move evaluating');
     } else {
       ariaText = L('第 ' + S.cursor + ' 手，共 ' + S.moves.length + ' 手，白方胜率 ' + nowPair.w + '，黑方 ' + nowPair.b, 'Move ' + S.cursor + ' of ' + S.moves.length + ', White ' + nowPair.w + ', Black ' + nowPair.b);
@@ -2149,7 +2151,7 @@ body.debug .debug-bar{display:flex}
     const coordTxt = m ? coord(m.x, m.y) : '';
     const color = m ? (m.c === 1 ? L('黑', 'Black') : L('白', 'White')) : '';
     const line1 = L('第 ' + p.i + ' 手 · ' + coordTxt + '（' + color + '）', 'Move ' + p.i + ' · ' + coordTxt + ' (' + color + ')');
-    if (p.pending || !Number.isFinite(Number(p.win))) return line1 + '\n' + L('评估中…', 'Evaluating…');
+    if (p.pending || !Number.isFinite(Number(p.win))) return line1 + '\n' + (S.editMode ? L('摆棋模式暂不评估', 'Setup mode: evaluation paused') : L('评估中…', 'Evaluating…'));
     const line2 = L('白方 ' + pct.w + ' · 黑方 ' + pct.b, 'White ' + pct.w + ' · Black ' + pct.b);
     const prev = p.i > 0 ? S.chart[p.i - 1] : null;
     let line3 = '';
@@ -2217,8 +2219,13 @@ body.debug .debug-bar{display:flex}
       if (!chip) return;
       chip.hidden = false;
       chip.classList.remove('good', 'bad');
-      chip.textContent = L('评估中…', 'Evaluating…');
-      chip.title = L('这一手尚未获得神经网络评估', 'Neural evaluation pending for this move');
+      if (S.editMode) {
+        chip.textContent = L('摆棋模式', 'Setup mode');
+        chip.title = L('摆棋模式下暂不进行胜率评估，退出摆棋后继续', 'Win-rate evaluation is paused in setup mode and resumes after leaving setup');
+      } else {
+        chip.textContent = L('评估中…', 'Evaluating…');
+        chip.title = L('这一手尚未获得神经网络评估', 'Neural evaluation pending for this move');
+      }
       return;
     }
     if (split) split.classList.remove('pending');
