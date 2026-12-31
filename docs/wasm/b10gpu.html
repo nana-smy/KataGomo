@@ -3636,7 +3636,12 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
       if (wasFinalized) S.redo = [];
     }
     S.turn = currentSide(); S.turnStart = Date.now();
-    if (S.rule === 'swapfirst' && !S.moves.length) { S.swapFirstPending = false; S.swapFirstResolved = false; }
+    if (S.rule === 'swapfirst' && !S.moves.length) {
+      // 撤掉第一手后回到交换前的执子，避免交换结果在空棋盘上被永久保留
+      S.human = (S.opening.initHuman === 1 || S.opening.initHuman === 2) ? S.opening.initHuman : S.human;
+      S.ai = (S.opening.initAi === 1 || S.opening.initAi === 2) ? S.opening.initAi : 3 - S.human;
+      S.swapFirstPending = false; S.swapFirstResolved = false;
+    }
     updateAll();
     setStatus(removedTwo ? '已悔棋 · 撤回上一手与 AI 应手' : (S.cursor ? '已悔棋 · 第 ' + S.cursor + ' 手' : '已悔棋 · 回到开局'));
     maybeAI();
@@ -3657,6 +3662,14 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     S.last = {x: m.x, y: m.y}; S.hint = null; clearStudy();
     S.balance = null; S.balanceReq = 0;
     S.forceEngineMove = false; S.pendingMoveColor = 0;
+    // 重做第三手时补回开局识别，避免后续选色弹窗显示“尚未识别”
+    let redoneOpening = null;
+    if (!S.editMode && openingActive() && S.moves.length === 3) {
+      redoneOpening = recognizeOpening(S.moves[0], S.moves[1], S.moves[2]);
+      if (redoneOpening) {
+        S.opening.name = redoneOpening.name; S.opening.code = redoneOpening.code; S.opening.category = redoneOpening.category;
+      }
+    }
     const w = winAt(m.x, m.y, m.c);
     if (w.five) {
       S.gameOver = true;
@@ -3665,6 +3678,14 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     } else if (S.moves.length >= N * N) {
       S.gameOver = true;
       setStatus('棋盘已满 · 和棋');
+    } else if (redoneOpening) {
+      S.gameOver = false;
+      const label = openingProtocol() === 'swap2' ? 'Swap2' : 'Soosorv-8';
+      setStatus(label + ' 开局 · ' + redoneOpening.category + ' ' + redoneOpening.name + '（' + redoneOpening.code + '）· 3 手');
+    } else if (openingActive()) {
+      S.gameOver = false;
+      const label = openingProtocol() === 'swap2' ? 'Swap2' : 'Soosorv-8';
+      setStatus(label + ' 开局 · ' + S.moves.length + ' 手');
     } else {
       S.gameOver = false;
       setStatus('已重做 · ' + coord(m.x, m.y));
