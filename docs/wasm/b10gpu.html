@@ -371,7 +371,9 @@ body.debug .debug-bar{display:flex}
 .menu.open{z-index:30}
 .menu>button{border:0;background:transparent;color:var(--text);font:500 13px var(--font-sans);padding:9px 13px;border-radius:12px;cursor:pointer;white-space:nowrap}
 .menu>button:hover,.menu.open>button{background:var(--card-soft)}
-.menu>button span{color:var(--text-3);font-size:10px;margin-left:2px}
+.menu>button .menu-caret{color:var(--text-3);font-size:10px;margin-left:2px}
+.menu>button .mi{display:none}
+.menu>button .menu-label{display:inline}
 .menu-pop{position:absolute;left:0;top:calc(100% + 8px);min-width:214px;padding:7px;background:var(--card);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.18);display:none}
 .menu.open .menu-pop{display:block}
 .menu.open .menu-pop.two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4px;width:min(440px,calc(100vw - 24px))}
@@ -574,25 +576,28 @@ body.debug .debug-bar{display:flex}
   .edit-bar button{flex:none;white-space:nowrap}
 }
 @media (max-height:760px) and (min-width:860px) and (min-aspect-ratio:1/1){
-  .app{display:grid;grid-template-columns:clamp(152px,14vw,188px) minmax(0,1fr) clamp(260px,30vw,300px);grid-template-rows:auto 1fr;column-gap:14px;row-gap:8px;align-items:start;max-width:none;padding:8px 12px 16px}
-  .appbar{grid-column:1;grid-row:1;padding:0 2px 4px;gap:4px;flex-wrap:wrap;align-items:center}
+  .app{display:grid;grid-template-columns:64px minmax(0,1fr) clamp(260px,30vw,300px);grid-template-rows:auto 1fr;column-gap:14px;row-gap:8px;align-items:start;max-width:none;padding:8px 12px 16px}
+  .appbar{grid-column:2;grid-row:1;padding:0 2px 4px;gap:6px;flex-wrap:wrap;align-items:center}
   .brand h1{font-size:20px}
-  .appbar-right{gap:4px;flex-wrap:wrap}
-  .pill-live{height:26px;padding:0 10px;font-size:11px}
-  .menubar{grid-column:1;grid-row:2;margin:0;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:2px;padding:4px;border-radius:16px;align-self:start}
-  .menu{width:100%}
-  .menu>button{width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;font-size:12px}
-  .menu>button span{margin-left:auto}
-  .menu-pop{left:calc(100% + 10px);top:0}
+  .appbar-right{gap:6px;flex-wrap:wrap}
+  .menubar{grid-column:1;grid-row:1 / span 2;margin:0;flex-direction:column;flex-wrap:nowrap;align-items:center;gap:4px;padding:6px;border-radius:18px;align-self:start}
+  .menu{width:100%;display:flex;justify-content:center}
+  .menu>button{position:relative;width:40px;height:40px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:12px}
+  .menu>button .mi{display:block;width:20px;height:20px;flex:none}
+  .menu>button .menu-caret{display:none}
+  .menu>button .menu-label{position:absolute;left:calc(100% + 22px);top:50%;transform:translateY(-50%) translateX(-4px);padding:6px 10px;border-radius:9px;background:var(--text);color:var(--bg);font-size:12px;line-height:1.2;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .14s,transform .14s;z-index:40;box-shadow:0 6px 18px rgba(0,0,0,.16)}
+  .menu>button:hover .menu-label,.menu>button:focus-visible .menu-label{opacity:1;transform:translateY(-50%) translateX(0)}
+  .menu.open>button .menu-label{opacity:0;transform:translateY(-50%) translateX(-4px)}
+  .menu-pop{left:calc(100% + 22px);top:0}
   .menu-note{display:none}
   .layout{display:contents}
-  .board-col{display:flex;flex-direction:column;gap:16px;grid-column:2;grid-row:1 / span 2;min-width:0}
+  .board-col{display:flex;flex-direction:column;gap:16px;grid-column:2;grid-row:2;min-width:0}
   .side{display:flex;flex-direction:column;gap:16px;grid-column:3;grid-row:1 / span 2;min-width:0}
   .board-col>*,.side>*{order:0}
   .board-card{padding:8px 12px 10px}
   .board-head{padding:0 2px 4px}
-  .board-wrap{width:min(100%, calc(100vh - 150px))}
-  .edit-on .board-wrap{width:min(100%, calc(100vh - 202px))}
+  .board-wrap{width:min(100%, calc(100vh - 164px))}
+  .edit-on .board-wrap{width:min(100%, calc(100vh - 216px))}
   .board-toolbar{gap:4px}
   .board-toolbar button{padding:0 7px;font-size:11px}
   .edit-bar{gap:4px}
@@ -695,7 +700,7 @@ body.debug .debug-bar{display:flex}
 
   <nav class="menubar" aria-label="主菜单">
     <div class="menu">
-      <button type="button" data-menu="game">游戏 <span>▾</span></button>
+      <button type="button" data-menu="game"><svg class="mi" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg><span class="menu-label">游戏</span><span class="menu-caret" aria-hidden="true">▾</span></button>
       <div class="menu-pop">
         <button data-act="new">新建棋局 <kbd>R</kbd></button>
         <button data-act="load">载入 SGF</button>
@@ -717,7 +722,7 @@ body.debug .debug-bar{display:flex}
       </div>
     </div>
     <div class="menu">
-      <button type="button" data-menu="players">执子 <span>▾</span></button>
+      <button type="button" data-menu="players"><svg class="mi" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="8.5" r="3.6"/><circle cx="15.5" cy="15.5" r="3.6"/></svg><span class="menu-label">执子</span><span class="menu-caret" aria-hidden="true">▾</span></button>
       <div class="menu-pop">
         <button data-act="human-black">人执黑 · AI 执白</button>
         <button data-act="human-white">人执白 · AI 执黑</button>
@@ -728,7 +733,7 @@ body.debug .debug-bar{display:flex}
       </div>
     </div>
     <div class="menu">
-      <button type="button" data-menu="view">显示 <span>▾</span></button>
+      <button type="button" data-menu="view"><svg class="mi" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.8"/></svg><span class="menu-label">显示</span><span class="menu-caret" aria-hidden="true">▾</span></button>
       <div class="menu-pop">
         <button data-act="toggle-numbers">显示手数</button>
         <button data-act="toggle-coords">显示坐标</button>
@@ -749,7 +754,7 @@ body.debug .debug-bar{display:flex}
       </div>
     </div>
     <div class="menu">
-      <button type="button" data-menu="settings">设置 <span>▾</span></button>
+      <button type="button" data-menu="settings"><svg class="mi" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h8M16 17h4"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17" r="2"/></svg><span class="menu-label">设置</span><span class="menu-caret" aria-hidden="true">▾</span></button>
       <div class="menu-pop">
         <button data-act="settings">引擎设置</button>
         <button data-act="resource">资源与线程</button>
@@ -759,7 +764,7 @@ body.debug .debug-bar{display:flex}
       </div>
     </div>
     <div class="menu">
-      <button type="button" data-menu="help">帮助 <span>▾</span></button>
+      <button type="button" data-menu="help"><svg class="mi" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9"/><circle cx="12" cy="16.6" r=".8" fill="currentColor" stroke="none"/></svg><span class="menu-label">帮助</span><span class="menu-caret" aria-hidden="true">▾</span></button>
       <div class="menu-pop">
         <button data-act="about">关于 KataGomo WASM</button>
         <button data-act="protocol">规则与协议</button>
@@ -5507,7 +5512,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight || document.documentElement.clientHeight;
     if (vertical) {
-      pop.style.left = (wrap.offsetWidth + 10) + 'px';
+      pop.style.left = (wrap.offsetWidth + 16) + 'px';
       pop.style.top = '0px';
     }
     let r = pop.getBoundingClientRect();
