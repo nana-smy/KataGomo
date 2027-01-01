@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>五子棋 · KataGomo WASM</title>
+<title>KataGomo WASM</title>
 <style>
 
 
@@ -691,7 +691,7 @@ body.debug .debug-bar{display:flex}
 <div class="app">
   <header class="appbar">
     <div class="brand">
-      <h1>五子棋</h1>
+      <h1>KataGomo</h1>
       <p id="appSubtitle">十五路 · FREESTYLE · KataGomo WASM · Miuix</p>
     </div>
     <div class="appbar-right">
@@ -1272,7 +1272,7 @@ body.debug .debug-bar{display:flex}
   function setLanguage(lang) {
     S.lang = lang === 'en' ? 'en' : 'zh';
     writeSettings();
-    document.title = S.lang === 'en' ? 'Gomoku · KataGomo WASM' : '五子棋 · KataGomo WASM';
+    document.title = 'KataGomo WASM';
     syncPreferenceUI();
     updateAll();
     applyStaticLanguage();
@@ -4498,7 +4498,7 @@ setStatus(S.ready ? '新局开始 · 黑先 · 你执' + (S.human === 1 ? '黑' 
     o.fillStyle = '#F7F6F2'; o.fillRect(0, 0, out.width, out.height);
     o.fillStyle = '#0A0A0A'; o.textAlign = 'left'; o.textBaseline = 'alphabetic';
     o.font = '600 54px MiSans, HarmonyOS Sans SC, PingFang SC, Noto Sans SC, sans-serif';
-    o.fillText(S.lang === 'en' ? 'Gomoku · KataGomo WASM' : '五子棋 · KataGomo WASM', pad, 76);
+    o.fillText('KataGomo WASM', pad, 76);
     o.fillStyle = '#6F7790'; o.font = '400 30px MiSans, HarmonyOS Sans SC, PingFang SC, Noto Sans SC, sans-serif';
     const totalShown = S.moves.slice(0, S.cursor).length;
     const lastText = S.last ? (S.lang === 'en' ? ' · Last move ' : ' · 末手 ') + coord(S.last.x, S.last.y) : '';
